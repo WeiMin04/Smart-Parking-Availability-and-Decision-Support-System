@@ -190,8 +190,6 @@ smart-parking-decision-support-system/
 
 ## Setup and Installation
 
-> Installation instructions will be completed once the project applications and database scripts are created.
-
 ### Prerequisites
 
 Planned requirements:
@@ -207,7 +205,28 @@ git clone <repository-url>
 cd smart-parking-decision-support-system
 ```
 
-### Frontend Setup
+### Database setup
+
+Create the database and tables, then load development data:
+
+```bash
+mysql -u root -p < database/schema/001_initial.sql
+mysql -u root -p < database/seed/001_malls.sql
+```
+
+### Backend setup
+
+```bash
+cp .env.example .env
+# Update the database settings and JWT_SECRET in .env
+cd backend
+npm install
+npm run dev
+```
+
+The API runs on `http://localhost:4000` by default. Check it with `GET /api/health`.
+
+### Frontend setup
 
 ```bash
 cd frontend
@@ -215,48 +234,26 @@ npm install
 npm run dev
 ```
 
-> The final frontend commands, port, and environment variables will be confirmed during implementation.
-
-### Backend Setup
-
-```bash
-cd backend
-npm install
-npm run dev
-```
-
-> The final backend commands, API port, authentication configuration, and environment variables will be documented when implemented.
-
-### Database Setup
-
-1. Create a MySQL database.
-2. Copy `.env.example` to `.env`.
-3. Add local database credentials to `.env`.
-4. Run the database schema and seed scripts.
-
-Example environment-variable structure:
-
-```env
-DB_HOST=
-DB_PORT=
-DB_USER=
-DB_PASSWORD=
-DB_NAME=
-```
+Vite prints the local URL (normally `http://localhost:5173`). Set `VITE_API_URL` only if the API uses a different address.
 
 Do not commit `.env` files, passwords, API keys, or other credentials to GitHub.
 
 ## Usage
 
-> User workflows will be updated as system features are implemented.
-
-Planned user flow:
+Current user flow:
 
 1. Register or log in.
 2. Search for a shopping mall.
 3. View mall and parking information.
-4. View estimated demand information.
-5. Receive recommendations or notifications when available.
+4. View estimated demand and parking information.
+5. Request navigation and receive a decision-support recommendation.
+
+## Current implementation notes
+
+- Demand is an **interest estimate**, calculated from the last two hours of searches, views, favourites, and navigation requests. It does not represent sensor-derived or guaranteed occupancy.
+- `POST /api/malls/:id/interactions` stores behavioural signals. The public UI already records views and navigation requests.
+- Authentication endpoints are available at `/api/auth/register` and `/api/auth/login`; admin analytics is protected at `/api/admin/analytics`.
+- The next development increments are profile/favourite UI, administration screens, scheduled demand-change notifications, and evaluation with representative interaction data.
 
 Planned administrator flow:
 
