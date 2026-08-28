@@ -1,3 +1,4 @@
+-- Active: 1787899292913@@127.0.0.1@3306@smart_parking
 CREATE DATABASE IF NOT EXISTS smart_parking;
 USE smart_parking;
 
