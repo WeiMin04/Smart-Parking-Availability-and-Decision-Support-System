@@ -38,6 +38,7 @@ CREATE TABLE interaction_logs (
   interaction_type ENUM('search', 'view', 'navigation', 'favourite') NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_interaction_mall_time (mall_id, created_at),
+  INDEX idx_interaction_user_time (user_id, created_at),
   CONSTRAINT fk_log_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT fk_log_mall FOREIGN KEY (mall_id) REFERENCES malls(id) ON DELETE CASCADE
 );
