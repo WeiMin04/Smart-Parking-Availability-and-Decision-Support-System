@@ -123,9 +123,22 @@ function App() {
     setMenuOpen(false);
   }
 
+  function signOut() {
+    persistSession({ token: null, user: null });
+    setSelected(null);
+    setSaved([]);
+    setNotice('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   useEffect(() => {
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     apiFetch('/malls', {}, token).then(r => r.ok ? r.json() : Promise.reject()).then(setMalls).catch(() => setNotice('Showing sample mall data while the API is unavailable.')).finally(() => setLoading(false));
-  }, [token]);
+  }, [token, user]);
   const filteredMalls = useMemo(() => malls.filter(mall => `${mall.name} ${mall.city}`.toLowerCase().includes(query.toLowerCase())), [malls, query]);
   async function openMall(id) {
     const fallback = malls.find(mall => mall.id === id);
@@ -149,15 +162,20 @@ function App() {
     setNotice(next.user?.name ? `Signed in as ${next.user.name}.` : 'You are signed in.');
   }
   const bestChoice = [...malls].sort((a, b) => a.demand.score - b.demand.score)[0];
-  return <div className="app-shell">
-    <nav className="topbar" aria-label="Primary navigation"><a className="brand" href="#home"><span>{icon('car', 22)}</span>Parkwise</a><div className="nav-links"><a href="#explore">Explore</a><a href="#how-it-works">How it works</a></div>
+  const shellNav = (
+    <nav className="topbar" aria-label="Primary navigation">
+      <a className="brand" href="#home"><span>{icon('car', 22)}</span>Parkwise</a>
+      <div className="nav-links">
+        {user ? <a href="#explore">Explore</a> : <a href="#how-it-works">How it works</a>}
+        {user && <a href="#how-it-works">How it works</a>}
+      </div>
       {user ? (
         <div className="account-menu">
           <button className="profile-button" aria-expanded={menuOpen} aria-label={`Account menu for ${user.name}`} onClick={() => setMenuOpen(open => !open)}>{initials(user.name)}</button>
           {menuOpen && (
             <div className="account-dropdown">
               <p><b>{user.name}</b><small>{user.email || user.role}</small></p>
-              <button type="button" onClick={() => persistSession({ token: null, user: null })}>Sign out</button>
+              <button type="button" onClick={signOut}>Sign out</button>
             </div>
           )}
         </div>
@@ -168,6 +186,22 @@ function App() {
         </div>
       )}
     </nav>
+  );
+
+  if (!user) {
+    return <div className="app-shell">
+      {shellNav}
+      <main id="home">
+        <section className="hero"><div className="hero-copy"><p className="overline">SMART PARKING DECISION SUPPORT</p><h1>See demand first.<em> Then decide.</em></h1><p className="hero-description">Parkwise helps drivers choose a better time to visit a mall. Sign in to search malls, view estimated parking demand, and get trip guidance.</p><div className="hero-actions"><button type="button" className="primary-action" onClick={() => setAuthMode('login')}>Sign in {icon('arrow', 18)}</button><button type="button" className="ghost-action" onClick={() => setAuthMode('register')}>Create a free account</button></div><p className="data-note">{icon('spark', 15)} Estimates use app activity, not live sensor occupancy.</p></div><div className="hero-art" aria-hidden="true"><div className="route route-one"/><div className="route route-two"/><div className="map-card"><span className="map-pin pin-one">{icon('pin', 18)}</span><span className="map-pin pin-two">{icon('pin', 18)}</span><div className="car-marker">{icon('car', 28)}</div><div className="map-label"><b>On your way</b><small>Check demand before departure</small></div></div></div></section>
+        <section className="how-section landing-how" id="how-it-works"><div className="how-title"><p className="overline">HOW IT WORKS</p><h2>Useful guidance,<br/>without pretending to know everything.</h2></div><div className="steps"><div><b>01</b><h3>We observe interest</h3><p>Searches, parking views, and navigation requests are counted as intent signals.</p></div><div><b>02</b><h3>We estimate demand</h3><p>Recent signals are converted into an easy-to-read demand level.</p></div><div><b>03</b><h3>You decide</h3><p>Use the estimate to choose when and where to park. The final decision stays with you.</p></div></div></section>
+      </main>
+      <footer><a className="brand" href="#home"><span>{icon('car', 20)}</span>Parkwise</a><p>Sign in to view mall parking information and demand estimates.</p><span>© 2026 Parkwise</span></footer>
+      {authMode && <AuthDialog mode={authMode} onModeChange={setAuthMode} onClose={() => setAuthMode(null)} onSuccess={handleAuthSuccess} />}
+    </div>;
+  }
+
+  return <div className="app-shell">
+    {shellNav}
     <main id="home">
       <section className="hero"><div className="hero-copy"><p className="overline">PARKING, MADE LESS UNCERTAIN</p><h1>Choose a better time <em>to park.</em></h1><p className="hero-description">See estimated parking demand before you leave. We turn current app activity into simple, practical trip guidance.</p><a className="primary-action" href="#explore">Find a mall {icon('arrow', 18)}</a><p className="data-note">{icon('spark', 15)} Estimates use recent app activity, not live sensor occupancy.</p></div><div className="hero-art" aria-hidden="true"><div className="route route-one"/><div className="route route-two"/><div className="map-card"><span className="map-pin pin-one">{icon('pin', 18)}</span><span className="map-pin pin-two">{icon('pin', 18)}</span><div className="car-marker">{icon('car', 28)}</div><div className="map-label"><b>On your way</b><small>Check demand before departure</small></div></div></div></section>
       <section className="planner" aria-label="Parking trip planner"><div className="planner-header"><span className="planner-icon">{icon('search', 20)}</span><div><b>Where are you heading?</b><small>Search a shopping mall or city</small></div></div><div className="search-box"><label className="sr-only" htmlFor="mall-search">Search malls</label>{icon('search', 19)}<input id="mall-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Try “Mid Valley” or “Petaling Jaya”"/><button onClick={() => document.querySelector('#mall-results')?.scrollIntoView({ behavior: 'smooth' })}>Search</button></div><div className="quick-links"><span>Popular:</span>{['Mid Valley', 'Sunway Pyramid', '1 Utama'].map(place => <button key={place} onClick={() => setQuery(place)}>{place}</button>)}</div></section>
