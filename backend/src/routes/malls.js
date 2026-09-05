@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../config/db.js';
 import { attachOptionalUser, requireAuth } from '../middleware/auth.js';
-import { classifyDemand, recommendationText } from '../services/demand.js';
+import { alternativeReasons, countsFromRow, demandFromCounts, recommendationText } from '../services/demand.js';
 
 const router = Router();
 async function logInteraction(userId, mallId, type) {
@@ -12,26 +12,40 @@ async function demandFor(mallId) {
     SUM(interaction_type = 'search') searches, SUM(interaction_type = 'view') views,
     SUM(interaction_type = 'navigation') navigationRequests, SUM(interaction_type = 'favourite') favourites
     FROM interaction_logs WHERE mall_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 2 HOUR)`, [mallId]);
-  return classifyDemand(rows[0] || {});
+  return demandFromCounts(countsFromRow(rows[0]));
 }
 
-async function alternativesFor(userId, excludedMallId) {
+async function preferenceMap(userId) {
+  if (!userId) return { map: new Map(), hasHistory: false };
+  const [preferences] = await db.execute(`SELECT mall_id,
+      SUM(interaction_type = 'search') * 2 + SUM(interaction_type = 'view') * 3 +
+      SUM(interaction_type = 'navigation') * 7 + SUM(interaction_type = 'favourite') AS preference_score
+    FROM interaction_logs WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+    GROUP BY mall_id`, [userId]);
+  return {
+    map: new Map(preferences.map((row) => [row.mall_id, Number(row.preference_score) || 0])),
+    hasHistory: preferences.some((row) => Number(row.preference_score) > 0)
+  };
+}
+
+function rankMalls(malls, preferenceByMall) {
+  return malls
+    .map((mall) => ({
+      ...mall,
+      preferenceScore: preferenceByMall.get(mall.id) || 0,
+      recommendationScore: (preferenceByMall.get(mall.id) || 0) * 5 - mall.demand.score
+    }))
+    .sort((a, b) => b.recommendationScore - a.recommendationScore);
+}
+
+async function alternativesFor(userId, excludedMallId, currentDemand) {
   const [malls] = await db.execute('SELECT id, name, city FROM malls WHERE id <> ?', [excludedMallId]);
-  const [preferences] = userId
-    ? await db.execute(`SELECT mall_id,
-        SUM(interaction_type = 'search') * 2 + SUM(interaction_type = 'view') * 3 +
-        SUM(interaction_type = 'navigation') * 7 + SUM(interaction_type = 'favourite') AS preference_score
-      FROM interaction_logs WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
-      GROUP BY mall_id`, [userId])
-    : [[]];
-  const preferenceByMall = new Map(preferences.map((row) => [row.mall_id, Number(row.preference_score) || 0]));
-  const choices = await Promise.all(malls.map(async (mall) => {
-    const demand = await demandFor(mall.id);
-    return { ...mall, demand, preferenceScore: preferenceByMall.get(mall.id) || 0 };
+  const { map, hasHistory } = await preferenceMap(userId);
+  const withDemand = await Promise.all(malls.map(async (mall) => ({ ...mall, demand: await demandFor(mall.id) })));
+  return rankMalls(withDemand, map).slice(0, 2).map((mall) => ({
+    ...mall,
+    reasons: alternativeReasons({ currentDemand, alternative: mall, hasHistory })
   }));
-  return choices
-    .sort((a, b) => (b.preferenceScore * 5 - b.demand.score) - (a.preferenceScore * 5 - a.demand.score))
-    .slice(0, 2);
 }
 
 async function createDemandChangeNotification(userId, mallId, previous, current) {
@@ -64,14 +78,40 @@ router.post('/search', attachOptionalUser, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.get('/for-you', requireAuth, async (req, res, next) => {
+  try {
+    const [malls] = await db.execute('SELECT id, name, address, city, opening_hours FROM malls ORDER BY name');
+    const { map, hasHistory } = await preferenceMap(req.user.id);
+    const withDemand = await Promise.all(malls.map(async (mall) => ({ ...mall, demand: await demandFor(mall.id) })));
+    const recommendations = rankMalls(withDemand, map).slice(0, 2).map((mall) => ({
+      ...mall,
+      reasons: alternativeReasons({
+        currentDemand: mall.demand,
+        alternative: mall,
+        hasHistory,
+        compareDemand: false
+      })
+    }));
+    res.json({ personalised: hasHistory, recommendations });
+  } catch (error) { next(error); }
+});
+
 router.get('/:id', attachOptionalUser, async (req, res, next) => {
   try {
     const [malls] = await db.execute('SELECT id, name, address, city, opening_hours, description FROM malls WHERE id = ?', [req.params.id]);
     if (!malls[0]) return res.status(404).json({ message: 'Mall not found.' });
     const [parking] = await db.execute('SELECT id, name, total_bays, rate_description, operating_hours FROM parking_facilities WHERE mall_id = ?', [req.params.id]);
     const demand = await demandFor(req.params.id);
-    const alternatives = await alternativesFor(req.user?.id, req.params.id);
-    res.json({ ...malls[0], parking, demand, recommendation: recommendationText(demand), alternatives });
+    const { hasHistory } = await preferenceMap(req.user?.id);
+    const alternatives = await alternativesFor(req.user?.id, req.params.id, demand);
+    res.json({
+      ...malls[0],
+      parking,
+      demand,
+      recommendation: recommendationText(demand),
+      alternatives,
+      personalised: hasHistory
+    });
   } catch (error) { next(error); }
 });
 
@@ -90,7 +130,7 @@ router.post('/:id/interactions', attachOptionalUser, async (req, res, next) => {
 router.get('/:id/recommendation', requireAuth, async (req, res, next) => {
   try {
     const demand = await demandFor(req.params.id);
-    const alternatives = await alternativesFor(req.user.id, req.params.id);
+    const alternatives = await alternativesFor(req.user.id, req.params.id, demand);
     res.json({ mallId: Number(req.params.id), demand, text: recommendationText(demand), alternatives });
   } catch (error) { next(error); }
 });

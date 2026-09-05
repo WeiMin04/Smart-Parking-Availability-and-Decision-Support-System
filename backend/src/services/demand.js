@@ -7,10 +7,37 @@ const LEVELS = [
 
 // This deliberately estimates interest, not physical occupancy. Weights can be
 // recalibrated later against approved historical data.
+export function countsFromRow(row = {}) {
+  return {
+    searches: Number(row.searches) || 0,
+    views: Number(row.views) || 0,
+    navigationRequests: Number(row.navigationRequests) || 0,
+    favourites: Number(row.favourites) || 0
+  };
+}
+
 export function classifyDemand({ searches = 0, views = 0, navigationRequests = 0, favourites = 0 }) {
   const score = Math.min(100, Math.round(searches * 2 + views * 3 + navigationRequests * 7 + favourites));
   const classification = LEVELS.find(({ max }) => score <= max);
   return { score, level: classification.level, label: classification.label };
+}
+
+export function demandFromCounts(counts) {
+  return {
+    ...classifyDemand(counts),
+    counts,
+    windowHours: 2,
+    calculatedAt: new Date().toISOString()
+  };
+}
+
+export function alternativeReasons({ currentDemand, alternative, hasHistory, compareDemand = true }) {
+  const reasons = [];
+  if (compareDemand && alternative.demand.score < currentDemand.score) reasons.push('Lower estimated demand than this mall');
+  if (hasHistory && alternative.preferenceScore > 0) reasons.push('Matches your previous parking interest');
+  if (!hasHistory) reasons.push('No personal history yet, so this is ranked by current estimated demand');
+  else if (alternative.preferenceScore === 0) reasons.push('A quieter alternative based on recent application activity');
+  return reasons;
 }
 
 export function recommendationText(demand) {

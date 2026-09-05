@@ -11,6 +11,12 @@ test('weights navigation activity more heavily than a view', () => {
   assert.equal(classifyDemand({ views: 5 }).level, 'low');
 });
 
+test('matches the proposal PDI example of 76 as high demand', () => {
+  const demand = classifyDemand({ searches: 8, views: 10, navigationRequests: 4, favourites: 2 });
+  assert.equal(demand.score, 76);
+  assert.equal(demand.level, 'high');
+});
+
 test('caps demand at 100 and gives a matching recommendation', () => {
   const demand = classifyDemand({ searches: 30, views: 30, navigationRequests: 30 });
   assert.equal(demand.score, 100);

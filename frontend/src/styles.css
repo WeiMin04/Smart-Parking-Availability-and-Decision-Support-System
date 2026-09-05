@@ -41,4 +41,22 @@
 .alert-row.unread .alert-dot{background:#7aa31a}
 @media(max-width:850px){.settings-grid{grid-template-columns:1fr}.nav-links{display:flex;gap:14px;margin-right:12px}.nav-links button{font-size:.8rem}}
 @media(max-width:570px){.nav-links{display:none}.header-tools{gap:6px}}
+.for-you-section,.home-alerts{margin:0 0 48px}
+.for-you-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.alt-card{padding:18px;border:1px solid #e2e6df;border-radius:14px;background:#fff}
+.alt-card h3{margin:10px 0 4px;font:700 1.1rem Fraunces,Georgia,serif}
+.alt-card>p{margin:0 0 10px;color:#6d7d72;font-size:.8rem}
+.why-list{margin:0 0 12px;padding-left:18px;color:#4f675b;font-size:.78rem;line-height:1.5}
+.demand-breakdown{margin:-8px 0 22px;padding:14px 16px;border:1px solid #e2e6df;border-radius:12px;background:#fbfcf7}
+.freshness,.cold-start{margin:0 0 10px;color:#6d7d72;font-size:.74rem;line-height:1.45}
+.breakdown-title{margin:0 0 8px;font-size:.8rem;font-weight:700}
+.demand-breakdown ul{margin:0;padding:0;list-style:none}
+.demand-breakdown li{display:flex;justify-content:space-between;padding:4px 0;color:#4f675b;font-size:.8rem;border-bottom:1px solid #eef2eb}
+.demand-breakdown small{display:block;margin-top:8px;color:#7a8b80;font-size:.7rem}
+.mall-description{margin:10px 0 0;color:#687a70;font-size:.84rem;line-height:1.5}
+.detail-actions{display:grid;gap:10px;margin-top:18px}
+.dialog-save{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:10px;border:1px solid #d8ded7;border-radius:10px;color:#28624d;background:#f7faf4;font-size:.82rem;font-weight:700}
+.alert-list.compact .alert-row{padding:12px}
+.planner form.search-box{margin:0}
+@media(max-width:850px){.for-you-grid{grid-template-columns:1fr}}
 
