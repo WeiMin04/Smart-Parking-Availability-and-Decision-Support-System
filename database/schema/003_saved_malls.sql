@@ -1,0 +1,10 @@
+USE smart_parking;
+
+CREATE TABLE IF NOT EXISTS saved_malls (
+  user_id BIGINT UNSIGNED NOT NULL,
+  mall_id BIGINT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, mall_id),
+  CONSTRAINT fk_saved_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_saved_mall FOREIGN KEY (mall_id) REFERENCES malls(id) ON DELETE CASCADE
+);

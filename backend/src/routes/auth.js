@@ -2,6 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { db } from '../config/db.js';
+import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 const tokenFor = (user) => jwt.sign({ id: user.id, role: user.role, name: user.name }, process.env.JWT_SECRET, { expiresIn: '7d' });
@@ -26,6 +27,40 @@ router.post('/login', async (req, res, next) => {
     const user = rows[0];
     if (!user || !(await bcrypt.compare(req.body.password || '', user.password_hash))) return res.status(401).json({ message: 'Incorrect email or password.' });
     res.json({ token: tokenFor(user), user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+  } catch (error) { next(error); }
+});
+
+router.get('/me', requireAuth, async (req, res, next) => {
+  try {
+    const [rows] = await db.execute('SELECT id, name, email, role FROM users WHERE id = ?', [req.user.id]);
+    if (!rows[0]) return res.status(404).json({ message: 'Account not found.' });
+    res.json({ user: rows[0] });
+  } catch (error) { next(error); }
+});
+
+router.patch('/profile', requireAuth, async (req, res, next) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    if (!name) return res.status(400).json({ message: 'Enter your name.' });
+    await db.execute('UPDATE users SET name = ? WHERE id = ?', [name, req.user.id]);
+    const [rows] = await db.execute('SELECT id, name, email, role FROM users WHERE id = ?', [req.user.id]);
+    const user = rows[0];
+    res.json({ token: tokenFor(user), user });
+  } catch (error) { next(error); }
+});
+
+router.patch('/password', requireAuth, async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!newPassword || String(newPassword).length < 8) {
+      return res.status(400).json({ message: 'Use a new password with at least 8 characters.' });
+    }
+    const [rows] = await db.execute('SELECT password_hash FROM users WHERE id = ?', [req.user.id]);
+    if (!rows[0] || !(await bcrypt.compare(currentPassword || '', rows[0].password_hash))) {
+      return res.status(401).json({ message: 'Current password is incorrect.' });
+    }
+    await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [await bcrypt.hash(newPassword, 12), req.user.id]);
+    res.json({ message: 'Password updated.' });
   } catch (error) { next(error); }
 });
 

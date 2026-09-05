@@ -58,7 +58,7 @@ router.post('/search', attachOptionalUser, async (req, res, next) => {
     if (!term) return res.status(400).json({ message: 'Enter a mall or city to search.' });
     const query = `%${term}%`;
     const [malls] = await db.execute('SELECT id, name, address, city, opening_hours FROM malls WHERE name LIKE ? OR city LIKE ? ORDER BY name', [query, query]);
-    await Promise.all(malls.map((mall) => logInteraction(req.user?.id, mall.id, 'search'));
+    await Promise.all(malls.map((mall) => logInteraction(req.user?.id, mall.id, 'search')));
     const enriched = await Promise.all(malls.map(async (mall) => ({ ...mall, demand: await demandFor(mall.id) })));
     res.json(enriched);
   } catch (error) { next(error); }
