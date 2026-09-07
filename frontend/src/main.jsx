@@ -39,7 +39,10 @@ async function readJson(response) {
 const sampleMalls = [
   { id: 1, name: 'Mid Valley Megamall', city: 'Kuala Lumpur', address: 'Lingkaran Syed Putra', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 28, level: 'moderate', label: 'Moderate demand' } },
   { id: 2, name: 'Sunway Pyramid', city: 'Petaling Jaya', address: '3 Jalan PJS 11/15', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 16, level: 'low', label: 'Low demand' } },
-  { id: 3, name: '1 Utama Shopping Centre', city: 'Petaling Jaya', address: '1 Lebuh Bandar Utama', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 65, level: 'high', label: 'High demand' } }
+  { id: 3, name: '1 Utama Shopping Centre', city: 'Petaling Jaya', address: '1 Lebuh Bandar Utama', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 65, level: 'high', label: 'High demand' } },
+  { id: 4, name: 'Pavilion Kuala Lumpur', city: 'Kuala Lumpur', address: '168 Jalan Bukit Bintang', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 42, level: 'moderate', label: 'Moderate demand' } },
+  { id: 5, name: 'Suria KLCC', city: 'Kuala Lumpur', address: 'Kuala Lumpur City Centre', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 54, level: 'high', label: 'High demand' } },
+  { id: 6, name: 'IOI City Mall', city: 'Putrajaya', address: 'Lebuh IRC, IOI Resort City', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 12, level: 'low', label: 'Low demand' } }
 ];
 
 const icon = (name, size = 20) => {
@@ -654,10 +657,10 @@ function App() {
           <form className="search-box" onSubmit={event => { event.preventDefault(); runSearch(); }}>
             <label className="sr-only" htmlFor="mall-search">Search malls</label>
             {icon('search', 19)}
-            <input id="mall-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Try “Mid Valley” or “Petaling Jaya”"/>
+            <input id="mall-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Try “Pavilion”, “KLCC”, or “Shah Alam”"/>
             <button type="submit" disabled={searching}>{searching ? 'Searching…' : 'Search'}</button>
           </form>
-          <div className="quick-links"><span>Popular:</span>{['Mid Valley', 'Sunway Pyramid', '1 Utama'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
+          <div className="quick-links"><span>Popular:</span>{['Mid Valley', 'Pavilion', 'Suria KLCC', 'Sunway Pyramid', '1 Utama', 'IOI City Mall', 'Shah Alam'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
         </section>
         {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
         <CurrentTripPanel trip={activeTrip} onView={openMall} onNavigate={navigateTrip} onArrive={arriveTrip} onCancel={cancelTrip} />

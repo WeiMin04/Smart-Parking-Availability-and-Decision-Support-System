@@ -1,4 +1,26 @@
 import { db } from './db.js';
+import { mallCatalog } from './mallCatalog.js';
+
+export async function ensureMallCatalog() {
+  for (const mall of mallCatalog) {
+    const [existing] = await db.execute('SELECT id FROM malls WHERE name = ?', [mall.name]);
+    let mallId = existing[0]?.id;
+    if (!mallId) {
+      const [result] = await db.execute(
+        'INSERT INTO malls (name, address, city, opening_hours, description) VALUES (?, ?, ?, ?, ?)',
+        [mall.name, mall.address, mall.city, mall.openingHours, mall.description]
+      );
+      mallId = result.insertId;
+    }
+    const [parking] = await db.execute('SELECT id FROM parking_facilities WHERE mall_id = ? LIMIT 1', [mallId]);
+    if (!parking.length) {
+      await db.execute(
+        'INSERT INTO parking_facilities (mall_id, name, total_bays, rate_description, operating_hours) VALUES (?, ?, ?, ?, ?)',
+        [mallId, mall.parkingName, mall.totalBays, mall.rate, mall.openingHours]
+      );
+    }
+  }
+}
 
 export async function ensureAppTables() {
   await db.execute(`CREATE TABLE IF NOT EXISTS saved_malls (
