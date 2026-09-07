@@ -8,6 +8,7 @@ import mallRoutes from './routes/malls.js';
 import adminRoutes from './routes/admin.js';
 import notificationRoutes from './routes/notifications.js';
 import savedRoutes from './routes/saved.js';
+import tripRoutes from './routes/trips.js';
 import { ensureAppTables } from './config/ensureSchema.js';
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env'), override: true });
@@ -21,6 +22,7 @@ app.use('/api/malls', mallRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/saved', savedRoutes);
+app.use('/api/trips', tripRoutes);
 app.use((error, _req, res, _next) => { console.error(error); res.status(500).json({ message: 'An unexpected server error occurred.' }); });
 
 const port = process.env.PORT || 4000;

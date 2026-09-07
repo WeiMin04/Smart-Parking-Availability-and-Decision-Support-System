@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../config/db.js';
 import { attachOptionalUser, requireAuth } from '../middleware/auth.js';
+import { findActiveTrip } from '../services/trips.js';
 import { alternativeReasons, countsFromRow, demandFromCounts, recommendationText } from '../services/demand.js';
 
 const router = Router();
@@ -38,13 +39,13 @@ function rankMalls(malls, preferenceByMall) {
     .sort((a, b) => b.recommendationScore - a.recommendationScore);
 }
 
-async function alternativesFor(userId, excludedMallId, currentDemand) {
+async function alternativesFor(userId, excludedMallId, currentDemand, plannedTrip = false) {
   const [malls] = await db.execute('SELECT id, name, city FROM malls WHERE id <> ?', [excludedMallId]);
   const { map, hasHistory } = await preferenceMap(userId);
   const withDemand = await Promise.all(malls.map(async (mall) => ({ ...mall, demand: await demandFor(mall.id) })));
   return rankMalls(withDemand, map).slice(0, 2).map((mall) => ({
     ...mall,
-    reasons: alternativeReasons({ currentDemand, alternative: mall, hasHistory })
+    reasons: alternativeReasons({ currentDemand, alternative: mall, hasHistory, plannedTrip })
   }));
 }
 
@@ -52,7 +53,11 @@ async function createDemandChangeNotification(userId, mallId, previous, current)
   if (!userId || current.score <= previous.score || current.level === previous.level) return null;
   if (!['high', 'very_high'].includes(current.level)) return null;
   const [malls] = await db.execute('SELECT name FROM malls WHERE id = ?', [mallId]);
-  const message = `${malls[0]?.name || 'This mall'} has moved to ${current.label.toLowerCase()} based on recent app activity.`;
+  const name = malls[0]?.name || 'This mall';
+  const active = await findActiveTrip(userId);
+  const message = active && Number(active.mallId) === Number(mallId)
+    ? `Your planned trip may be affected. ${name} estimated parking demand has increased to ${current.label.toUpperCase()} based on recent application activity. Consider an alternative mall.`
+    : `${name} has moved to ${current.label.toLowerCase()} based on recent app activity.`;
   const [result] = await db.execute('INSERT INTO notifications (user_id, mall_id, message) VALUES (?, ?, ?)', [userId, mallId, message]);
   return { id: result.insertId, mallId: Number(mallId), message, isRead: false };
 }
@@ -83,16 +88,25 @@ router.get('/for-you', requireAuth, async (req, res, next) => {
     const [malls] = await db.execute('SELECT id, name, address, city, opening_hours FROM malls ORDER BY name');
     const { map, hasHistory } = await preferenceMap(req.user.id);
     const withDemand = await Promise.all(malls.map(async (mall) => ({ ...mall, demand: await demandFor(mall.id) })));
-    const recommendations = rankMalls(withDemand, map).slice(0, 2).map((mall) => ({
-      ...mall,
-      reasons: alternativeReasons({
-        currentDemand: mall.demand,
-        alternative: mall,
-        hasHistory,
-        compareDemand: false
-      })
-    }));
-    res.json({ personalised: hasHistory, recommendations });
+    const active = await findActiveTrip(req.user.id);
+    const activeDemand = active ? await demandFor(active.mallId) : null;
+    const useTripAlternatives = active && activeDemand && ['high', 'very_high'].includes(activeDemand.level);
+    const ranked = useTripAlternatives
+      ? await alternativesFor(req.user.id, active.mallId, activeDemand, true)
+      : rankMalls(withDemand, map).slice(0, 2).map((mall) => ({
+        ...mall,
+        reasons: alternativeReasons({
+          currentDemand: mall.demand,
+          alternative: mall,
+          hasHistory,
+          compareDemand: false
+        })
+      }));
+    res.json({
+      personalised: hasHistory || Boolean(active),
+      activeTrip: active ? { ...active, demand: activeDemand } : null,
+      recommendations: ranked
+    });
   } catch (error) { next(error); }
 });
 
@@ -103,14 +117,22 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
     const [parking] = await db.execute('SELECT id, name, total_bays, rate_description, operating_hours FROM parking_facilities WHERE mall_id = ?', [req.params.id]);
     const demand = await demandFor(req.params.id);
     const { hasHistory } = await preferenceMap(req.user?.id);
-    const alternatives = await alternativesFor(req.user?.id, req.params.id, demand);
+    const active = req.user?.id ? await findActiveTrip(req.user.id) : null;
+    const plannedHere = Boolean(active && Number(active.mallId) === Number(req.params.id));
+    const alternatives = await alternativesFor(
+      req.user?.id,
+      req.params.id,
+      demand,
+      plannedHere && ['high', 'very_high'].includes(demand.level)
+    );
     res.json({
       ...malls[0],
       parking,
       demand,
       recommendation: recommendationText(demand),
       alternatives,
-      personalised: hasHistory
+      personalised: hasHistory,
+      activeTrip: active || null
     });
   } catch (error) { next(error); }
 });

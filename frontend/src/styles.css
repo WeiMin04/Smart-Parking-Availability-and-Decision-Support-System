@@ -59,4 +59,10 @@
 .alert-list.compact .alert-row{padding:12px}
 .planner form.search-box{margin:0}
 @media(max-width:850px){.for-you-grid{grid-template-columns:1fr}}
+.current-trip{margin:0 0 40px;padding:24px 28px;border:1px solid #d7e59a;border-radius:16px;background:#f7faee}
+.trip-steps{display:grid;gap:8px;margin:0 0 12px;padding:0;list-style:none}
+.trip-steps li{display:flex;gap:8px;align-items:center;color:#8a9a90;font-size:.82rem}
+.trip-steps li.done{color:#28624d;font-weight:700}
+.trip-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.trip-status-note{display:flex;gap:8px;align-items:center;margin:0;color:#28624d;font-size:.84rem;font-weight:700}
 

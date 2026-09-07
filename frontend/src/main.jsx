@@ -53,7 +53,8 @@ const icon = (name, size = 20) => {
     bookmark: <path d="M7 4h10v17l-5-3-5 3V4Z"/>,
     close: <><path d="m7 7 10 10M17 7 7 17"/></>,
     user: <><circle cx="12" cy="8" r="3.2"/><path d="M5 19c1.4-3.2 3.9-5 7-5s5.6 1.8 7 5"/></>,
-    bell: <><path d="M6 16h12l-1.2-2.1V10a4.8 4.8 0 0 0-9.6 0v3.9L6 16Z"/><path d="M10 16a2 2 0 0 0 4 0"/></>
+    bell: <><path d="M6 16h12l-1.2-2.1V10a4.8 4.8 0 0 0-9.6 0v3.9L6 16Z"/><path d="M10 16a2 2 0 0 0 4 0"/></>,
+    check: <><path d="M5 12.5 9.5 17 19 7"/></>
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 };
@@ -314,6 +315,34 @@ function AlternativeList({ alternatives = [], onOpen }) {
   );
 }
 
+function CurrentTripPanel({ trip, onView, onNavigate, onArrive, onCancel }) {
+  if (!trip) return null;
+  const arrived = trip.status === 'ARRIVED';
+  return (
+    <section className="current-trip" aria-live="polite">
+      <div className="section-heading">
+        <div>
+          <p className="overline">CURRENT TRIP</p>
+          <h2>{trip.mallName}</h2>
+        </div>
+        {trip.demand && <span className={demandClass(trip.demand.level)}><i/> {trip.demand.label}</span>}
+      </div>
+      <ul className="trip-steps">
+        <li className="done">{icon('check', 16)} Trip planned</li>
+        <li className={trip.status === 'NAVIGATING' || arrived ? 'done' : ''}>{icon('check', 16)} Navigation started</li>
+        <li className={arrived ? 'done' : ''}>{icon('check', 16)} {arrived ? `Arrival confirmed${trip.arrivedAt ? ` at ${formatTime(trip.arrivedAt)}` : ''}` : 'Arrival not confirmed'}</li>
+      </ul>
+      <p className="cold-start">This is a user-confirmed trip record. It is not proof that a parking bay is occupied.</p>
+      <div className="trip-actions">
+        <button type="button" className="secondary-action" onClick={() => onView(trip.mallId)}>View mall</button>
+        {trip.status === 'PLANNING' && <button type="button" className="navigate-button" onClick={() => onNavigate(trip)}>Start navigation {icon('arrow', 18)}</button>}
+        {trip.status === 'NAVIGATING' && <button type="button" className="navigate-button" onClick={() => onArrive(trip)}>I've arrived {icon('check', 18)}</button>}
+        {trip.status !== 'ARRIVED' && <button type="button" className="text-link" onClick={() => onCancel(trip)}>Cancel trip</button>}
+      </div>
+    </section>
+  );
+}
+
 function App() {
   const [malls, setMalls] = useState(sampleMalls);
   const [query, setQuery] = useState('');
@@ -330,6 +359,8 @@ function App() {
   const [view, setView] = useState('home');
   const [forYou, setForYou] = useState({ personalised: false, recommendations: [] });
   const [searching, setSearching] = useState(false);
+  const [activeTrip, setActiveTrip] = useState(null);
+  const [tripConflict, setTripConflict] = useState(null);
   const token = session.token;
   const user = session.user;
 
@@ -353,6 +384,8 @@ function App() {
     setSavedMalls([]);
     setNotifications([]);
     setForYou({ personalised: false, recommendations: [] });
+    setActiveTrip(null);
+    setTripConflict(null);
     setNotice('');
     setView('home');
     setAlertsOpen(false);
@@ -373,6 +406,9 @@ function App() {
     }).catch(() => {});
     apiFetch('/malls/for-you', {}, token).then(r => r.ok ? r.json() : null).then(data => {
       if (data?.recommendations) setForYou(data);
+    }).catch(() => {});
+    apiFetch('/trips/active', {}, token).then(r => r.ok ? r.json() : null).then(data => {
+      setActiveTrip(data?.trip || null);
     }).catch(() => {});
   }, [token, user]);
 
@@ -456,18 +492,69 @@ function App() {
     }
   }
 
-  function requestNavigation(id) {
-    apiFetch(`/malls/${id}/interactions`, { method: 'POST', body: JSON.stringify({ type: 'navigation' }) }, token)
-      .then(async (result) => {
-        const data = await readJson(result);
-        if (data.notification) {
-          setNotifications(items => [data.notification, ...items.filter(item => item.id !== data.notification.id)]);
-          setAlertsOpen(true);
-        }
-        if (data.demand) setSelected(current => current?.id === id ? { ...current, demand: data.demand } : current);
-      })
-      .catch(() => {});
-    setNotice('Navigation request saved. Open your preferred maps app to start directions.');
+  function applyTrip(trip, extraNotice) {
+    setActiveTrip(trip?.status === 'CANCELLED' ? null : trip);
+    if (extraNotice) setNotice(extraNotice);
+    apiFetch('/malls/for-you', {}, token).then(r => r.ok ? r.json() : null).then(data => {
+      if (data?.recommendations) setForYou(data);
+    }).catch(() => {});
+  }
+
+  async function planTrip(mallId, replace = false) {
+    try {
+      const response = await apiFetch('/trips', { method: 'POST', body: JSON.stringify({ mallId, replace }) }, token);
+      const data = await readJson(response);
+      if (response.status === 409) {
+        setTripConflict({ existing: data.trip, mallId });
+        return;
+      }
+      if (!response.ok) throw new Error(data.message || 'Unable to plan this trip.');
+      setTripConflict(null);
+      applyTrip(data.trip, `Planned for this trip: ${data.trip.mallName}. This records trip intention, not a favourite.`);
+    } catch (err) {
+      setNotice(err.message === 'Failed to fetch' ? 'Cannot reach the server.' : err.message);
+    }
+  }
+
+  async function navigateTrip(trip = activeTrip) {
+    if (!trip) return;
+    try {
+      const response = await apiFetch(`/trips/${trip.id}/navigate`, { method: 'POST' }, token);
+      const data = await readJson(response);
+      if (!response.ok) throw new Error(data.message || 'Unable to start navigation.');
+      applyTrip(data.trip, 'Navigation started. This is travel intention, not confirmed arrival.');
+      if (data.notification) {
+        setNotifications(items => [data.notification, ...items.filter(item => item.id !== data.notification.id)]);
+        setAlertsOpen(true);
+      }
+      if (data.demand) setSelected(current => current?.id === trip.mallId ? { ...current, demand: data.demand } : current);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  }
+
+  async function arriveTrip(trip = activeTrip) {
+    if (!trip) return;
+    try {
+      const response = await apiFetch(`/trips/${trip.id}/arrive`, { method: 'POST' }, token);
+      const data = await readJson(response);
+      if (!response.ok) throw new Error(data.message || 'Unable to confirm arrival.');
+      applyTrip(data.trip, 'Arrival confirmed by you. This does not mean a parking bay is occupied.');
+    } catch (err) {
+      setNotice(err.message);
+    }
+  }
+
+  async function cancelTrip(trip = activeTrip) {
+    if (!trip) return;
+    try {
+      const response = await apiFetch(`/trips/${trip.id}/cancel`, { method: 'POST' }, token);
+      const data = await readJson(response);
+      if (!response.ok) throw new Error(data.message || 'Unable to cancel this trip.');
+      applyTrip(null, 'Trip cancelled. It will not be treated as a completed visit.');
+    } catch (err) {
+      setNotice(err.message);
+    }
   }
 
   async function markRead(id) {
@@ -573,6 +660,7 @@ function App() {
           <div className="quick-links"><span>Popular:</span>{['Mid Valley', 'Sunway Pyramid', '1 Utama'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
         </section>
         {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
+        <CurrentTripPanel trip={activeTrip} onView={openMall} onNavigate={navigateTrip} onArrive={arriveTrip} onCancel={cancelTrip} />
         <section className="recommendation-strip">
           <div>
             <p className="overline">{forYou.personalised ? 'RECOMMENDED FOR YOU' : 'DEMAND-BASED SUGGESTION'}</p>
@@ -666,9 +754,42 @@ function App() {
           <AlternativeList alternatives={selected.alternatives} onOpen={openMall} />
           <div className="detail-actions">
             <button type="button" className={`save-button dialog-save ${savedIds.includes(selected.id) ? 'saved' : ''}`} onClick={() => toggleSaved(selected.id)}>
-              {icon('bookmark', 18)} {savedIds.includes(selected.id) ? 'Saved' : 'Save this mall'}
+              {icon('bookmark', 18)} {savedIds.includes(selected.id) ? 'Saved favourite' : 'Save as favourite'}
             </button>
-            <button className="navigate-button" onClick={() => requestNavigation(selected.id)}>Start planning this trip {icon('arrow', 18)}</button>
+            {(!activeTrip || Number(activeTrip.mallId) !== selected.id) && (
+              <button className="navigate-button" onClick={() => planTrip(selected.id)}>Plan this trip {icon('arrow', 18)}</button>
+            )}
+            {activeTrip && Number(activeTrip.mallId) === selected.id && activeTrip.status === 'PLANNING' && (
+              <>
+                <p className="trip-status-note">{icon('check', 16)} Planned for this trip</p>
+                <button className="navigate-button" onClick={() => navigateTrip(activeTrip)}>Start navigation {icon('arrow', 18)}</button>
+                <button type="button" className="dialog-save" onClick={() => cancelTrip(activeTrip)}>Cancel trip</button>
+              </>
+            )}
+            {activeTrip && Number(activeTrip.mallId) === selected.id && activeTrip.status === 'NAVIGATING' && (
+              <>
+                <p className="trip-status-note">{icon('check', 16)} Navigation started</p>
+                <button className="navigate-button" onClick={() => arriveTrip(activeTrip)}>I've arrived {icon('check', 18)}</button>
+                <button type="button" className="dialog-save" onClick={() => cancelTrip(activeTrip)}>Cancel trip</button>
+              </>
+            )}
+            {activeTrip && Number(activeTrip.mallId) === selected.id && activeTrip.status === 'ARRIVED' && (
+              <p className="trip-status-note">{icon('check', 16)} Arrival confirmed{activeTrip.arrivedAt ? ` at ${formatTime(activeTrip.arrivedAt)}` : ''}. This is user-confirmed, not bay occupancy.</p>
+            )}
+          </div>
+        </div>
+      </aside>
+    )}
+    {tripConflict && (
+      <aside className="modal" role="dialog" aria-modal="true" aria-labelledby="trip-conflict-title">
+        <div className="detail-panel auth-panel">
+          <button className="dialog-close" onClick={() => setTripConflict(null)} aria-label="Close">{icon('close', 20)}</button>
+          <p className="overline">ACTIVE TRIP</p>
+          <h2 id="trip-conflict-title">You already have an active trip</h2>
+          <p className="auth-lead">You are currently planning {tripConflict.existing?.mallName}. Only one active trip is kept so the records stay clear.</p>
+          <div className="detail-actions">
+            <button type="button" className="navigate-button" onClick={() => { const mallId = tripConflict.existing.mallId; setTripConflict(null); openMall(mallId); }}>Continue with {tripConflict.existing?.mallName}</button>
+            <button type="button" className="dialog-save" onClick={() => planTrip(tripConflict.mallId, true)}>Cancel and plan this mall instead</button>
           </div>
         </div>
       </aside>

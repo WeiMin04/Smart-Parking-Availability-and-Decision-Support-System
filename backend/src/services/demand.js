@@ -31,8 +31,9 @@ export function demandFromCounts(counts) {
   };
 }
 
-export function alternativeReasons({ currentDemand, alternative, hasHistory, compareDemand = true }) {
+export function alternativeReasons({ currentDemand, alternative, hasHistory, compareDemand = true, plannedTrip = false }) {
   const reasons = [];
+  if (plannedTrip) reasons.unshift('Suitable alternative for your planned trip');
   if (compareDemand && alternative.demand.score < currentDemand.score) reasons.push('Lower estimated demand than this mall');
   if (hasHistory && alternative.preferenceScore > 0) reasons.push('Matches your previous parking interest');
   if (!hasHistory) reasons.push('No personal history yet, so this is ranked by current estimated demand');
