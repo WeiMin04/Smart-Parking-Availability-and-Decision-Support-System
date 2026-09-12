@@ -4,15 +4,19 @@ import {
   classifyDemand,
   computeDecisionScore,
   confidenceFromActivity,
+  decayWeight,
   demandFromCounts,
   forecastFromHistory,
   funnelFromRow,
+  leaveHomeDecision,
   recommendationText,
-  shouldNotifyForecastChange
+  shouldNotifyForecastChange,
+  tripPressureFromRows,
+  uniqueDecayedCounts
 } from './demand.js';
 
-test('classifies no activity as low demand', () => {
-  assert.deepEqual(classifyDemand({}), { score: 0, level: 'low', label: 'Low demand' });
+test('classifies no activity as low crowding risk', () => {
+  assert.deepEqual(classifyDemand({}), { score: 0, level: 'low', label: 'Low crowding risk' });
 });
 
 test('weights navigation activity more heavily than a view', () => {
@@ -20,24 +24,69 @@ test('weights navigation activity more heavily than a view', () => {
   assert.equal(classifyDemand({ views: 5 }).level, 'low');
 });
 
-test('matches the proposal PDI example of 76 as high demand', () => {
+test('matches the proposal PDI example of 76 as high crowding risk', () => {
   const demand = classifyDemand({ searches: 8, views: 10, navigationRequests: 4, favourites: 2 });
   assert.equal(demand.score, 76);
   assert.equal(demand.level, 'high');
 });
 
-test('attaches a two-hour PDI window', () => {
+test('attaches a one-hour crowding-risk window', () => {
   const demand = demandFromCounts({ searches: 1, views: 0, navigationRequests: 0, favourites: 0 });
-  assert.equal(demand.window, '2 hours');
+  assert.equal(demand.window, '1 hour');
   assert.equal(demand.score, 2);
   assert.equal(demand.isOccupancy, false);
+  assert.equal(demand.method, 'unique_decay_trip_pressure');
 });
 
-test('caps demand at 100 and gives a matching recommendation', () => {
+test('caps demand at 100 and recommends another mall', () => {
   const demand = classifyDemand({ searches: 30, views: 30, navigationRequests: 30 });
   assert.equal(demand.score, 100);
   assert.equal(demand.level, 'very_high');
-  assert.match(recommendationText(demand), /alternative mall/i);
+  assert.match(recommendationText(demand), /Try another mall/i);
+});
+
+test('counts each signed-in user once per signal even if they click repeatedly', () => {
+  const now = new Date('2026-09-12T12:00:00.000Z');
+  const events = [
+    { id: 1, mallId: 1, userId: 9, type: 'search', createdAt: '2026-09-12T11:50:00.000Z' },
+    { id: 2, mallId: 1, userId: 9, type: 'search', createdAt: '2026-09-12T11:55:00.000Z' },
+    { id: 3, mallId: 1, userId: 8, type: 'search', createdAt: '2026-09-12T11:56:00.000Z' }
+  ];
+  const counts = uniqueDecayedCounts(events, now).get(1);
+  assert.equal(counts.searches, 2);
+  assert.equal(counts.uniqueUsers, 2);
+});
+
+test('older clicks inside the hour count less so silence lowers the score', () => {
+  assert.equal(decayWeight(10), 1);
+  assert.equal(decayWeight(30), 0.55);
+  assert.equal(decayWeight(50), 0.25);
+  assert.equal(decayWeight(90), 0);
+  const now = new Date('2026-09-12T12:00:00.000Z');
+  const recent = uniqueDecayedCounts([{ id: 1, mallId: 1, userId: 1, type: 'view', createdAt: '2026-09-12T11:50:00.000Z' }], now).get(1);
+  const older = uniqueDecayedCounts([{ id: 2, mallId: 1, userId: 1, type: 'view', createdAt: '2026-09-12T11:15:00.000Z' }], now).get(1);
+  assert.ok(recent.views > older.views);
+});
+
+test('active trips add crowding and a cancel or expired dwell reduces it', () => {
+  const now = new Date('2026-09-12T12:00:00.000Z');
+  const inbound = tripPressureFromRows([{ mallId: 1, status: 'NAVIGATING' }], now).get(1);
+  const occupying = tripPressureFromRows([{ mallId: 1, status: 'ARRIVED', arrivedAt: '2026-09-12T11:00:00.000Z' }], now).get(1);
+  const left = tripPressureFromRows([{ mallId: 1, status: 'ARRIVED', arrivedAt: '2026-09-12T09:00:00.000Z' }], now).get(1);
+  const cancelled = tripPressureFromRows([{ mallId: 1, status: 'CANCELLED', cancelledAt: '2026-09-12T11:40:00.000Z' }], now).get(1);
+  assert.equal(inbound.proxy, 8);
+  assert.equal(occupying.proxy, 5);
+  assert.equal(left, undefined);
+  assert.equal(cancelled.proxy, -4);
+  const withCancel = demandFromCounts({ searches: 4, views: 0, navigationRequests: 0, favourites: 0 }, { tripPressure: cancelled });
+  const withoutCancel = demandFromCounts({ searches: 4, views: 0, navigationRequests: 0, favourites: 0 });
+  assert.ok(withCancel.score < withoutCancel.score);
+});
+
+test('leave-home decision is go now, wait, or try another mall', () => {
+  assert.equal(leaveHomeDecision({ level: 'low' }, { level: 'low' }).action, 'go_now');
+  assert.equal(leaveHomeDecision({ level: 'high' }, { level: 'moderate' }).action, 'wait');
+  assert.equal(leaveHomeDecision({ level: 'very_high' }, { level: 'very_high' }).action, 'try_another');
 });
 
 test('assigns confidence from unique users and event volume', () => {
@@ -88,8 +137,8 @@ test('cold-start ranking ignores personal preference', () => {
 });
 
 test('recommendation mentions a rising forecast', () => {
-  const demand = { level: 'moderate', label: 'Moderate demand' };
-  const forecast = { method: 'historical_hour', level: 'high', label: 'High demand', at: '2026-09-12T19:00:00.000Z' };
+  const demand = { level: 'moderate', label: 'Moderate crowding risk' };
+  const forecast = { method: 'historical_hour', level: 'high', label: 'High crowding risk', at: '2026-09-12T19:00:00.000Z' };
   assert.match(recommendationText(demand, forecast), /usually high/i);
 });
 

@@ -35,7 +35,7 @@ router.get('/summary', async (_req, res, next) => {
     const [[users]] = await db.execute('SELECT COUNT(*) totalUsers FROM users');
     const [[malls]] = await db.execute('SELECT COUNT(*) totalMalls FROM malls');
     const [[today]] = await db.execute('SELECT COUNT(*) interactionsToday FROM interaction_logs WHERE DATE(created_at) = CURDATE()');
-    const [[recent]] = await db.execute('SELECT COUNT(*) interactions2h FROM interaction_logs WHERE created_at >= DATE_SUB(NOW(), INTERVAL 2 HOUR)');
+    const [[recent]] = await db.execute('SELECT COUNT(*) interactions1h FROM interaction_logs WHERE created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)');
     const [[unread]] = await db.execute('SELECT COUNT(*) unreadNotifications FROM notifications WHERE is_read = 0');
     const [[active]] = await db.execute("SELECT COUNT(*) activeTrips FROM trip_plans WHERE status IN ('PLANNING', 'NAVIGATING')");
     const [tripToday] = await db.execute(`SELECT
@@ -63,13 +63,14 @@ router.get('/summary', async (_req, res, next) => {
       `SELECT ${EVENT_FIELDS} FROM mall_events e JOIN malls m ON m.id = e.mall_id WHERE e.event_date = CURDATE() ORDER BY m.name`
     );
     res.json({
-      window: '2 hours',
-      disclaimer: 'Behaviour-based estimated demand, not live parking occupancy.',
+      window: '1 hour',
+      disclaimer: 'Crowding-risk estimate from unique app users, time decay, and trip pressure. Not live occupancy or empty bays.',
       kpis: {
         totalUsers: Number(users.totalUsers) || 0,
         totalMalls: Number(malls.totalMalls) || 0,
         interactionsToday: Number(today.interactionsToday) || 0,
-        interactions2h: Number(recent.interactions2h) || 0,
+        interactions1h: Number(recent.interactions1h) || 0,
+        interactions2h: Number(recent.interactions1h) || 0,
         highDemandMalls,
         activeTrips: Number(active.activeTrips) || 0,
         plannedToday: Number(tripToday[0]?.plannedToday) || 0,
@@ -115,9 +116,9 @@ router.get('/analytics', async (_req, res, next) => {
       };
     }).sort((left, right) => (right.demand.score - left.demand.score) || (right.forecast.score - left.forecast.score));
     res.json({
-      window: '2 hours',
-      forecastHorizon: '2 hours',
-      disclaimer: 'Behaviour-based estimated demand, not live parking occupancy.',
+      window: '1 hour',
+      forecastHorizon: '1–2 hours',
+      disclaimer: 'Crowding-risk estimate from unique app users, time decay, and trip pressure. Not live occupancy or empty bays.',
       malls: rows
     });
   } catch (error) { next(error); }
@@ -130,7 +131,7 @@ router.get('/analytics/:id', async (req, res, next) => {
     const [parking] = await db.execute(`SELECT ${PARKING_FIELDS} FROM parking_facilities WHERE mall_id = ?`, [req.params.id]);
     const context = await loadDemandContext();
     const item = analyticsForMall(context, malls[0]);
-    const demand = snapshotForMall(context, malls[0].id, 2);
+    const demand = snapshotForMall(context, malls[0].id, 1);
     const [recent] = await db.execute(`SELECT l.id, l.interaction_type AS type, l.created_at AS createdAt, u.name AS userName
       FROM interaction_logs l LEFT JOIN users u ON u.id = l.user_id
       WHERE l.mall_id = ? ORDER BY l.created_at DESC LIMIT 20`, [req.params.id]);

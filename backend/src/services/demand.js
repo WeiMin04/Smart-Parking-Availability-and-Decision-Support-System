@@ -1,11 +1,23 @@
 import { db } from '../config/db.js';
 
+export const PDI_WINDOW_HOURS = 1;
+export const DWELL_HOURS = 2;
+export const SIGNAL_WEIGHTS = { searches: 2, views: 3, navigationRequests: 7, favourites: 1 };
+export const TRIP_PRESSURE_WEIGHTS = { inbound: 8, occupying: 5, cancelled: 4 };
+
 const LEVELS = [
-  { max: 24, level: 'low', label: 'Low demand' },
-  { max: 59, level: 'moderate', label: 'Moderate demand' },
-  { max: 79, level: 'high', label: 'High demand' },
-  { max: 100, level: 'very_high', label: 'Very high demand' }
+  { max: 24, level: 'low', label: 'Low crowding risk' },
+  { max: 59, level: 'moderate', label: 'Moderate crowding risk' },
+  { max: 79, level: 'high', label: 'High crowding risk' },
+  { max: 100, level: 'very_high', label: 'Very high crowding risk' }
 ];
+
+const TYPE_TO_COUNT = {
+  search: 'searches',
+  view: 'views',
+  navigation: 'navigationRequests',
+  favourite: 'favourites'
+};
 
 export function countsFromRow(row = {}) {
   return {
@@ -22,8 +34,104 @@ export function classifyByScore(score) {
   return { score: bounded, level: classification.level, label: classification.label };
 }
 
-export function classifyDemand({ searches = 0, views = 0, navigationRequests = 0, favourites = 0 }) {
-  return classifyByScore(searches * 2 + views * 3 + navigationRequests * 7 + favourites);
+export function interestScore({ searches = 0, views = 0, navigationRequests = 0, favourites = 0 }) {
+  return searches * SIGNAL_WEIGHTS.searches
+    + views * SIGNAL_WEIGHTS.views
+    + navigationRequests * SIGNAL_WEIGHTS.navigationRequests
+    + favourites * SIGNAL_WEIGHTS.favourites;
+}
+
+export function classifyDemand(counts = {}) {
+  return classifyByScore(interestScore(counts));
+}
+
+export function decayWeight(ageMinutes) {
+  if (ageMinutes > PDI_WINDOW_HOURS * 60) return 0;
+  if (ageMinutes <= 20) return 1;
+  if (ageMinutes <= 40) return 0.55;
+  if (ageMinutes <= 60) return 0.25;
+  return 0;
+}
+
+export function uniqueDecayedCounts(events = [], now = new Date()) {
+  const best = new Map();
+  for (const event of events) {
+    const typeKey = TYPE_TO_COUNT[event.type || event.interaction_type];
+    if (!typeKey) continue;
+    const created = new Date(event.createdAt || event.created_at);
+    if (Number.isNaN(created.getTime())) continue;
+    const weight = decayWeight((now.getTime() - created.getTime()) / 60000);
+    if (weight <= 0) continue;
+    const mallId = Number(event.mallId ?? event.mall_id);
+    const userId = event.userId ?? event.user_id;
+    const userKey = userId != null ? `u:${userId}` : `anon:${event.id}`;
+    const key = `${mallId}|${typeKey}|${userKey}`;
+    const previous = best.get(key);
+    if (!previous || weight > previous.weight) best.set(key, { mallId, typeKey, weight, userKey });
+  }
+  const byMall = new Map();
+  for (const { mallId, typeKey, weight, userKey } of best.values()) {
+    const row = byMall.get(mallId) || {
+      searches: 0,
+      views: 0,
+      navigationRequests: 0,
+      favourites: 0,
+      uniqueUsers: new Set(),
+      events: 0
+    };
+    row[typeKey] += weight;
+    row.uniqueUsers.add(userKey);
+    row.events += 1;
+    byMall.set(mallId, row);
+  }
+  const normalised = new Map();
+  for (const [mallId, row] of byMall) {
+    normalised.set(mallId, {
+      searches: row.searches,
+      views: row.views,
+      navigationRequests: row.navigationRequests,
+      favourites: row.favourites,
+      uniqueUsers: row.uniqueUsers.size,
+      events: row.events
+    });
+  }
+  return normalised;
+}
+
+export function tripPressureFromRows(trips = [], now = new Date()) {
+  const dwellMs = DWELL_HOURS * 3600000;
+  const windowMs = PDI_WINDOW_HOURS * 3600000;
+  const byMall = new Map();
+  const bump = (mallId, field) => {
+    const row = byMall.get(mallId) || { inbound: 0, occupying: 0, cancelled: 0 };
+    row[field] += 1;
+    byMall.set(mallId, row);
+  };
+  for (const trip of trips) {
+    const mallId = Number(trip.mallId ?? trip.mall_id);
+    const status = trip.status;
+    if (status === 'PLANNING' || status === 'NAVIGATING') bump(mallId, 'inbound');
+    else if (status === 'ARRIVED') {
+      const arrived = trip.arrivedAt || trip.arrived_at;
+      if (arrived && now.getTime() - new Date(arrived).getTime() <= dwellMs) bump(mallId, 'occupying');
+    } else if (status === 'CANCELLED') {
+      const cancelled = trip.cancelledAt || trip.cancelled_at;
+      if (cancelled && now.getTime() - new Date(cancelled).getTime() <= windowMs) bump(mallId, 'cancelled');
+    }
+  }
+  for (const [mallId, row] of byMall) {
+    byMall.set(mallId, {
+      ...row,
+      proxy: row.inbound * TRIP_PRESSURE_WEIGHTS.inbound
+        + row.occupying * TRIP_PRESSURE_WEIGHTS.occupying
+        - row.cancelled * TRIP_PRESSURE_WEIGHTS.cancelled
+    });
+  }
+  return byMall;
+}
+
+export function emptyTripPressure() {
+  return { inbound: 0, occupying: 0, cancelled: 0, proxy: 0 };
 }
 
 export function levelRank(level) {
@@ -71,17 +179,54 @@ export function funnelFromRow(row = {}) {
   };
 }
 
+export function leaveHomeDecision(demand, forecast) {
+  const nowRank = levelRank(demand?.level);
+  const laterRank = levelRank(forecast?.level || demand?.level);
+  if (nowRank <= 1 && laterRank <= 1) {
+    return {
+      action: 'go_now',
+      label: 'Go now',
+      text: 'Crowding risk is low enough to leave now. This is estimated demand from recent app use, not empty bays.'
+    };
+  }
+  if (nowRank >= 2 && laterRank < nowRank) {
+    return {
+      action: 'wait',
+      label: 'Wait',
+      text: 'Crowding risk is high now and is usually lower later. Waiting may waste less time than leaving now.'
+    };
+  }
+  if (nowRank <= 1 && laterRank >= 2) {
+    return {
+      action: 'go_now',
+      label: 'Go now',
+      text: 'Crowding risk is still manageable now, but it is usually higher later. Leaving now may waste less time.'
+    };
+  }
+  return {
+    action: 'try_another',
+    label: 'Try another mall',
+    text: 'Crowding risk is high. Another mall with lower estimated demand may reduce the chance of finding no parking.'
+  };
+}
+
 export function demandFromCounts(counts, extras = {}) {
+  const interest = interestScore(counts);
+  const tripPressure = extras.tripPressure || { ...emptyTripPressure(), proxy: Number(extras.tripProxy) || 0 };
+  const classified = classifyByScore(interest + (Number(tripPressure.proxy) || 0));
   const events = Number(extras.events) || (counts.searches + counts.views + counts.navigationRequests + counts.favourites);
   return {
-    ...classifyDemand(counts),
+    ...classified,
     counts,
-    window: '2 hours',
+    interestScore: Math.round(interest),
+    tripPressure,
+    window: `${PDI_WINDOW_HOURS} hour`,
     timezone: 'Asia/Kuala_Lumpur',
     uniqueUsers: Number(extras.uniqueUsers) || 0,
     events,
     funnel: extras.funnel || funnelFromRow(extras),
     confidence: extras.confidence || confidenceFromActivity(extras.uniqueUsers, events),
+    method: 'unique_decay_trip_pressure',
     isOccupancy: false,
     calculatedAt: new Date().toISOString()
   };
@@ -109,7 +254,7 @@ export function computeDecisionScore({
 }
 
 export function averageTwoHourCounts(hourlyRows, mallId, weekday, hour) {
-  const hours = [((hour - 2) + 24) % 24, ((hour - 1) + 24) % 24, hour];
+  const hours = [((hour - 1) + 24) % 24, hour];
   const matching = hourlyRows.filter((row) => (
     Number(row.mallId) === Number(mallId)
     && Number(row.weekday) === Number(weekday)
@@ -169,19 +314,17 @@ function formatHourLabel(iso) {
 }
 
 export function recommendationText(demand, forecast) {
+  const decision = demand?.decision || leaveHomeDecision(demand, forecast);
   if (forecast?.method === 'historical_hour' && forecast.level && forecast.level !== demand.level) {
     const when = formatHourLabel(forecast.at);
     const nowLabel = demand.level.replace('_', ' ');
     const laterLabel = forecast.level.replace('_', ' ');
     if (levelRank(forecast.level) > levelRank(demand.level)) {
-      return `Estimated demand is ${nowLabel} now, but it is usually ${laterLabel} around ${when}. Consider another time or mall.`;
+      return `${decision.label}: crowding risk is ${nowLabel} now, but it is usually ${laterLabel} around ${when}. This is estimated demand, not empty bays.`;
     }
-    return `Estimated demand is ${nowLabel} now. Around ${when} it is usually ${laterLabel}.`;
+    return `${decision.label}: crowding risk is ${nowLabel} now. Around ${when} it is usually ${laterLabel}.`;
   }
-  if (demand.level === 'low') return 'A good time to visit: estimated parking demand is low.';
-  if (demand.level === 'moderate') return 'Parking demand is moderate. Arriving slightly earlier may help.';
-  if (demand.level === 'high') return 'Estimated parking demand is high. Consider another time or mall.';
-  return 'Estimated parking demand is very high. Consider an alternative mall or travel time.';
+  return `${decision.label}: ${decision.text}`;
 }
 
 export function decisionReasons({
@@ -197,14 +340,14 @@ export function decisionReasons({
   if (plannedTrip) reasons.push('Suitable alternative for your planned trip');
   if (compareDemand && alternativeForecast < currentForecast) {
     reasons.push(alternative.demand.forecast?.method === 'historical_hour'
-      ? 'Lower forecasted demand at the usual arrival time'
-      : 'Lower estimated demand than this mall');
+      ? 'Lower forecasted crowding risk at the usual arrival time'
+      : 'Lower crowding risk than this mall');
   }
   if (hasHistory && alternative.preferenceScore > 0) reasons.push('Matches your previous parking interest');
   if ((alternative.demand.funnel?.intentQuality || 0) >= 25) {
     reasons.push('More users here are planning trips, not only browsing');
   }
-  if (!hasHistory) reasons.push('No personal history yet, so this is ranked by forecasted demand');
+  if (!hasHistory) reasons.push('No personal history yet, so this is ranked by crowding risk');
   else if (alternative.preferenceScore === 0 && reasons.length < 2) {
     reasons.push('A quieter alternative based on recent application activity');
   }
@@ -222,16 +365,19 @@ export function shouldNotifyForecastChange(previousForecast, currentForecast, pl
   return levelRank(currentForecast.level) > levelRank(previousForecast?.level);
 }
 
-export function snapshotForMall(context, mallId, horizonHours = 2) {
+export function snapshotForMall(context, mallId, horizonHours = 1) {
   const recent = context.recent.get(Number(mallId)) || {};
+  const tripPressure = context.trips?.get(Number(mallId)) || emptyTripPressure();
   const funnelRow = { ...recent, ...(context.funnel.get(Number(mallId)) || {}) };
   const demand = demandFromCounts(countsFromRow(recent), {
     uniqueUsers: recent.uniqueUsers,
     events: recent.events,
-    funnel: funnelFromRow(funnelRow)
+    funnel: funnelFromRow(funnelRow),
+    tripPressure
   });
   const forecast = forecastFromHistory(context.hourly, mallId, horizonHours, demand);
-  return { ...demand, forecast };
+  const decision = leaveHomeDecision(demand, forecast);
+  return { ...demand, forecast, decision };
 }
 
 export function forecastsForMall(context, mallId, demand) {
@@ -275,25 +421,24 @@ export function rankMalls(malls, preferenceByMall, options = {}) {
 }
 
 export async function loadDemandContext() {
-  const [recent] = await db.execute(`SELECT mall_id AS mallId,
-      SUM(interaction_type = 'search') searches,
-      SUM(interaction_type = 'view') views,
-      SUM(interaction_type = 'navigation') navigationRequests,
-      SUM(interaction_type = 'favourite') favourites,
-      SUM(interaction_type = 'planning') planning,
-      SUM(interaction_type = 'arrival') arrivals,
-      COUNT(*) events,
-      COUNT(DISTINCT user_id) uniqueUsers
+  const [events] = await db.execute(`SELECT id, mall_id AS mallId, user_id AS userId,
+      interaction_type AS type, created_at AS createdAt
     FROM interaction_logs
-    WHERE created_at >= DATE_SUB(NOW(), INTERVAL 2 HOUR)
-    GROUP BY mall_id`);
+    WHERE created_at >= DATE_SUB(NOW(), INTERVAL ${PDI_WINDOW_HOURS} HOUR)
+      AND interaction_type IN ('search', 'view', 'navigation', 'favourite')`);
+  const [tripRows] = await db.execute(`SELECT mall_id AS mallId, status,
+      arrived_at AS arrivedAt, cancelled_at AS cancelledAt
+    FROM trip_plans
+    WHERE status IN ('PLANNING', 'NAVIGATING')
+      OR (status = 'ARRIVED' AND arrived_at >= DATE_SUB(NOW(), INTERVAL ${DWELL_HOURS} HOUR))
+      OR (status = 'CANCELLED' AND cancelled_at >= DATE_SUB(NOW(), INTERVAL ${PDI_WINDOW_HOURS} HOUR))`);
   const [funnel] = await db.execute(`SELECT mall_id AS mallId,
       COUNT(DISTINCT CASE WHEN interaction_type = 'view' THEN user_id END) viewers,
       COUNT(DISTINCT CASE WHEN interaction_type = 'planning' THEN user_id END) planners,
       COUNT(DISTINCT CASE WHEN interaction_type = 'navigation' THEN user_id END) navigators,
       COUNT(DISTINCT CASE WHEN interaction_type = 'arrival' THEN user_id END) arriverUsers
     FROM interaction_logs
-    WHERE created_at >= DATE_SUB(NOW(), INTERVAL 2 HOUR)
+    WHERE created_at >= DATE_SUB(NOW(), INTERVAL ${PDI_WINDOW_HOURS} HOUR)
     GROUP BY mall_id`);
   const [funnel7d] = await db.execute(`SELECT mall_id AS mallId,
       SUM(interaction_type = 'search') searches,
@@ -312,32 +457,34 @@ export async function loadDemandContext() {
   const [hourly] = await db.execute(`SELECT mall_id AS mallId,
       DAYOFWEEK(created_at) weekday,
       HOUR(created_at) hour,
-      SUM(interaction_type = 'search') searches,
-      SUM(interaction_type = 'view') views,
-      SUM(interaction_type = 'navigation') navigationRequests,
-      SUM(interaction_type = 'favourite') favourites,
+      COUNT(DISTINCT CASE WHEN interaction_type = 'search' THEN COALESCE(user_id, id) END) searches,
+      COUNT(DISTINCT CASE WHEN interaction_type = 'view' THEN COALESCE(user_id, id) END) views,
+      COUNT(DISTINCT CASE WHEN interaction_type = 'navigation' THEN COALESCE(user_id, id) END) navigationRequests,
+      COUNT(DISTINCT CASE WHEN interaction_type = 'favourite' THEN COALESCE(user_id, id) END) favourites,
       COUNT(*) events,
-      COUNT(DISTINCT user_id) uniqueUsers,
+      COUNT(DISTINCT COALESCE(user_id, id)) uniqueUsers,
       COUNT(DISTINCT DATE(created_at)) sampleDays
     FROM interaction_logs
     WHERE created_at >= DATE_SUB(NOW(), INTERVAL 28 DAY)
-      AND created_at < DATE_SUB(NOW(), INTERVAL 2 HOUR)
+      AND created_at < DATE_SUB(NOW(), INTERVAL ${PDI_WINDOW_HOURS} HOUR)
+      AND interaction_type IN ('search', 'view', 'navigation', 'favourite')
     GROUP BY mall_id, weekday, hour`);
   return {
-    recent: new Map(recent.map((row) => [Number(row.mallId), row])),
+    recent: uniqueDecayedCounts(events),
+    trips: tripPressureFromRows(tripRows),
     funnel: new Map(funnel.map((row) => [Number(row.mallId), row])),
     funnel7d: new Map(funnel7d.map((row) => [Number(row.mallId), row])),
     hourly
   };
 }
 
-export async function demandFor(mallId, horizonHours = 2) {
+export async function demandFor(mallId, horizonHours = 1) {
   const context = await loadDemandContext();
   return snapshotForMall(context, mallId, horizonHours);
 }
 
 export function analyticsForMall(context, mall) {
-  const demand = snapshotForMall(context, mall.id, 2);
+  const demand = snapshotForMall(context, mall.id, 1);
   const weekly = funnelFromRow({
     ...(context.recent.get(Number(mall.id)) || {}),
     ...(context.funnel7d.get(Number(mall.id)) || {})

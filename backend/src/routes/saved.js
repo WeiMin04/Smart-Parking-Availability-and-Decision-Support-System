@@ -1,18 +1,10 @@
 import { Router } from 'express';
 import { db } from '../config/db.js';
 import { requireAuth } from '../middleware/auth.js';
-import { classifyDemand } from '../services/demand.js';
+import { loadDemandContext, snapshotForMall } from '../services/demand.js';
 
 const router = Router();
 router.use(requireAuth);
-
-async function demandFor(mallId) {
-  const [rows] = await db.execute(`SELECT
-    SUM(interaction_type = 'search') searches, SUM(interaction_type = 'view') views,
-    SUM(interaction_type = 'navigation') navigationRequests, SUM(interaction_type = 'favourite') favourites
-    FROM interaction_logs WHERE mall_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 2 HOUR)`, [mallId]);
-  return classifyDemand(rows[0] || {});
-}
 
 router.get('/', async (req, res, next) => {
   try {
@@ -20,7 +12,8 @@ router.get('/', async (req, res, next) => {
       SELECT m.id, m.name, m.address, m.city, m.opening_hours
       FROM saved_malls s JOIN malls m ON m.id = s.mall_id
       WHERE s.user_id = ? ORDER BY s.created_at DESC`, [req.user.id]);
-    const enriched = await Promise.all(malls.map(async (mall) => ({ ...mall, demand: await demandFor(mall.id) })));
+    const context = await loadDemandContext();
+    const enriched = malls.map((mall) => ({ ...mall, demand: snapshotForMall(context, mall.id, 1) }));
     res.json(enriched);
   } catch (error) { next(error); }
 });

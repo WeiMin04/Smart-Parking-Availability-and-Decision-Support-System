@@ -34,6 +34,19 @@ export interface DemandCounts {
   favourites?: number;
 }
 
+export interface LeaveHomeDecision {
+  action: 'go_now' | 'wait' | 'try_another' | string;
+  label: string;
+  text: string;
+}
+
+export interface TripPressure {
+  inbound?: number;
+  occupying?: number;
+  cancelled?: number;
+  proxy?: number;
+}
+
 export interface Demand {
   score: number;
   level: DemandLevel;
@@ -43,6 +56,12 @@ export interface Demand {
   counts?: DemandCounts;
   calculatedAt?: string;
   confidence?: ConfidenceLevel;
+  window?: string;
+  method?: string;
+  interestScore?: number;
+  tripPressure?: TripPressure;
+  decision?: LeaveHomeDecision;
+  isOccupancy?: boolean;
 }
 
 export interface ParkingLot {

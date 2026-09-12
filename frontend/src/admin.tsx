@@ -122,7 +122,7 @@ function DashboardPage({ token, onOpenMall, onGo }: { token: string | null; onOp
     ['Users', kpis.totalUsers],
     ['Malls', kpis.totalMalls],
     ['Interactions today', kpis.interactionsToday],
-    ['Last 2 hours', kpis.interactions2h],
+    ['Last 1 hour', kpis.interactions1h ?? kpis.interactions2h],
     ['High-demand malls', kpis.highDemandMalls],
     ['Active trips', kpis.activeTrips],
     ['Arrived today', kpis.arrivedToday],
@@ -136,7 +136,7 @@ function DashboardPage({ token, onOpenMall, onGo }: { token: string | null; onOp
           <h2>What is happening in the decision-support system?</h2>
         </div>
       </header>
-      <p className="admin-disclaimer">{data?.disclaimer || 'Behaviour-based estimated demand, not live occupancy.'}</p>
+      <p className="admin-disclaimer">{data?.disclaimer || 'Crowding-risk estimate from unique app users, time decay, and trip pressure. Not live occupancy.'}</p>
       {error && <p className="auth-error" role="alert">{error}</p>}
       {!data && !error && <p className="cold-start">Loading dashboard…</p>}
       {data && <>
@@ -415,7 +415,7 @@ function MallInsightPage({ token, mallId, onBack }: { token: string | null; mall
         </article>
         <div className="admin-grid two">
           <article className="admin-card">
-            <h3>PDI factors (last 2 hours)</h3>
+            <h3>PDI factors (last 1 hour)</h3>
             <BarList items={[
               { name: 'Searches × 2', count: data.demand?.counts?.searches },
               { name: 'Views × 3', count: data.demand?.counts?.views },

@@ -602,6 +602,17 @@ footer span:last-child { font-size: .7rem; }
 .estimate-card strong { font-size: 2rem; }
 .estimate-card strong small { display: inline; font-size: .8rem; }
 .estimate-card p { max-width: 230px; margin: 0; font-size: .82rem; line-height: 1.5; }
+.leave-decision {
+  margin: -8px 0 22px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #efe4f8;
+}
+.leave-decision b { display: block; font-size: .95rem; }
+.leave-decision p { margin: 6px 0 0; color: var(--ink-soft); font-size: .82rem; line-height: 1.45; }
+.leave-decision.go_now { background: #dff3e8; }
+.leave-decision.wait { background: #f8ead6; }
+.leave-decision.try_another { background: #f8ddd8; }
 .detail-panel > h3 { margin: 0 0 4px; font-size: .98rem; }
 .parking-row { display: flex; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .parking-row > span {

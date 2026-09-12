@@ -4,7 +4,7 @@
 
 Parkwise is a **decision-support** web application for drivers. It helps you decide *whether now is a sensible time to visit a mall for parking*, based on how much interest other app users are showing **today**.
 
-It is **not** a live parking-lot occupancy system. There are no sensors, cameras, RFID readers, or barrier feeds. The number you see is an **interest score** (Parking Demand Index, or PDI), not a count of empty bays.
+It is **not** a live parking-lot occupancy system. There are no sensors, cameras, RFID readers, or barrier feeds. The number you see is a **crowding-risk score** (Parking Demand Index, or PDI), not a count of empty bays.
 
 ---
 
@@ -49,11 +49,11 @@ The goal is not to promise an empty space. The goal is to give drivers a **trans
 | --- | --- |
 | A driver-facing web app (Parkwise) | A hardware occupancy product |
 | An interest / demand **estimate** from app activity | A live “X bays free” display |
-| Explainable rules (weights + daily window) | A trained machine-learning black box |
+| Explainable rules (unique users, 1-hour window, time decay, trip pressure) | A trained machine-learning black box |
 | Trip planning with user-confirmed arrival | GPS proof that you parked |
 | Decision support (you still decide) | Automatic booking or payment |
 
-If two people open the same mall at the same moment, they see the **same mall-level PDI** (everyone’s activity that day). Personalisation only changes *which malls are suggested to you*, not the shared demand score.
+If two people open the same mall at the same moment, they see the **same mall-level crowding-risk score**. Personalisation only changes *which malls are suggested to you*, not the shared score.
 
 ---
 
@@ -92,7 +92,7 @@ When you use the app, selected actions are written to `interaction_logs`. Those 
 
 ### 3. Estimation layer
 
-For each mall, the API counts today’s PDI-eligible logs, applies fixed weights, caps the result at 100, and maps it to a demand band. The mall dialog shows the **counts × weights** so the score is inspectable.
+For each mall, the API counts **unique users** in the last hour, applies time decay, adds trip pressure, caps the result at 100, and maps it to a crowding-risk band. The mall dialog shows the breakdown so the score is inspectable.
 
 ### 4. Decision-support layer
 
@@ -107,64 +107,75 @@ You remain responsible for the final parking decision.
 
 ## Parking Demand Index (PDI)
 
-### Daily window
+PDI is **crowding risk for the leave-home decision**, not car-park occupancy. It does not count cars in or cars out.
 
-Parking conditions change by day of week and by events. The prototype therefore **does not keep a rolling multi-day score**.
+### One-hour rolling window
+
+Parking pressure for “should I leave now?” should not accumulate all day.
 
 - Time zone: Malaysia (`+08:00` / `Asia/Kuala_Lumpur`)
-- Window: **from midnight today until now**
-- At midnight, every mall’s PDI **starts again at 0**
-- Older logs stay in the database for history and personal ranking; they simply **do not enter today’s PDI**
+- Window: **the last 1 hour**
+- Logs older than one hour **drop out**, so the score can fall when interest goes quiet
+- Inside the hour, older clicks count less (0–20 min = 1.0, 20–40 min = 0.55, 40–60 min = 0.25)
 
-### Formula (approved weighting)
+### Unique people, not raw clicks
 
-Only these four interaction types count toward PDI:
+Each signed-in user contributes **at most once per signal** (search, view, navigation, favourite) in the window. Repeat taps from the same person do not keep increasing PDI.
 
-| Signal logged in the app | Weight | Why it is weighted this way |
+### Formula
+
+Interest uses the same weights as before, but the inputs are **decayed unique users**:
+
+| Signal | Weight | Why |
 | --- | --- | --- |
-| Search (mall or city matches this mall) | × 2 | Early interest |
-| View (open parking information) | × 3 | Stronger intent than a search |
-| Navigation (start navigation on a trip) | × 7 | Strongest “I am going” signal in the formula |
-| Favourite (save / bookmark a mall) | × 1 | Preference, but weaker than going there |
+| Unique search | × 2 | Early interest |
+| Unique view | × 3 | Stronger intent than a search |
+| Unique navigation | × 7 | Strongest “I am going” signal |
+| Unique favourite | × 1 | Preference, weaker than going there |
+
+Trip pressure can raise **or lower** the score:
+
+| Trip state | Effect | Why |
+| --- | --- | --- |
+| PLANNING or NAVIGATING | +8 each | Someone is heading there now |
+| ARRIVED within 2 hours | +5 each | Likely still at the mall (dwell heuristic) |
+| CANCELLED in the last hour | −4 each | They are not going; crowding proxy falls |
+| ARRIVED more than 2 hours ago | 0 | Assumed visit pressure has faded; no car-out sensor |
 
 ```text
-PDI = min(100, round( searches×2 + views×3 + navigation×7 + favourites×1 ))
+interest = uniqueSearch×2 + uniqueView×3 + uniqueNav×7 + uniqueFav×1
+tripPressure = inbound×8 + occupying×5 − cancelled×4
+PDI = min(100, max(0, round(interest + tripPressure)))
 ```
 
-### Bands
+### Bands and leave-home decision
 
-| Score | Level | Typical guidance in the UI |
+| Score | Level | Typical decision |
 | --- | --- | --- |
-| 0–24 | Low | A quieter time to arrive |
-| 25–59 | Moderate | Plan for a little extra time |
-| 60–79 | High | Consider arriving earlier, or another mall |
-| 80–100 | Very high | Try another time or mall |
+| 0–24 | Low crowding risk | **Go now** |
+| 25–59 | Moderate crowding risk | **Go now**, allow a little extra time |
+| 60–79 | High crowding risk | **Wait** if later is usually quieter; otherwise **try another mall** |
+| 80–100 | Very high crowding risk | **Try another mall** |
+
+The UI never claims “X lots free.” The product output is **Go now / Wait / Try another mall**.
 
 ### Worked example (from the project tests)
 
-If **today** a mall has 8 searches, 10 views, 4 navigation requests, and 2 favourites:
+If **eight unique people searched, ten viewed, four started navigation, and two favourited** (all recent enough for full weight, no trip pressure):
 
 ```text
-8×2 + 10×3 + 4×7 + 2×1 = 16 + 30 + 28 + 2 = 76  →  High demand
+8×2 + 10×3 + 4×7 + 2×1 = 16 + 30 + 28 + 2 = 76  →  High crowding risk
 ```
 
-### What does *not* enter PDI
+### What arrival is not
 
-Trip-related logs still exist so the project can study a fuller journey, but they are **excluded from the official PDI formula**:
-
-| Logged type | Stored? | In PDI? |
-| --- | --- | --- |
-| planning | yes | no |
-| arrival | yes | no |
-| trip_cancelled | yes | no |
-
-**Arrival is never treated as occupancy.** “I’ve arrived” means the driver confirmed their trip record. It does not mean a parking bay is taken, and it does not add points to PDI.
+**Arrival is never occupancy.** “I’ve arrived” is a user-confirmed trip record. It adds a short dwell-based crowding proxy for two hours, then drops off. It does not mean a parking bay is taken.
 
 ---
 
 ## Decision support: recommendations and alternatives
 
-PDI is **shared** (mall-level, today). Ranking is **personal**.
+PDI is **shared** (mall-level, last hour). Ranking is **personal**.
 
 ### Preference score (you, last 30 days)
 
@@ -173,7 +184,7 @@ For signed-in users, the API sums the same four PDI weights on *your* logs from 
 ### Ranking rule
 
 ```text
-recommendationScore = (your preference for that mall × 5) − (that mall’s PDI today)
+DecisionScore prefers quieter crowding risk, then your preference, trip match, and funnel quality
 ```
 
 Higher preference pulls a mall up; higher demand today pushes it down. The home page and alternative cards usually show the **top two** after this sort.
@@ -208,10 +219,10 @@ PLANNING  --Start navigation-->  NAVIGATING  --I've arrived-->  ARRIVED
 
 | Action in the UI | Effect |
 | --- | --- |
-| Plan this trip | Creates `PLANNING`, logs `planning` (not in PDI) |
-| Start navigation | Moves to `NAVIGATING`, logs `navigation` (**this is in PDI**) |
-| I’ve arrived | Allowed only from `NAVIGATING`; logs `arrival` (not in PDI, not occupancy) |
-| Cancel trip | Ends the plan; logs `trip_cancelled` |
+| Plan this trip | Creates `PLANNING`; inbound trip pressure (+8) |
+| Start navigation | Moves to `NAVIGATING`, logs unique `navigation` (**in PDI**, + inbound) |
+| I’ve arrived | Allowed only from `NAVIGATING`; dwell proxy (+5) for 2 hours, then 0 |
+| Cancel trip | Ends the plan; cancelled relief (−4) in the last hour |
 | Plan a different mall while one trip is active | Conflict dialog; you may replace the old trip |
 
 The home page **CURRENT TRIP** panel follows this lifecycle. If demand at the planned mall rises into high / very high, alerts and alternatives can refer to that trip.
@@ -329,7 +340,7 @@ Base URL (local): `http://localhost:4000/api`
 | POST | `/auth/register`, `/auth/login` | Create session |
 | GET | `/auth/me` | Current user |
 | PATCH | `/auth/profile`, `/auth/password` | Account updates |
-| GET | `/malls` | List / filter malls with today’s PDI |
+| GET | `/malls` | List / filter malls with last-hour crowding risk |
 | POST | `/malls/search` | Search **and** log search interest |
 | GET | `/malls/for-you` | Personalised (or trip-aware) suggestions |
 | GET | `/malls/:id` | Details, parking, PDI, alternatives |
@@ -358,7 +369,7 @@ The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_UR
 - Driver web UI (React + TypeScript) and the APIs above
 - Administrator dashboard for signed-in `admin` accounts (demand, interactions, trips, malls, parking, events, users)
 - Mall directory and parking information (seeded / catalog)
-- Interaction logging, daily PDI, explainable breakdown
+- Interaction logging, 1-hour unique PDI with decay and trip pressure, explainable breakdown
 - Personalised ranking, alternatives, trip flow, demand-change alerts
 - Unit tests for the PDI formula
 
@@ -371,7 +382,7 @@ The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_UR
 
 **Inherent limits of the method**
 
-- Quality of PDI depends on how many people use the app that day
+- Quality of PDI depends on how many people use the app in the last hour
 - Early in the day, scores tend to stay low until activity accumulates
 - Illustrative bay counts and rates may not match a mall’s current tariff
 - Recommendations can be wrong relative to the real car park; treat them as guidance
@@ -439,7 +450,7 @@ npm run build       # typecheck, then production bundle
 ## Using the prototype
 
 1. Open the frontend URL and create an account (or sign in).
-2. On Explore, search a mall or city. Matching malls receive a **search** log and today’s PDI can move.
+2. On Explore, search a mall or city. Matching malls receive a **search** log and crowding risk can move.
 3. Open **View parking info** to see hours, parking notes, the score, and **Why this demand score?** (`counts × weights`). This logs a **view**.
 4. Optionally save the mall (favourite), **Plan this trip**, then **Start navigation** (this is the PDI navigation signal), then **I’ve arrived**.
 5. Compare alternatives on the dialog and the “for you” / decision-support section.
@@ -456,7 +467,7 @@ cd backend
 npm test
 ```
 
-These tests check classification, weights (navigation heavier than a view), the score-76 high-demand example, the daily-window metadata, and the 100 cap.
+These tests check classification, unique-user capping, time decay, trip cancel/dwell pressure, leave-home decisions, the score-76 high-risk example, the 1-hour window, and the 100 cap.
 
 Frontend TypeScript:
 
@@ -469,7 +480,7 @@ npm run typecheck
 | --- | --- |
 | `docs/Smart_Parking_Implementation_Blueprint.md` | Broader design blueprint (may describe ideas beyond the running app) |
 | `docs/Smart_Parking_Behaviour_Data_Accuracy_Enhancement.md` | Behaviour-data and trip-plan discussion |
-| `docs/system-design/mvp.md` | Early MVP notes (the 2-hour window described there is **obsolete**; PDI is daily) |
+| `docs/system-design/mvp.md` | Early MVP notes (keep README as the source of truth for the 1-hour unique-user PDI) |
 
 When a design file disagrees with the running software, **this README and the code are the source of truth**.
 

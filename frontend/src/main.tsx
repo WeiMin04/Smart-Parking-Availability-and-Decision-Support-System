@@ -56,12 +56,12 @@ function PageLoader({ destination }: { destination: AppView | null }) {
 const FEATURED_MALL_NAMES = ['Mid Valley Megamall', 'Pavilion Kuala Lumpur', 'Suria KLCC', 'Sunway Pyramid', '1 Utama Shopping Centre', 'IOI City Mall'];
 const EXPLORE_PREVIEW = 6;
 const sampleMalls: Mall[] = [
-  { id: 1, name: 'Mid Valley Megamall', city: 'Kuala Lumpur', address: 'Lingkaran Syed Putra', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 28, level: 'moderate', label: 'Moderate demand', forecast: { score: 46, level: 'moderate', label: 'Moderate demand', horizonHours: 2 } } },
-  { id: 2, name: 'Sunway Pyramid', city: 'Petaling Jaya', address: '3 Jalan PJS 11/15', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 16, level: 'low', label: 'Low demand', forecast: { score: 22, level: 'low', label: 'Low demand', horizonHours: 2 } } },
-  { id: 3, name: '1 Utama Shopping Centre', city: 'Petaling Jaya', address: '1 Lebuh Bandar Utama', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 65, level: 'high', label: 'High demand', forecast: { score: 78, level: 'high', label: 'High demand', horizonHours: 2 } } },
-  { id: 4, name: 'Pavilion Kuala Lumpur', city: 'Kuala Lumpur', address: '168 Jalan Bukit Bintang', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 42, level: 'moderate', label: 'Moderate demand', forecast: { score: 61, level: 'high', label: 'High demand', horizonHours: 2 } } },
-  { id: 5, name: 'Suria KLCC', city: 'Kuala Lumpur', address: 'Kuala Lumpur City Centre', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 54, level: 'high', label: 'High demand', forecast: { score: 70, level: 'high', label: 'High demand', horizonHours: 2 } } },
-  { id: 6, name: 'IOI City Mall', city: 'Putrajaya', address: 'Lebuh IRC, IOI Resort City', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 12, level: 'low', label: 'Low demand', forecast: { score: 18, level: 'low', label: 'Low demand', horizonHours: 2 } } }
+  { id: 1, name: 'Mid Valley Megamall', city: 'Kuala Lumpur', address: 'Lingkaran Syed Putra', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 28, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 46, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } },
+  { id: 2, name: 'Sunway Pyramid', city: 'Petaling Jaya', address: '3 Jalan PJS 11/15', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 16, level: 'low', label: 'Low crowding risk', forecast: { score: 22, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } },
+  { id: 3, name: '1 Utama Shopping Centre', city: 'Petaling Jaya', address: '1 Lebuh Bandar Utama', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 65, level: 'high', label: 'High crowding risk', forecast: { score: 78, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
+  { id: 4, name: 'Pavilion Kuala Lumpur', city: 'Kuala Lumpur', address: '168 Jalan Bukit Bintang', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 42, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 61, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
+  { id: 5, name: 'Suria KLCC', city: 'Kuala Lumpur', address: 'Kuala Lumpur City Centre', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 54, level: 'high', label: 'High crowding risk', forecast: { score: 70, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
+  { id: 6, name: 'IOI City Mall', city: 'Putrajaya', address: 'Lebuh IRC, IOI Resort City', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 12, level: 'low', label: 'Low crowding risk', forecast: { score: 18, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } }
 ];
 
 const icon = (name: IconName, size = 20) => {
@@ -81,7 +81,12 @@ const icon = (name: IconName, size = 20) => {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 };
 const isUnread = (item: NotificationItem) => item.isRead !== true && item.isRead !== 1 && item.isRead !== '1';
-const demandCopy: Record<string, string> = { low: 'A quieter time to arrive.', moderate: 'Plan for a little extra time.', high: 'Consider arriving earlier.', very_high: 'Try another time or mall.' };
+const demandCopy: Record<string, string> = {
+  low: 'Go now — crowding risk is low.',
+  moderate: 'Go now, but allow a little extra time.',
+  high: 'Wait or try another mall — crowding risk is high.',
+  very_high: 'Try another mall — crowding risk is very high.'
+};
 const demandClass = (level?: DemandLevel) => `demand-chip ${String(level || 'low').replace('_', '-')}`;
 const confidenceLabel = (value?: string) => value === 'high' ? 'High confidence' : value === 'medium' ? 'Medium confidence' : 'Low confidence';
 const mallTone = (mall: Mall) => `tone-${(Number(mall.id) % 4) + 1}`;
@@ -89,7 +94,7 @@ const mallTone = (mall: Mall) => `tone-${(Number(mall.id) % 4) + 1}`;
 function DemandMeter({ score = 0, level }: { score?: number; level?: DemandLevel }) {
   const safe = Math.max(0, Math.min(100, Number(score) || 0));
   return (
-    <div className="demand-meter" title={`Interest score ${safe} of 100`} aria-hidden="true">
+    <div className="demand-meter" title={`Crowding-risk score ${safe} of 100`} aria-hidden="true">
       <span className={`demand-meter-fill ${level?.replace('_', '-') || 'low'}`} style={{ width: `${safe}%` }} />
     </div>
   );
@@ -130,8 +135,8 @@ function MallCard({ mall, saved, onToggleSaved, onOpen }: { mall: Mall; saved: b
         <p className="location">{icon('pin', 16)} {mall.address}</p>
         <DemandMeter score={mall.demand.score} level={mall.demand.level} />
         <div className="demand-detail">
-          <div><small>Interest now</small><b>{mall.demand.score}<small>/100</small></b></div>
-          <p>{demandCopy[mall.demand.level] || demandCopy.low}</p>
+          <div><small>Crowding risk</small><b>{mall.demand.score}<small>/100</small></b></div>
+          <p>{mall.demand.decision?.text || demandCopy[mall.demand.level] || demandCopy.low}</p>
         </div>
         {mall.demand.forecast && mall.demand.forecast.level !== mall.demand.level && (
           <p className="forecast-hint">Usually {mall.demand.forecast.label.toLowerCase()} in about {mall.demand.forecast.horizonHours || 2} hours.</p>
@@ -333,25 +338,33 @@ function DemandBreakdown({ demand }: { demand?: Mall['demand'] }) {
   const counts = demand?.counts;
   if (!counts) return null;
   const rows: Array<[string, number | undefined, number]> = [
-    ['Searches', counts.searches, 2],
-    ['Views', counts.views, 3],
-    ['Navigation', counts.navigationRequests, 7],
-    ['Favourites', counts.favourites, 1]
+    ['Unique searches', counts.searches, 2],
+    ['Unique views', counts.views, 3],
+    ['Unique navigation', counts.navigationRequests, 7],
+    ['Unique favourites', counts.favourites, 1]
   ];
+  const trip = demand.tripPressure;
   return (
     <div className="demand-breakdown">
-      <p className="freshness">Estimated from the last 2 hours of application activity · {formatTime(demand.calculatedAt)} · {confidenceLabel(demand.confidence)}</p>
-      <p className="breakdown-title">Why this demand score?</p>
+      <p className="freshness">Last 1 hour · unique users with time decay · {formatTime(demand.calculatedAt)} · {confidenceLabel(demand.confidence)}</p>
+      <p className="breakdown-title">Why this crowding-risk score?</p>
       <ul>
         {rows.map(([label, value, weight]) => (
           <li key={label}>
             <span>{label}</span>
             <span className="breakdown-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, Number(value) * 12)}%` }} /></span>
-            <b>{value} × {weight}</b>
+            <b>{Number(value || 0).toFixed(1)} × {weight}</b>
           </li>
         ))}
       </ul>
-      <small>PDI = min(100, round of the weighted total). This is interest, not empty bays. Planning and arrival improve funnel quality but do not change the CP1 formula.</small>
+      {trip && (
+        <ul>
+          <li><span>Heading there now</span><b>+{trip.inbound || 0} × 8</b></li>
+          <li><span>Arrived in last 2 hours</span><b>+{trip.occupying || 0} × 5</b></li>
+          <li><span>Cancelled in last 1 hour</span><b>−{trip.cancelled || 0} × 4</b></li>
+        </ul>
+      )}
+      <small>Score = unique decayed interest + trip pressure, capped at 100. Repeat clicks from the same person do not keep adding. This is crowding risk, not empty bays.</small>
     </div>
   );
 }
@@ -409,7 +422,7 @@ function CurrentTripPanel({ trip, onView, onNavigate, onArrive, onCancel }: { tr
         <li className={trip.status === 'NAVIGATING' || arrived ? 'done' : ''}><span>2</span> Navigation started</li>
         <li className={arrived ? 'done' : ''}><span>3</span> {arrived ? `Arrival confirmed${trip.arrivedAt ? ` at ${formatTime(trip.arrivedAt)}` : ''}` : 'Arrival not confirmed'}</li>
       </ol>
-      <p className="cold-start">This is a user-confirmed trip record. It is not proof that a parking bay is occupied.</p>
+              <p className="cold-start">This is a user-confirmed trip record. After about 2 hours it stops adding crowding risk. It is not proof that a parking bay is occupied.</p>
       <div className="trip-actions">
         <button type="button" className="secondary-action" onClick={() => onView(trip.mallId)}>View mall</button>
         {trip.status === 'PLANNING' && <button type="button" className="navigate-button" onClick={() => onNavigate(trip)}>Start navigation {icon('arrow', 18)}</button>}
@@ -446,7 +459,7 @@ function App() {
   const [searching, setSearching] = useState(false);
   const [activeTrip, setActiveTrip] = useState<Trip | null>(null);
   const [tripConflict, setTripConflict] = useState<{ existing: Trip; mallId: number } | null>(null);
-  const [forecastHorizon, setForecastHorizon] = useState(2);
+  const [forecastHorizon, setForecastHorizon] = useState(0);
   const [pageLoading, setPageLoading] = useState(false);
   const [pendingView, setPendingView] = useState<AppView | null>(null);
   const pageLoadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -795,17 +808,17 @@ function App() {
         <section className="hero">
           <div className="hero-copy">
             <p className="overline">SMART PARKING DECISION SUPPORT</p>
-            <h1>See demand first.<em> Then decide.</em></h1>
-            <p className="hero-description">Parkwise helps drivers choose a better time to visit a mall. Sign in to search malls, view estimated parking demand, and get trip guidance.</p>
+            <h1>See crowding risk first.<em> Then decide.</em></h1>
+            <p className="hero-description">Parkwise helps drivers choose whether to leave now, wait, or try another mall. Sign in to search malls and get leave-home guidance. This is estimated demand, not empty bays.</p>
             <div className="hero-actions">
               <button type="button" className="primary-action" onClick={() => setAuthMode('login')}>Sign in {icon('arrow', 18)}</button>
               <button type="button" className="ghost-action" onClick={() => setAuthMode('register')}>Create a free account</button>
             </div>
-            <p className="data-note">{icon('spark', 15)} Estimates use app activity, not live sensor occupancy.</p>
+            <p className="data-note">{icon('spark', 15)} Crowding risk from recent app use, not live sensor occupancy.</p>
             <div className="hero-stats">
               <div><b>28</b><small>Klang Valley malls</small></div>
-              <div><b>2 hours</b><small>Rolling PDI window</small></div>
-              <div><b>0–100</b><small>Interest score, not empty bays</small></div>
+              <div><b>1 hour</b><small>Leave-now window</small></div>
+              <div><b>Go / Wait / Other</b><small>Decision, not empty bays</small></div>
             </div>
           </div>
           <HeroArt />
@@ -813,9 +826,9 @@ function App() {
         <section className="how-section landing-how" id="how-it-works">
           <div className="how-title"><p className="overline">HOW IT WORKS</p><h2>Useful guidance,<br/>without pretending to know everything.</h2></div>
           <div className="steps">
-            <div className="step-card"><b>01</b><h3>We observe interest</h3><p>Searches, views, and navigation from the last two hours are counted as intent signals. Planning and arrival improve the trip funnel.</p></div>
-            <div className="step-card"><b>02</b><h3>We estimate and forecast</h3><p>Those signals become a demand level now, plus a usual pattern for the next 1–2 hours.</p></div>
-            <div className="step-card"><b>03</b><h3>You decide</h3><p>Ranked alternatives combine forecasted demand, your history, and trip intention. The final decision stays with you.</p></div>
+            <div className="step-card"><b>01</b><h3>We observe unique interest</h3><p>Searches, views, and navigation from the last hour are counted once per person and decay as they get older.</p></div>
+            <div className="step-card"><b>02</b><h3>Trips can raise or lower risk</h3><p>People heading there now add crowding risk. Cancelling, or arriving more than two hours ago, lets the score fall again.</p></div>
+            <div className="step-card"><b>03</b><h3>You get a leave-home decision</h3><p>Go now, wait, or try another mall. This is crowding risk, not a promise of an empty bay.</p></div>
           </div>
         </section>
       </main>
@@ -832,9 +845,9 @@ function App() {
           <div className="hero-copy">
             <p className="overline">PARKING, MADE LESS UNCERTAIN</p>
             <h1>Choose a better time <em>to park.</em></h1>
-            <p className="hero-description">See estimated parking demand before you leave. We turn current app activity into simple, practical trip guidance.</p>
+            <p className="hero-description">See crowding risk before you leave. We turn unique recent app activity into Go now, Wait, or Try another mall. This is not a live bay count.</p>
             <button type="button" className="primary-action" onClick={() => document.querySelector<HTMLElement>('#explore')?.scrollIntoView({ behavior: 'smooth' })}>Find a mall {icon('arrow', 18)}</button>
-            <p className="data-note">{icon('spark', 15)} Estimates use recent app activity, not live sensor occupancy.</p>
+            <p className="data-note">{icon('spark', 15)} Crowding risk from recent unique app use, not live sensor occupancy.</p>
           </div>
           <HeroArt />
         </section>
@@ -914,9 +927,9 @@ function App() {
         <section className="how-section" id="how-it-works">
           <div className="how-title"><p className="overline">HOW IT WORKS</p><h2>Useful guidance,<br/>without pretending to know everything.</h2></div>
           <div className="steps">
-            <div className="step-card"><b>01</b><h3>We observe interest</h3><p>Searches, views, and navigation from the last two hours are counted as intent signals. Planning and arrival improve the trip funnel.</p></div>
-            <div className="step-card"><b>02</b><h3>We estimate and forecast</h3><p>Those signals become a demand level now, plus a usual pattern for the next 1–2 hours.</p></div>
-            <div className="step-card"><b>03</b><h3>You decide</h3><p>Ranked alternatives combine forecasted demand, your history, and trip intention. The final decision stays with you.</p></div>
+            <div className="step-card"><b>01</b><h3>We observe unique interest</h3><p>Searches, views, and navigation from the last hour are counted once per person and decay as they get older.</p></div>
+            <div className="step-card"><b>02</b><h3>Trips can raise or lower risk</h3><p>People heading there now add crowding risk. Cancelling, or arriving more than two hours ago, lets the score fall again.</p></div>
+            <div className="step-card"><b>03</b><h3>You get a leave-home decision</h3><p>Go now, wait, or try another mall. This is crowding risk, not a promise of an empty bay.</p></div>
           </div>
         </section>
       </div>}
@@ -957,12 +970,18 @@ function App() {
           )}
           <div className="estimate-card">
             <div>
-              <small>Estimated parking demand now</small>
+              <small>Crowding risk now</small>
               <strong>{selected.demand.score}<small>/100</small></strong>
               <DemandMeter score={selected.demand.score} level={selected.demand.level} />
             </div>
             <p>{selected.recommendationsByHorizon?.[forecastHorizon] || selected.recommendation || demandCopy[selected.demand.level]}</p>
           </div>
+          {selected.demand.decision && (
+            <div className={`leave-decision ${selected.demand.decision.action}`}>
+              <b>{selected.demand.decision.label}</b>
+              <p>{selected.demand.decision.text}</p>
+            </div>
+          )}
           <HorizonTabs horizon={forecastHorizon} onChange={setForecastHorizon} hasTrip={Boolean(activeTrip && Number(activeTrip.mallId) === selected.id)} />
           {selected.forecasts?.[forecastHorizon] && (
             <div className="forecast-card">
@@ -973,7 +992,7 @@ function App() {
               </div>
               <p>
                 {selected.forecasts[forecastHorizon].label}. {confidenceLabel(selected.forecasts[forecastHorizon].confidence)}.
-                {selected.forecasts[forecastHorizon].method === 'fallback_current' ? ' Not enough history yet, so this follows current demand.' : ' Blended from the same weekday/hour pattern and current PDI.'}
+                {selected.forecasts[forecastHorizon].method === 'fallback_current' ? ' Not enough history yet, so this follows current crowding risk.' : ' Blended from the same weekday/hour pattern and current crowding risk.'}
               </p>
             </div>
           )}
@@ -1013,7 +1032,7 @@ function App() {
               </>
             )}
             {activeTrip && Number(activeTrip.mallId) === selected.id && activeTrip.status === 'ARRIVED' && (
-              <p className="trip-status-note">{icon('check', 16)} Arrival confirmed{activeTrip.arrivedAt ? ` at ${formatTime(activeTrip.arrivedAt)}` : ''}. This is user-confirmed, not bay occupancy.</p>
+              <p className="trip-status-note">{icon('check', 16)} Arrival confirmed{activeTrip.arrivedAt ? ` at ${formatTime(activeTrip.arrivedAt)}` : ''}. After about 2 hours this visit stops adding crowding risk. It is not bay occupancy.</p>
             )}
           </div>
         </div>

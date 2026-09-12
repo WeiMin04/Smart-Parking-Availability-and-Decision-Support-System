@@ -32,7 +32,7 @@ async function preferenceMap(userId) {
   };
 }
 
-function withDemand(malls, context, horizonHours = 2) {
+function withDemand(malls, context, horizonHours = 1) {
   return malls.map((mall) => ({ ...mall, demand: snapshotForMall(context, mall.id, horizonHours) }));
 }
 
@@ -97,7 +97,7 @@ router.get('/for-you', requireAuth, async (req, res, next) => {
     const context = await loadDemandContext();
     const withScores = withDemand(malls, context);
     const active = await findActiveTrip(req.user.id);
-    const activeDemand = active ? snapshotForMall(context, active.mallId, 2) : null;
+    const activeDemand = active ? snapshotForMall(context, active.mallId, 1) : null;
     const risingTrip = active && activeDemand && (
       ['high', 'very_high'].includes(activeDemand.level)
       || ['high', 'very_high'].includes(activeDemand.forecast?.level)
@@ -128,7 +128,7 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
     if (!malls[0]) return res.status(404).json({ message: 'Mall not found.' });
     const [parking] = await db.execute('SELECT id, name, total_bays, rate_description, operating_hours FROM parking_facilities WHERE mall_id = ?', [req.params.id]);
     const context = await loadDemandContext();
-    const demand = snapshotForMall(context, req.params.id, 2);
+    const demand = snapshotForMall(context, req.params.id, 1);
     const forecasts = forecastsForMall(context, req.params.id, demand);
     const { hasHistory } = await preferenceMap(req.user?.id);
     const active = req.user?.id ? await findActiveTrip(req.user.id) : null;
@@ -151,7 +151,7 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
       parking,
       demand,
       forecasts,
-      recommendation: recommendationsByHorizon[2],
+      recommendation: recommendationsByHorizon[1],
       recommendationsByHorizon,
       alternatives,
       personalised: hasHistory,
@@ -175,7 +175,7 @@ router.post('/:id/interactions', attachOptionalUser, async (req, res, next) => {
 router.get('/:id/recommendation', requireAuth, async (req, res, next) => {
   try {
     const context = await loadDemandContext();
-    const demand = snapshotForMall(context, req.params.id, 2);
+    const demand = snapshotForMall(context, req.params.id, 1);
     const alternatives = await alternativesFor(req.user.id, req.params.id, demand, false, context);
     res.json({
       mallId: Number(req.params.id),
