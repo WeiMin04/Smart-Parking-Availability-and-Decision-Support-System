@@ -4,9 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Parkwise · Smart parking decision support</title>
+    <script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        const screen = new URLSearchParams(location.search).get('parkwiseCapture');
+        if (!location.hash.includes('figmacapture')) return;
+        if (screen === 'landing' || screen === 'login' || screen === 'register') {
+          localStorage.removeItem('parkwise-session');
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

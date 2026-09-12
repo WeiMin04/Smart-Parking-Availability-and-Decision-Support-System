@@ -4,6 +4,7 @@ import './styles.css';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
 const SESSION_KEY = 'parkwise-session';
+const captureScreen = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search).get('parkwiseCapture');
 
 function loadSession() {
   try {
@@ -494,10 +495,18 @@ function App() {
   const [notifications, setNotifications] = useState([]);
   const [notice, setNotice] = useState('');
   const [session, setSession] = useState(loadSession);
-  const [authMode, setAuthMode] = useState(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [alertsOpen, setAlertsOpen] = useState(false);
-  const [view, setView] = useState('home');
+  const [authMode, setAuthMode] = useState(
+    captureScreen === 'login' ? 'login' : captureScreen === 'register' ? 'register' : null
+  );
+  const [menuOpen, setMenuOpen] = useState(captureScreen === 'profile-menu');
+  const [alertsOpen, setAlertsOpen] = useState(captureScreen === 'notif-menu');
+  const [view, setView] = useState(
+    captureScreen === 'saved' ? 'saved'
+      : captureScreen === 'alerts' ? 'notifications'
+        : captureScreen === 'profile' ? 'profile'
+          : captureScreen === 'analytics' ? 'analytics'
+            : 'home'
+  );
   const [forYou, setForYou] = useState({ personalised: false, recommendations: [] });
   const [searching, setSearching] = useState(false);
   const [activeTrip, setActiveTrip] = useState(null);
@@ -690,6 +699,22 @@ function App() {
       setNotice(err.message === 'Failed to fetch' ? 'Cannot reach the server.' : err.message);
     }
   }
+
+  useEffect(() => {
+    if (!captureScreen || captureScreen === 'landing' || captureScreen === 'login' || !user) return undefined;
+    let cancelled = false;
+    (async () => {
+      if (cancelled) return;
+      if (captureScreen === 'search') await runSearch('Pavilion');
+      if (captureScreen === 'details') await openMall(1);
+      if (captureScreen === 'trip') await planTrip(1, true);
+      if (captureScreen === 'saved' && !savedIds.includes(1)) await toggleSaved(1);
+      if (captureScreen === 'recommendations') {
+        window.setTimeout(() => document.querySelector('#recommendations, .recommendation-strip')?.scrollIntoView({ behavior: 'instant', block: 'start' }), 400);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user, captureScreen]);
 
   async function navigateTrip(trip = activeTrip) {
     if (!trip) return;
@@ -884,7 +909,7 @@ function App() {
           {bestChoice && <button className="secondary-action" onClick={() => openMall(bestChoice.id)}>View suggestion {icon('arrow', 17)}</button>}
         </section>
         {forYou.recommendations.length > 0 && (
-          <section className="for-you-section">
+          <section className="for-you-section" id="recommendations">
             <div className="section-heading"><div><p className="overline">DECISION SUPPORT</p><h2>Why these malls?</h2></div></div>
             <div className="for-you-grid">
               {forYou.recommendations.map(mall => (
