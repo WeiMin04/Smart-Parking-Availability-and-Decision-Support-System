@@ -107,7 +107,7 @@ export async function ensureAppTables() {
 }
 
 function sampleIntensity(name, hour, weekday) {
-  const busyLot = /Pyramid Indoor|Lagoon|Geo/i.test(name);
+  const busyLot = /Pyramid Indoor|Lagoon|Geo|Square/i.test(name);
   const weekend = weekday === 0 || weekday === 6;
   const evening = hour >= 18 ? 3 : hour >= 14 ? 2 : 1;
   return (busyLot ? 4 : 2) + evening + (weekend ? 2 : 0);

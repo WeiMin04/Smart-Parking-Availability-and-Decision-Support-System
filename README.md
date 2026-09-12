@@ -84,7 +84,7 @@ End-to-end, the prototype is a loop of **observe → estimate → advise → (op
 
 ### 1. Information layer
 
-The database stores **facts about car parks** that do not come from sensors: name, address, hours, description, approximate bay count, and a rate description. The catalog is a **Sunway City case study** with **8 nearby car parks** (Pyramid indoor/outdoor, Lagoon, Geo Avenue, Medical Centre, University, Resort Hotel, and Menara Sunway). Bay counts and rates are **illustrative**. If indoor Pyramid looks busy, the app can suggest Lagoon or Geo instead of sending the driver across Klang Valley.
+The database stores **facts about car parks** that do not come from sensors: name, address, hours, description, approximate bay count, and a rate description. The catalog is a **Sunway City case study** with **9 nearby car parks** (Pyramid indoor/outdoor, Lagoon, Geo Avenue, Sunway Square Mall, Medical Centre, University, Resort Hotel, and Menara Sunway). Bay counts and rates are **illustrative**. If indoor Pyramid looks busy, the app can suggest Square, Lagoon, or Geo instead of sending the driver across Klang Valley.
 
 ### 2. Behaviour layer
 
@@ -252,7 +252,7 @@ After sign-in, the UI is organised around Explore, Saved, and Alerts.
 **Explore**
 
 - Search by mall name or city (this **logs a search** on every matching mall)
-- Popular chips (Pyramid, Lagoon, Geo, Medical, University, Resort, Menara)
+- Popular chips (Pyramid, Square, Lagoon, Geo, Medical, University, Resort, Menara)
 - Mall cards with today’s demand chip and interest score
 - Mall dialog: hours, parking facilities, PDI breakdown, alternatives, trip actions
 - Bookmark / unbookmark (favourite is logged when saving)

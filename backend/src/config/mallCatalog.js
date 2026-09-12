@@ -5,7 +5,7 @@ export const mallCatalog = [
     address: '3 Jalan PJS 11/15, Bandar Sunway',
     city: 'Bandar Sunway',
     openingHours: '10:00 AM - 10:00 PM',
-    description: 'Main indoor mall parking under Sunway Pyramid. If crowding risk is high, Lagoon or outdoor lots are a short drive away.',
+    description: 'Main indoor mall parking under Sunway Pyramid. If crowding risk is high, Square, Lagoon, or outdoor lots are a short drive away.',
     parkingName: 'Pyramid indoor car park',
     totalBays: 2800,
     rate: 'RM3 first hour; charges may vary'
@@ -39,6 +39,16 @@ export const mallCatalog = [
     parkingName: 'Geo Avenue car park',
     totalBays: 900,
     rate: 'RM3 first hour; charges may vary'
+  },
+  {
+    name: 'Sunway Square Mall Parking',
+    address: 'Jalan Lagoon Selatan, Bandar Sunway',
+    city: 'Bandar Sunway',
+    openingHours: '10:00 AM - 10:00 PM',
+    description: 'Newer mall parking on Jalan Lagoon Selatan, linked toward Geo and SunMed. A nearby switch when Pyramid or Lagoon crowding risk is high.',
+    parkingName: 'Sunway Square car park',
+    totalBays: 1600,
+    rate: 'RM2 first 2 hours; RM1 each extra hour; max RM10 (illustrative)'
   },
   {
     name: 'Sunway Medical Centre Parking',

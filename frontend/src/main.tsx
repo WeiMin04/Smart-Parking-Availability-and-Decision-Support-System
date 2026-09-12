@@ -58,17 +58,18 @@ const FEATURED_MALL_NAMES = [
   'Sunway Pyramid Outdoor Parking',
   'Sunway Lagoon Parking',
   'Sunway Geo Avenue Parking',
-  'Sunway Medical Centre Parking',
-  'Sunway University Parking'
+  'Sunway Square Mall Parking',
+  'Sunway Medical Centre Parking'
 ];
-const EXPLORE_PREVIEW = 8;
+const EXPLORE_PREVIEW = 9;
 const sampleMalls: Mall[] = [
   { id: 1, name: 'Sunway Pyramid Indoor Parking', city: 'Bandar Sunway', address: '3 Jalan PJS 11/15, Bandar Sunway', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 28, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 46, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } },
   { id: 2, name: 'Sunway Pyramid Outdoor Parking', city: 'Bandar Sunway', address: 'Persiaran Lagoon, Bandar Sunway', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 16, level: 'low', label: 'Low crowding risk', forecast: { score: 22, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } },
   { id: 3, name: 'Sunway Lagoon Parking', city: 'Bandar Sunway', address: '3 Jalan PJS 11/11, Bandar Sunway', opening_hours: '10:00 AM - 8:00 PM', demand: { score: 65, level: 'high', label: 'High crowding risk', forecast: { score: 78, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
   { id: 4, name: 'Sunway Geo Avenue Parking', city: 'Bandar Sunway', address: 'Persiaran Tasik Selatan, Bandar Sunway', opening_hours: '8:00 AM - 12:00 AM', demand: { score: 42, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 61, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
-  { id: 5, name: 'Sunway Medical Centre Parking', city: 'Bandar Sunway', address: '5 Jalan Lagoon Selatan, Bandar Sunway', opening_hours: '24 hours', demand: { score: 54, level: 'high', label: 'High crowding risk', forecast: { score: 70, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
-  { id: 6, name: 'Sunway University Parking', city: 'Bandar Sunway', address: '5 Jalan Universiti, Bandar Sunway', opening_hours: '7:00 AM - 11:00 PM', demand: { score: 12, level: 'low', label: 'Low crowding risk', forecast: { score: 18, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } }
+  { id: 5, name: 'Sunway Square Mall Parking', city: 'Bandar Sunway', address: 'Jalan Lagoon Selatan, Bandar Sunway', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 38, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 55, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } },
+  { id: 6, name: 'Sunway Medical Centre Parking', city: 'Bandar Sunway', address: '5 Jalan Lagoon Selatan, Bandar Sunway', opening_hours: '24 hours', demand: { score: 54, level: 'high', label: 'High crowding risk', forecast: { score: 70, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
+  { id: 7, name: 'Sunway University Parking', city: 'Bandar Sunway', address: '5 Jalan Universiti, Bandar Sunway', opening_hours: '7:00 AM - 11:00 PM', demand: { score: 12, level: 'low', label: 'Low crowding risk', forecast: { score: 18, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } }
 ];
 
 const icon = (name: IconName, size = 20) => {
@@ -833,7 +834,7 @@ function App() {
             </div>
             <p className="data-note">{icon('spark', 15)} Crowding risk from recent app use, not live sensor occupancy.</p>
             <div className="hero-stats">
-              <div><b>8</b><small>Sunway City car parks</small></div>
+              <div><b>9</b><small>Sunway City car parks</small></div>
               <div><b>1 hour</b><small>Leave-now window</small></div>
               <div><b>Go / Wait / Other</b><small>Decision, not empty bays</small></div>
             </div>
@@ -873,10 +874,10 @@ function App() {
           <form className="search-box" onSubmit={event => { event.preventDefault(); runSearch(); }}>
             <label className="sr-only" htmlFor="mall-search">Search malls</label>
             {icon('search', 19)}
-            <input id="mall-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Try “Pyramid”, “Lagoon”, or “Geo”"/>
+            <input id="mall-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Try “Pyramid”, “Square”, or “Lagoon”"/>
             <button type="submit" disabled={searching}>{searching ? 'Searching…' : 'Search'}</button>
           </form>
-          <div className="quick-links"><span>Popular:</span>{['Pyramid', 'Lagoon', 'Geo', 'Medical', 'University', 'Resort', 'Menara'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
+          <div className="quick-links"><span>Popular:</span>{['Pyramid', 'Square', 'Lagoon', 'Geo', 'Medical', 'University', 'Resort', 'Menara'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
         </section>
         {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
         <CurrentTripPanel trip={activeTrip} onView={openMall} onNavigate={navigateTrip} onArrive={arriveTrip} onCancel={cancelTrip} />
@@ -931,7 +932,7 @@ function App() {
               : `Showing ${exploreMalls.length} of ${malls.length}`}</p>
           </div>
           <div className="mall-grid">{exploreMalls.map(mall => <MallCard key={mall.id} mall={mall} saved={savedIds.includes(mall.id)} onToggleSaved={toggleSaved} onOpen={openMall} />)}</div>
-          {!loading && !filteredMalls.length && <div className="empty-state">No car parks match “{query}”. Try Pyramid, Lagoon, or Geo.</div>}
+          {!loading && !filteredMalls.length && <div className="empty-state">No car parks match “{query}”. Try Pyramid, Square, or Lagoon.</div>}
           {!loading && !searchingNow && malls.length > EXPLORE_PREVIEW && (
             <div className="explore-more">
               <p>The rest of the directory stays behind search so this page stays easy to scan.</p>
