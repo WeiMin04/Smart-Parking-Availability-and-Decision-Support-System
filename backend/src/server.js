@@ -9,7 +9,7 @@ import adminRoutes from './routes/admin.js';
 import notificationRoutes from './routes/notifications.js';
 import savedRoutes from './routes/saved.js';
 import tripRoutes from './routes/trips.js';
-import { ensureAppTables, ensureHistoricalDemandSamples, ensureMallCatalog, ensureTodayEvents } from './config/ensureSchema.js';
+import { ensureAdminUser, ensureAppTables, ensureHistoricalDemandSamples, ensureMallCatalog, ensureTodayEvents } from './config/ensureSchema.js';
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env'), override: true });
 
@@ -30,7 +30,11 @@ ensureAppTables()
   .then(() => ensureMallCatalog())
   .then(() => ensureTodayEvents())
   .then(() => ensureHistoricalDemandSamples())
-  .then(() => app.listen(port, () => console.log(`API listening on ${port}`)))
+  .then(() => ensureAdminUser())
+  .then((admin) => app.listen(port, () => {
+    console.log(`API listening on ${port}`);
+    if (admin?.email) console.log(`Admin account ready: ${admin.email} / ${admin.password}`);
+  }))
   .catch((error) => {
     console.error('Unable to prepare database tables.', error);
     process.exit(1);

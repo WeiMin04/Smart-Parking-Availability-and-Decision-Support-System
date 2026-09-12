@@ -1,21 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AdminApp } from './admin';
+import { apiFetch, errorMessage, readJson } from './api';
+import type { AuthMode, AppView, DemandLevel, IconName, Mall, NotificationItem, Session, Trip, User } from './types';
 import './styles.css';
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
 const SESSION_KEY = 'parkwise-session';
 const captureScreen = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search).get('parkwiseCapture');
 
-function loadSession() {
+function loadSession(): Session {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? JSON.parse(raw) : { token: null, user: null };
+    return raw ? JSON.parse(raw) as Session : { token: null, user: null };
   } catch {
     return { token: null, user: null };
   }
 }
 
-function saveSession(session) {
+function saveSession(session: Session) {
   if (!session?.token) localStorage.removeItem(SESSION_KEY);
   else localStorage.setItem(SESSION_KEY, JSON.stringify(session));
 }
@@ -25,19 +27,7 @@ function initials(name = '') {
   return ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase() || 'U';
 }
 
-async function apiFetch(path, options = {}, token) {
-  const headers = { ...(options.headers || {}) };
-  if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
-  if (token) headers.Authorization = `Bearer ${token}`;
-  return fetch(`${API}${path}`, { ...options, headers });
-}
-
-async function readJson(response) {
-  if (response.status === 204) return {};
-  return response.json().catch(() => ({}));
-}
-
-const VIEW_LOADING_COPY = {
+const VIEW_LOADING_COPY: Partial<Record<AppView, string>> = {
   home: 'Finding a better time to park…',
   saved: 'Opening your saved malls…',
   notifications: 'Checking parking-risk alerts…',
@@ -49,7 +39,7 @@ function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function PageLoader({ destination }) {
+function PageLoader({ destination }: { destination: AppView | null }) {
   return (
     <div className="page-loader" role="status" aria-live="polite" aria-busy="true">
       <div className="page-loader-orb" aria-hidden="true">
@@ -57,7 +47,7 @@ function PageLoader({ destination }) {
         <span className="page-loader-mark">P</span>
       </div>
       <p className="page-loader-brand">Parkwise</p>
-      <small>{VIEW_LOADING_COPY[destination] || 'Loading the next page…'}</small>
+      <small>{(destination && VIEW_LOADING_COPY[destination]) || 'Loading the next page…'}</small>
       <div className="page-loader-bar" aria-hidden="true"><i /></div>
     </div>
   );
@@ -65,7 +55,7 @@ function PageLoader({ destination }) {
 
 const FEATURED_MALL_NAMES = ['Mid Valley Megamall', 'Pavilion Kuala Lumpur', 'Suria KLCC', 'Sunway Pyramid', '1 Utama Shopping Centre', 'IOI City Mall'];
 const EXPLORE_PREVIEW = 6;
-const sampleMalls = [
+const sampleMalls: Mall[] = [
   { id: 1, name: 'Mid Valley Megamall', city: 'Kuala Lumpur', address: 'Lingkaran Syed Putra', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 28, level: 'moderate', label: 'Moderate demand', forecast: { score: 46, level: 'moderate', label: 'Moderate demand', horizonHours: 2 } } },
   { id: 2, name: 'Sunway Pyramid', city: 'Petaling Jaya', address: '3 Jalan PJS 11/15', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 16, level: 'low', label: 'Low demand', forecast: { score: 22, level: 'low', label: 'Low demand', horizonHours: 2 } } },
   { id: 3, name: '1 Utama Shopping Centre', city: 'Petaling Jaya', address: '1 Lebuh Bandar Utama', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 65, level: 'high', label: 'High demand', forecast: { score: 78, level: 'high', label: 'High demand', horizonHours: 2 } } },
@@ -74,8 +64,8 @@ const sampleMalls = [
   { id: 6, name: 'IOI City Mall', city: 'Putrajaya', address: 'Lebuh IRC, IOI Resort City', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 12, level: 'low', label: 'Low demand', forecast: { score: 18, level: 'low', label: 'Low demand', horizonHours: 2 } } }
 ];
 
-const icon = (name, size = 20) => {
-  const paths = {
+const icon = (name: IconName, size = 20) => {
+  const paths: Record<IconName, React.ReactNode> = {
     search: <><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></>,
     pin: <><path d="M12 21s7-5.2 7-12a7 7 0 1 0-14 0c0 6.8 7 12 7 12Z"/><circle cx="12" cy="9" r="2.5"/></>,
     car: <><path d="M5 16 6.5 9h11L19 16"/><path d="M3 16h18v3H3zM6 19v2m12-2v2"/><circle cx="7.5" cy="15" r="1"/><circle cx="16.5" cy="15" r="1"/></>,
@@ -90,13 +80,13 @@ const icon = (name, size = 20) => {
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 };
-const isUnread = (item) => item.isRead !== true && item.isRead !== 1 && item.isRead !== '1';
-const demandCopy = { low: 'A quieter time to arrive.', moderate: 'Plan for a little extra time.', high: 'Consider arriving earlier.', very_high: 'Try another time or mall.' };
-const demandClass = (level) => `demand-chip ${level?.replace('_', '-') || 'low'}`;
-const confidenceLabel = (value) => value === 'high' ? 'High confidence' : value === 'medium' ? 'Medium confidence' : 'Low confidence';
-const mallTone = (mall) => `tone-${(Number(mall.id) % 4) + 1}`;
+const isUnread = (item: NotificationItem) => item.isRead !== true && item.isRead !== 1 && item.isRead !== '1';
+const demandCopy: Record<string, string> = { low: 'A quieter time to arrive.', moderate: 'Plan for a little extra time.', high: 'Consider arriving earlier.', very_high: 'Try another time or mall.' };
+const demandClass = (level?: DemandLevel) => `demand-chip ${String(level || 'low').replace('_', '-')}`;
+const confidenceLabel = (value?: string) => value === 'high' ? 'High confidence' : value === 'medium' ? 'Medium confidence' : 'Low confidence';
+const mallTone = (mall: Mall) => `tone-${(Number(mall.id) % 4) + 1}`;
 
-function DemandMeter({ score = 0, level }) {
+function DemandMeter({ score = 0, level }: { score?: number; level?: DemandLevel }) {
   const safe = Math.max(0, Math.min(100, Number(score) || 0));
   return (
     <div className="demand-meter" title={`Interest score ${safe} of 100`} aria-hidden="true">
@@ -121,9 +111,9 @@ function HeroArt() {
   );
 }
 
-function MallCard({ mall, saved, onToggleSaved, onOpen }) {
+function MallCard({ mall, saved, onToggleSaved, onOpen }: { mall: Mall; saved: boolean; onToggleSaved: (id: number) => void; onOpen: (id: number) => void }) {
   return (
-    <article className="mall-card" style={{ '--stagger': `${(Number(mall.id) % 9) * 55}ms` }}>
+    <article className="mall-card" style={{ ['--stagger' as string]: `${(Number(mall.id) % 9) * 55}ms` } as React.CSSProperties}>
       <div className="card-top">
         <span className={demandClass(mall.demand.level)}><i/> {mall.demand.label}</span>
         <button className={`save-button ${saved ? 'saved' : ''}`} onClick={event => { event.stopPropagation(); onToggleSaved(mall.id); }} aria-label={saved ? `Remove ${mall.name} from saved malls` : `Save ${mall.name}`}>{icon('bookmark', 19)}</button>
@@ -152,7 +142,7 @@ function MallCard({ mall, saved, onToggleSaved, onOpen }) {
   );
 }
 
-function AuthDialog({ mode, onModeChange, onClose, onSuccess }) {
+function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode; onModeChange: (mode: AuthMode) => void; onClose: () => void; onSuccess: (session: Session) => void }) {
   const isRegister = mode === 'register';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -162,7 +152,7 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }) {
   const [submitting, setSubmitting] = useState(false);
   useEffect(() => { setError(''); }, [mode]);
 
-  async function submit(event) {
+  async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError('');
     if (isRegister && !name.trim()) return setError('Enter your name.');
@@ -174,11 +164,11 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }) {
       const path = isRegister ? '/auth/register' : '/auth/login';
       const body = isRegister ? { name: name.trim(), email, password } : { email, password };
       const response = await apiFetch(path, { method: 'POST', body: JSON.stringify(body) });
-      const data = await readJson(response);
+      const data = await readJson<{ message?: string; token?: string; user?: User }>(response);
       if (!response.ok) throw new Error(data.message || 'Unable to continue. Please try again.');
-      onSuccess({ token: data.token, user: { ...data.user, email: data.user?.email || email.trim() } });
+      onSuccess({ token: data.token || null, user: data.user ? { ...data.user, email: data.user.email || email.trim() } : null });
     } catch (err) {
-      setError(err.message === 'Failed to fetch' ? 'Cannot reach the server. Start the API and try again.' : err.message);
+      setError(errorMessage(err, 'Unable to continue. Please try again.'));
     } finally {
       setSubmitting(false);
     }
@@ -217,7 +207,7 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }) {
   );
 }
 
-function ProfilePage({ user, token, onUpdated, onNotice }) {
+function ProfilePage({ user, token, onUpdated, onNotice }: { user: User; token: string | null; onUpdated: (session: Session) => void; onNotice: (notice: string) => void }) {
   const [name, setName] = useState(user.name || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -229,25 +219,25 @@ function ProfilePage({ user, token, onUpdated, onNotice }) {
 
   useEffect(() => { setName(user.name || ''); }, [user.name]);
 
-  async function saveProfile(event) {
+  async function saveProfile(event: React.FormEvent) {
     event.preventDefault();
     setProfileError('');
     if (!name.trim()) return setProfileError('Enter your name.');
     setSavingProfile(true);
     try {
       const response = await apiFetch('/auth/profile', { method: 'PATCH', body: JSON.stringify({ name: name.trim() }) }, token);
-      const data = await readJson(response);
+      const data = await readJson<{ message?: string; token?: string; user?: User }>(response);
       if (!response.ok) throw new Error(data.message || 'Unable to update your profile.');
-      onUpdated({ token: data.token, user: data.user });
+      onUpdated({ token: data.token || token, user: data.user || user });
       onNotice('Your profile was updated.');
     } catch (err) {
-      setProfileError(err.message === 'Failed to fetch' ? 'Cannot reach the server.' : err.message);
+      setProfileError(errorMessage(err));
     } finally {
       setSavingProfile(false);
     }
   }
 
-  async function savePassword(event) {
+  async function savePassword(event: React.FormEvent) {
     event.preventDefault();
     setPasswordError('');
     if (newPassword.length < 8) return setPasswordError('Use a new password with at least 8 characters.');
@@ -255,14 +245,14 @@ function ProfilePage({ user, token, onUpdated, onNotice }) {
     setSavingPassword(true);
     try {
       const response = await apiFetch('/auth/password', { method: 'PATCH', body: JSON.stringify({ currentPassword, newPassword }) }, token);
-      const data = await readJson(response);
+      const data = await readJson<{ message?: string }>(response);
       if (!response.ok) throw new Error(data.message || 'Unable to change your password.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       onNotice('Your password was changed.');
     } catch (err) {
-      setPasswordError(err.message === 'Failed to fetch' ? 'Cannot reach the server.' : err.message);
+      setPasswordError(errorMessage(err));
     } finally {
       setSavingPassword(false);
     }
@@ -304,7 +294,7 @@ function ProfilePage({ user, token, onUpdated, onNotice }) {
   );
 }
 
-function NotificationsPage({ notifications, onOpen, onMarkAll }) {
+function NotificationsPage({ notifications, onOpen, onMarkAll }: { notifications: NotificationItem[]; onOpen: (item: NotificationItem) => void; onMarkAll: () => void }) {
   return (
     <section className="account-page">
       <div className="section-heading">
@@ -321,7 +311,7 @@ function NotificationsPage({ notifications, onOpen, onMarkAll }) {
             <span className="alert-dot" aria-hidden="true"/>
             <span>
               <b>{item.message}</b>
-              <small>{new Date(item.createdAt).toLocaleString()}</small>
+              <small>{item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</small>
             </span>
           </button>
         ))}
@@ -330,7 +320,7 @@ function NotificationsPage({ notifications, onOpen, onMarkAll }) {
   );
 }
 
-function formatTime(iso) {
+function formatTime(iso?: string | null) {
   if (!iso) return 'just now';
   try {
     return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -339,10 +329,10 @@ function formatTime(iso) {
   }
 }
 
-function DemandBreakdown({ demand }) {
+function DemandBreakdown({ demand }: { demand?: Mall['demand'] }) {
   const counts = demand?.counts;
   if (!counts) return null;
-  const rows = [
+  const rows: Array<[string, number | undefined, number]> = [
     ['Searches', counts.searches, 2],
     ['Views', counts.views, 3],
     ['Navigation', counts.navigationRequests, 7],
@@ -366,8 +356,8 @@ function DemandBreakdown({ demand }) {
   );
 }
 
-function HorizonTabs({ horizon, onChange, hasTrip }) {
-  const options = [[0, 'Now'], [1, 'In 1 hour'], [2, hasTrip ? 'My trip (~2h)' : 'In 2 hours']];
+function HorizonTabs({ horizon, onChange, hasTrip }: { horizon: number; onChange: (value: number) => void; hasTrip: boolean }) {
+  const options: Array<[number, string]> = [[0, 'Now'], [1, 'In 1 hour'], [2, hasTrip ? 'My trip (~2h)' : 'In 2 hours']];
   return (
     <div className="horizon-tabs" role="tablist" aria-label="Forecast horizon">
       {options.map(([value, label]) => (
@@ -377,7 +367,7 @@ function HorizonTabs({ horizon, onChange, hasTrip }) {
   );
 }
 
-function AlternativeList({ alternatives = [], onOpen }) {
+function AlternativeList({ alternatives = [], onOpen }: { alternatives?: Mall[]; onOpen: (id: number) => void }) {
   if (!alternatives.length) return null;
   return (
     <div className="alt-list">
@@ -402,61 +392,7 @@ function AlternativeList({ alternatives = [], onOpen }) {
   );
 }
 
-function AnalyticsPage({ token }) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    apiFetch('/admin/analytics', {}, token).then(async (response) => {
-      const payload = await readJson(response);
-      if (!response.ok) throw new Error(payload.message || 'Unable to load analytics.');
-      setData(payload);
-    }).catch((err) => setError(err.message === 'Failed to fetch' ? 'Cannot reach the server.' : err.message));
-  }, [token]);
-  const malls = data?.malls || [];
-  return (
-    <section className="account-page">
-      <div className="section-heading">
-        <div>
-          <p className="overline">ADMIN ANALYTICS</p>
-          <h2>Demand, forecast, and trip funnel.</h2>
-        </div>
-      </div>
-      <p className="settings-lead">{data?.disclaimer || 'Behaviour-based estimated demand, not live occupancy.'}</p>
-      {error && <p className="auth-error" role="alert">{error}</p>}
-      {!data && !error && <p className="cold-start">Loading operator analytics…</p>}
-      {malls.length > 0 && (
-        <div className="analytics-table-wrap">
-          <table className="analytics-table">
-            <thead>
-              <tr>
-                <th>Mall</th>
-                <th>Now</th>
-                <th>Forecast 2h</th>
-                <th>Search→Plan</th>
-                <th>Plan→Arrive</th>
-                <th>Confidence</th>
-              </tr>
-            </thead>
-            <tbody>
-              {malls.map(mall => (
-                <tr key={mall.id}>
-                  <td>{mall.name}</td>
-                  <td>{mall.demand?.label} · {mall.demand?.score}</td>
-                  <td>{mall.forecast?.label} · {mall.forecast?.score}</td>
-                  <td>{mall.funnel?.searchToPlanRate ?? 0}%</td>
-                  <td>{mall.funnel?.planToArrivalRate ?? 0}%</td>
-                  <td>{confidenceLabel(mall.confidence)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function CurrentTripPanel({ trip, onView, onNavigate, onArrive, onCancel }) {
+function CurrentTripPanel({ trip, onView, onNavigate, onArrive, onCancel }: { trip: Trip | null; onView: (id: number) => void; onNavigate: (trip: Trip) => void; onArrive: (trip: Trip) => void; onCancel: (trip: Trip) => void }) {
   if (!trip) return null;
   const arrived = trip.status === 'ARRIVED';
   return (
@@ -485,36 +421,35 @@ function CurrentTripPanel({ trip, onView, onNavigate, onArrive, onCancel }) {
 }
 
 function App() {
-  const [malls, setMalls] = useState(sampleMalls);
+  const [malls, setMalls] = useState<Mall[]>(sampleMalls);
   const [query, setQuery] = useState('');
   const [showAllMalls, setShowAllMalls] = useState(false);
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState<Mall | null>(null);
   const [loading, setLoading] = useState(true);
-  const [savedIds, setSavedIds] = useState([]);
-  const [savedMalls, setSavedMalls] = useState([]);
-  const [notifications, setNotifications] = useState([]);
+  const [savedIds, setSavedIds] = useState<number[]>([]);
+  const [savedMalls, setSavedMalls] = useState<Mall[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [notice, setNotice] = useState('');
-  const [session, setSession] = useState(loadSession);
-  const [authMode, setAuthMode] = useState(
+  const [session, setSession] = useState<Session>(loadSession);
+  const [authMode, setAuthMode] = useState<AuthMode | null>(
     captureScreen === 'login' ? 'login' : captureScreen === 'register' ? 'register' : null
   );
   const [menuOpen, setMenuOpen] = useState(captureScreen === 'profile-menu');
   const [alertsOpen, setAlertsOpen] = useState(captureScreen === 'notif-menu');
-  const [view, setView] = useState(
+  const [view, setView] = useState<AppView>(
     captureScreen === 'saved' ? 'saved'
       : captureScreen === 'alerts' ? 'notifications'
         : captureScreen === 'profile' ? 'profile'
-          : captureScreen === 'analytics' ? 'analytics'
-            : 'home'
+          : 'home'
   );
-  const [forYou, setForYou] = useState({ personalised: false, recommendations: [] });
+  const [forYou, setForYou] = useState({ personalised: false, recommendations: [] as Mall[] });
   const [searching, setSearching] = useState(false);
-  const [activeTrip, setActiveTrip] = useState(null);
-  const [tripConflict, setTripConflict] = useState(null);
+  const [activeTrip, setActiveTrip] = useState<Trip | null>(null);
+  const [tripConflict, setTripConflict] = useState<{ existing: Trip; mallId: number } | null>(null);
   const [forecastHorizon, setForecastHorizon] = useState(2);
   const [pageLoading, setPageLoading] = useState(false);
-  const [pendingView, setPendingView] = useState(null);
-  const pageLoadTimer = useRef(null);
+  const [pendingView, setPendingView] = useState<AppView | null>(null);
+  const pageLoadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const token = session.token;
   const user = session.user;
 
@@ -522,13 +457,13 @@ function App() {
     if (pageLoadTimer.current) clearTimeout(pageLoadTimer.current);
   }, []);
 
-  function persistSession(next) {
+  function persistSession(next: Session) {
     saveSession(next);
     setSession(next);
     setMenuOpen(false);
   }
 
-  function goTo(nextView) {
+  function goTo(nextView: AppView) {
     setMenuOpen(false);
     setAlertsOpen(false);
     if (nextView === view && !pageLoading) {
@@ -569,14 +504,14 @@ function App() {
   }
 
   useEffect(() => {
-    if (!user) {
+    if (!user || user.role === 'admin') {
       setLoading(false);
       return;
     }
     setLoading(true);
-    apiFetch('/malls', {}, token).then(r => r.ok ? r.json() : Promise.reject()).then(setMalls).catch(() => setNotice('Showing sample mall data while the API is unavailable.')).finally(() => setLoading(false));
+    apiFetch('/malls', {}, token).then(r => r.ok ? r.json() as Promise<Mall[]> : Promise.reject()).then(setMalls).catch(() => setNotice('Showing sample mall data while the API is unavailable.')).finally(() => setLoading(false));
     apiFetch('/saved', {}, token).then(r => r.ok ? r.json() : []).then(list => {
-      const mallsList = Array.isArray(list) ? list : [];
+      const mallsList = Array.isArray(list) ? list as Mall[] : [];
       setSavedMalls(mallsList);
       setSavedIds(mallsList.map(mall => mall.id));
     }).catch(() => {});
@@ -589,14 +524,14 @@ function App() {
   }, [token, user]);
 
   useEffect(() => {
-    if (!token) return undefined;
+    if (!token || user?.role === 'admin') return undefined;
     let cancelled = false;
     async function loadNotifications() {
       try {
         const response = await apiFetch('/notifications', {}, token);
         if (!response.ok || cancelled) return;
         const list = await response.json();
-        if (!cancelled) setNotifications(Array.isArray(list) ? list : []);
+        if (!cancelled) setNotifications(Array.isArray(list) ? list as NotificationItem[] : []);
       } catch { /* keep the last known list if the API is briefly unavailable */ }
     }
     loadNotifications();
@@ -608,7 +543,7 @@ function App() {
   const searchingNow = Boolean(query.trim());
   const exploreMalls = useMemo(() => {
     if (searchingNow || showAllMalls) return filteredMalls;
-    const featured = FEATURED_MALL_NAMES.map(name => filteredMalls.find(mall => mall.name === name)).filter(Boolean);
+    const featured = FEATURED_MALL_NAMES.map(name => filteredMalls.find(mall => mall.name === name)).filter((mall): mall is Mall => Boolean(mall));
     const rest = filteredMalls.filter(mall => !featured.some(item => item.id === mall.id));
     return [...featured, ...rest].slice(0, EXPLORE_PREVIEW);
   }, [filteredMalls, searchingNow, showAllMalls]);
@@ -619,29 +554,29 @@ function App() {
   async function runSearch(term = query) {
     const value = String(term || '').trim();
     setQuery(value);
-    document.querySelector('#mall-results')?.scrollIntoView({ behavior: 'smooth' });
+    document.querySelector<HTMLElement>('#mall-results')?.scrollIntoView({ behavior: 'smooth' });
     if (!value) {
       setShowAllMalls(false);
       setLoading(true);
-      apiFetch('/malls', {}, token).then(r => r.ok ? r.json() : Promise.reject()).then(setMalls).catch(() => {}).finally(() => setLoading(false));
+      apiFetch('/malls', {}, token).then(r => r.ok ? r.json() as Promise<Mall[]> : Promise.reject()).then(setMalls).catch(() => {}).finally(() => setLoading(false));
       return;
     }
     setSearching(true);
     try {
       const response = await apiFetch('/malls/search', { method: 'POST', body: JSON.stringify({ query: value }) }, token);
-      const data = await readJson(response);
+      const data = await readJson<Mall[] & { message?: string }>(response);
       if (!response.ok) throw new Error(data.message || 'Search could not be completed.');
       setMalls(Array.isArray(data) ? data : []);
       setNotice(`Search recorded for “${value}”. Matching malls now contribute to estimated demand.`);
       apiFetch('/malls/for-you', {}, token).then(r => r.ok ? r.json() : null).then(next => { if (next?.recommendations) setForYou(next); }).catch(() => {});
     } catch (err) {
-      setNotice(err.message === 'Failed to fetch' ? 'Cannot reach the server to record this search.' : err.message);
+      setNotice(errorMessage(err, 'Search could not be completed.'));
     } finally {
       setSearching(false);
     }
   }
 
-  async function openMall(id) {
+  async function openMall(id: number) {
     const fallback = malls.find(mall => mall.id === id) || savedMalls.find(mall => mall.id === id);
     try {
       const response = await apiFetch(`/malls/${id}`, {}, token);
@@ -649,9 +584,11 @@ function App() {
       setSelected(await response.json());
       apiFetch(`/malls/${id}/interactions`, { method: 'POST', body: JSON.stringify({ type: 'view' }) }, token)
         .then(async (result) => {
-          const data = await readJson(result);
-          if (data.demand) setSelected(current => current?.id === id ? { ...current, demand: data.demand, recommendation: demandCopy[data.demand.level] || current.recommendation } : current);
-          if (data.notification) setNotifications(items => [data.notification, ...items.filter(item => item.id !== data.notification.id)]);
+          const data = await readJson<{ demand?: Mall['demand']; notification?: NotificationItem }>(result);
+          const demand = data.demand;
+          const notification = data.notification;
+          if (demand) setSelected(current => current?.id === id ? { ...current, demand, recommendation: demandCopy[demand.level] || current.recommendation } : current);
+          if (notification) setNotifications(items => [notification, ...items.filter(item => item.id !== notification.id)]);
         })
         .catch(() => {});
     } catch {
@@ -659,7 +596,7 @@ function App() {
     }
   }
 
-  async function toggleSaved(id) {
+  async function toggleSaved(id: number) {
     const isSaved = savedIds.includes(id);
     setSavedIds(items => isSaved ? items.filter(item => item !== id) : [...items, id]);
     if (isSaved) setSavedMalls(items => items.filter(mall => mall.id !== id));
@@ -676,27 +613,27 @@ function App() {
     }
   }
 
-  function applyTrip(trip, extraNotice) {
-    setActiveTrip(trip?.status === 'CANCELLED' ? null : trip);
+  function applyTrip(trip: Trip | null | undefined, extraNotice?: string) {
+    setActiveTrip(trip?.status === 'CANCELLED' ? null : trip || null);
     if (extraNotice) setNotice(extraNotice);
     apiFetch('/malls/for-you', {}, token).then(r => r.ok ? r.json() : null).then(data => {
       if (data?.recommendations) setForYou(data);
     }).catch(() => {});
   }
 
-  async function planTrip(mallId, replace = false) {
+  async function planTrip(mallId: number, replace = false) {
     try {
       const response = await apiFetch('/trips', { method: 'POST', body: JSON.stringify({ mallId, replace }) }, token);
-      const data = await readJson(response);
-      if (response.status === 409) {
+      const data = await readJson<{ message?: string; trip?: Trip }>(response);
+      if (response.status === 409 && data.trip) {
         setTripConflict({ existing: data.trip, mallId });
         return;
       }
       if (!response.ok) throw new Error(data.message || 'Unable to plan this trip.');
       setTripConflict(null);
-      applyTrip(data.trip, `Planned for this trip: ${data.trip.mallName}. This records trip intention, not a favourite.`);
+      applyTrip(data.trip, `Planned for this trip: ${data.trip?.mallName}. This records trip intention, not a favourite.`);
     } catch (err) {
-      setNotice(err.message === 'Failed to fetch' ? 'Cannot reach the server.' : err.message);
+      setNotice(errorMessage(err));
     }
   }
 
@@ -710,7 +647,7 @@ function App() {
       if (captureScreen === 'trip') await planTrip(1, true);
       if (captureScreen === 'saved' && !savedIds.includes(1)) await toggleSaved(1);
       if (captureScreen === 'recommendations') {
-        window.setTimeout(() => document.querySelector('#recommendations, .recommendation-strip')?.scrollIntoView({ behavior: 'instant', block: 'start' }), 400);
+        window.setTimeout(() => document.querySelector<HTMLElement>('#recommendations, .recommendation-strip')?.scrollIntoView({ behavior: 'auto', block: 'start' }), 400);
       }
     })();
     return () => { cancelled = true; };
@@ -720,16 +657,19 @@ function App() {
     if (!trip) return;
     try {
       const response = await apiFetch(`/trips/${trip.id}/navigate`, { method: 'POST' }, token);
-      const data = await readJson(response);
+      const data = await readJson<{ message?: string; trip?: Trip; notification?: NotificationItem; demand?: Mall['demand'] }>(response);
       if (!response.ok) throw new Error(data.message || 'Unable to start navigation.');
       applyTrip(data.trip, 'Navigation started. This is travel intention, not confirmed arrival.');
       if (data.notification) {
-        setNotifications(items => [data.notification, ...items.filter(item => item.id !== data.notification.id)]);
+        setNotifications(items => [data.notification!, ...items.filter(item => item.id !== data.notification!.id)]);
         setAlertsOpen(true);
       }
-      if (data.demand) setSelected(current => current?.id === trip.mallId ? { ...current, demand: data.demand } : current);
+      if (data.demand) {
+        const demand = data.demand;
+        setSelected(current => current?.id === trip.mallId ? { ...current, demand } : current);
+      }
     } catch (err) {
-      setNotice(err.message);
+      setNotice(errorMessage(err));
     }
   }
 
@@ -737,11 +677,11 @@ function App() {
     if (!trip) return;
     try {
       const response = await apiFetch(`/trips/${trip.id}/arrive`, { method: 'POST' }, token);
-      const data = await readJson(response);
+      const data = await readJson<{ message?: string; trip?: Trip }>(response);
       if (!response.ok) throw new Error(data.message || 'Unable to confirm arrival.');
       applyTrip(data.trip, 'Arrival confirmed by you. This does not mean a parking bay is occupied.');
     } catch (err) {
-      setNotice(err.message);
+      setNotice(errorMessage(err));
     }
   }
 
@@ -749,15 +689,15 @@ function App() {
     if (!trip) return;
     try {
       const response = await apiFetch(`/trips/${trip.id}/cancel`, { method: 'POST' }, token);
-      const data = await readJson(response);
+      const data = await readJson<{ message?: string; trip?: Trip }>(response);
       if (!response.ok) throw new Error(data.message || 'Unable to cancel this trip.');
       applyTrip(null, 'Trip cancelled. It will not be treated as a completed visit.');
     } catch (err) {
-      setNotice(err.message);
+      setNotice(errorMessage(err));
     }
   }
 
-  async function markRead(id) {
+  async function markRead(id: number) {
     setNotifications(items => items.map(item => item.id === id ? { ...item, isRead: true } : item));
     await apiFetch(`/notifications/${id}/read`, { method: 'PATCH' }, token).catch(() => {});
   }
@@ -767,17 +707,31 @@ function App() {
     await apiFetch('/notifications/read-all', { method: 'PATCH' }, token).catch(() => {});
   }
 
-  async function openNotification(item) {
+  async function openNotification(item: NotificationItem) {
     await markRead(item.id);
     setAlertsOpen(false);
     if (item.mallId) await openMall(item.mallId);
   }
 
-  function handleAuthSuccess(next) {
+  function handleAuthSuccess(next: Session) {
     persistSession(next);
     setAuthMode(null);
-    setView('home');
+    setView(next.user?.role === 'admin' ? 'dashboard' : 'home');
     setNotice(next.user?.name ? `Signed in as ${next.user.name}.` : 'You are signed in.');
+  }
+
+  if (user?.role === 'admin') {
+    return (
+      <AdminApp
+        user={user}
+        token={token}
+        notice={notice}
+        onNotice={setNotice}
+        onSignOut={signOut}
+        onUpdated={persistSession}
+        initialView={captureScreen === 'analytics' ? 'demand' : 'dashboard'}
+      />
+    );
   }
 
   const bestChoice = personalPick || [...malls].sort((a, b) => a.demand.score - b.demand.score)[0];
@@ -790,7 +744,6 @@ function App() {
             <button type="button" className={view === 'home' ? 'active' : ''} onClick={() => goTo('home')}>Explore</button>
             <button type="button" className={view === 'saved' ? 'active' : ''} onClick={() => goTo('saved')}>Saved</button>
             <button type="button" className={view === 'notifications' ? 'active' : ''} onClick={() => goTo('notifications')}>Alerts</button>
-            {user.role === 'admin' && <button type="button" className={view === 'analytics' ? 'active' : ''} onClick={() => goTo('analytics')}>Analytics</button>}
           </>
         ) : <a href="#how-it-works">How it works</a>}
       </div>
@@ -821,7 +774,6 @@ function App() {
                 <button type="button" onClick={() => goTo('profile')}>Profile and settings</button>
                 <button type="button" onClick={() => goTo('saved')}>Saved malls</button>
                 <button type="button" onClick={() => goTo('notifications')}>Alerts</button>
-                {user.role === 'admin' && <button type="button" onClick={() => goTo('analytics')}>Demand analytics</button>}
                 <button type="button" onClick={signOut}>Sign out</button>
               </div>
             )}
@@ -881,7 +833,7 @@ function App() {
             <p className="overline">PARKING, MADE LESS UNCERTAIN</p>
             <h1>Choose a better time <em>to park.</em></h1>
             <p className="hero-description">See estimated parking demand before you leave. We turn current app activity into simple, practical trip guidance.</p>
-            <button type="button" className="primary-action" onClick={() => document.querySelector('#explore')?.scrollIntoView({ behavior: 'smooth' })}>Find a mall {icon('arrow', 18)}</button>
+            <button type="button" className="primary-action" onClick={() => document.querySelector<HTMLElement>('#explore')?.scrollIntoView({ behavior: 'smooth' })}>Find a mall {icon('arrow', 18)}</button>
             <p className="data-note">{icon('spark', 15)} Estimates use recent app activity, not live sensor occupancy.</p>
           </div>
           <HeroArt />
@@ -988,12 +940,6 @@ function App() {
           <ProfilePage user={user} token={token} onUpdated={persistSession} onNotice={setNotice} />
         </div>
       )}
-      {view === 'analytics' && user.role === 'admin' && (
-        <div className="page-view" key="analytics">
-          {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
-          <AnalyticsPage token={token} />
-        </div>
-      )}
     </main>
     <footer><a className="brand" href="#home" onClick={() => goTo('home')}><span>{icon('car', 20)}</span>Parkwise</a><p>Smart parking decision support for better mall visits.</p><span>© 2026 Parkwise</span></footer>
     {pageLoading && <PageLoader destination={pendingView} />}
@@ -1081,7 +1027,7 @@ function App() {
           <h2 id="trip-conflict-title">You already have an active trip</h2>
           <p className="auth-lead">You are currently planning {tripConflict.existing?.mallName}. Only one active trip is kept so the records stay clear.</p>
           <div className="detail-actions">
-            <button type="button" className="navigate-button" onClick={() => { const mallId = tripConflict.existing.mallId; setTripConflict(null); openMall(mallId); }}>Continue with {tripConflict.existing?.mallName}</button>
+            <button type="button" className="navigate-button" onClick={() => { const mallId = tripConflict.existing.mallId; setTripConflict(null); openMall(mallId); }}>Continue with {tripConflict.existing.mallName}</button>
             <button type="button" className="dialog-save" onClick={() => planTrip(tripConflict.mallId, true)}>Cancel and plan this mall instead</button>
           </div>
         </div>
@@ -1090,4 +1036,6 @@ function App() {
     {authMode && <AuthDialog mode={authMode} onModeChange={setAuthMode} onClose={() => setAuthMode(null)} onSuccess={handleAuthSuccess} />}
   </div>;
 }
-createRoot(document.getElementById('root')).render(<App />);
+const root = document.getElementById('root');
+if (!root) throw new Error('Root element not found');
+createRoot(root).render(<App />);

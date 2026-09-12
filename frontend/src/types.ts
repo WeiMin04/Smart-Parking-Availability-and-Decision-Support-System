@@ -1,0 +1,97 @@
+export type DemandLevel = 'low' | 'moderate' | 'high' | 'very_high' | string;
+export type ConfidenceLevel = 'low' | 'medium' | 'high' | string;
+export type AuthMode = 'login' | 'register';
+export type AppView = 'home' | 'saved' | 'notifications' | 'profile' | 'analytics' | 'dashboard';
+export type TripStatus = 'PLANNING' | 'NAVIGATING' | 'ARRIVED' | 'CANCELLED' | string;
+export type UserRole = 'driver' | 'admin' | string;
+export type IconName = 'search' | 'pin' | 'car' | 'arrow' | 'clock' | 'spark' | 'bookmark' | 'close' | 'user' | 'bell' | 'check';
+
+export interface User {
+  id: number;
+  name: string;
+  email?: string;
+  role?: UserRole;
+}
+
+export interface Session {
+  token: string | null;
+  user: User | null;
+}
+
+export interface DemandForecast {
+  score: number;
+  level: DemandLevel;
+  label: string;
+  horizonHours?: number;
+  confidence?: ConfidenceLevel;
+  method?: string;
+}
+
+export interface DemandCounts {
+  searches?: number;
+  views?: number;
+  navigationRequests?: number;
+  favourites?: number;
+}
+
+export interface Demand {
+  score: number;
+  level: DemandLevel;
+  label: string;
+  forecast?: DemandForecast;
+  forecasts?: Record<number, DemandForecast>;
+  counts?: DemandCounts;
+  calculatedAt?: string;
+  confidence?: ConfidenceLevel;
+}
+
+export interface ParkingLot {
+  id: number;
+  name: string;
+  total_bays?: number;
+  rate_description?: string;
+  operating_hours?: string;
+}
+
+export interface Mall {
+  id: number;
+  name: string;
+  city: string;
+  address: string;
+  opening_hours?: string;
+  description?: string;
+  todayEvent?: string | null;
+  demand: Demand;
+  recommendation?: string;
+  recommendationsByHorizon?: Record<number, string>;
+  forecasts?: Record<number, DemandForecast>;
+  parking?: ParkingLot[];
+  personalised?: boolean;
+  decisionScore?: number;
+  reasons?: string[];
+  alternatives?: Mall[];
+}
+
+export interface NotificationItem {
+  id: number;
+  message: string;
+  createdAt?: string;
+  mallId?: number | null;
+  isRead?: boolean | number | string;
+}
+
+export interface Trip {
+  id: number;
+  mallId: number;
+  mallName: string;
+  status: TripStatus;
+  arrivedAt?: string | null;
+  demand?: Demand;
+}
+
+export interface ForYouPayload {
+  personalised: boolean;
+  recommendations: Mall[];
+}
+
+export type JsonMap = Record<string, unknown>;

@@ -1,6 +1,23 @@
+import bcrypt from 'bcryptjs';
 import { db } from './db.js';
 import { mallCatalog } from './mallCatalog.js';
 import { mallEventCatalog } from './mallEvents.js';
+
+export async function ensureAdminUser() {
+  const email = (process.env.ADMIN_EMAIL || 'admin@parkwise.local').toLowerCase();
+  const password = process.env.ADMIN_PASSWORD || 'ParkwiseAdmin1';
+  const passwordHash = await bcrypt.hash(password, 12);
+  const [existing] = await db.execute('SELECT id FROM users WHERE email = ?', [email]);
+  if (existing[0]) {
+    await db.execute("UPDATE users SET role = 'admin', password_hash = ? WHERE id = ?", [passwordHash, existing[0].id]);
+    return { created: false, email, password };
+  }
+  await db.execute(
+    'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)',
+    ['Parkwise Admin', email, passwordHash, 'admin']
+  );
+  return { created: true, email, password };
+}
 
 export async function ensureMallCatalog() {
   for (const mall of mallCatalog) {
