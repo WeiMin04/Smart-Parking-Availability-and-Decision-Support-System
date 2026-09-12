@@ -62,7 +62,7 @@ If two people open the same mall at the same moment, they see the **same mall-le
 End-to-end, the prototype is a loop of **observe → estimate → advise → (optional) trip**.
 
 ```text
-  Driver (browser: React + Vite)
+  Driver (browser: React + TypeScript + Vite)
            |  search / view / save / plan / navigate / arrive
            v
   Express API
@@ -256,6 +256,8 @@ After sign-in, the UI is organised around Explore, Saved, and Alerts.
 
 Unauthenticated visitors see a landing explanation and are asked to sign in before using the planner.
 
+Signed-in **administrators** (`role: admin`) open the Parkwise Admin dashboard instead of the driver planner. That UI is the same TypeScript frontend (`frontend/src/admin.tsx`).
+
 ---
 
 ## Architecture and data
@@ -263,8 +265,10 @@ Unauthenticated visitors see a landing explanation and are asked to sign in befo
 ```text
 +---------------------------+
 |  Presentation             |
-|  React 18 + Vite          |
-|  frontend/src/main.jsx    |
+|  React 18 + TypeScript    |
+|  + Vite                   |
+|  frontend/src/main.tsx    |
+|  frontend/src/admin.tsx   |
 +-------------+-------------+
               |  HTTP JSON + Bearer token
 +-------------v-------------+
@@ -273,6 +277,7 @@ Unauthenticated visitors see a landing explanation and are asked to sign in befo
 |  /api/auth  /api/malls    |
 |  /api/saved /api/trips    |
 |  /api/notifications       |
+|  /api/admin               |
 +-------------+-------------+
               |
 +-------------v-------------+
@@ -287,7 +292,7 @@ Unauthenticated visitors see a landing explanation and are asked to sign in befo
 
 | Table | Role |
 | --- | --- |
-| `users` | Driver (and unused admin role flag) accounts; bcrypt password hashes |
+| `users` | Driver and administrator accounts; bcrypt password hashes |
 | `malls` | Mall directory |
 | `parking_facilities` | Parking notes attached to a mall |
 | `interaction_logs` | Behaviour used for PDI and preference |
@@ -303,7 +308,7 @@ On API startup the server also ensures `saved_malls` and `trip_plans` exist, ext
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | React 18, Vite |
+| Frontend | React 18, TypeScript, Vite |
 | Backend | Node.js, Express |
 | Database | MySQL |
 | Auth | JWT (`jsonwebtoken`), bcrypt |
@@ -330,14 +335,17 @@ Base URL (local): `http://localhost:4000/api`
 | GET | `/malls/:id` | Details, parking, PDI, alternatives |
 | POST | `/malls/:id/interactions` | Log view / favourite / etc.; may create an alert |
 | GET | `/saved` | Saved malls |
-| POST/DELETE | `/saved` | Add or remove a favourite |
+| POST/DELETE | `/saved/:mallId` | Add or remove a favourite |
 | GET | `/trips/active` | Current PLANNING / NAVIGATING trip |
 | POST | `/trips` | Plan a trip (`replace` if one is already active) |
 | POST | `/trips/:id/navigate` | Start navigation (PDI navigation weight) |
 | POST | `/trips/:id/arrive` | Confirm arrival |
 | POST | `/trips/:id/cancel` | Cancel |
 | GET | `/notifications` | Alert inbox |
-| GET | `/admin/analytics` | Seven-day interaction counts (**API only**, no admin UI) |
+| PATCH | `/notifications/:id/read`, `/notifications/read-all` | Mark alerts read |
+| GET | `/admin/summary`, `/admin/analytics`, `/admin/interactions`, `/admin/trips` | Operator overview (admin JWT) |
+| GET/POST/PATCH | `/admin/malls`, `/admin/parking`, `/admin/events` | Directory, parking facts, mall events |
+| GET/PATCH | `/admin/users` | Account list and role changes |
 
 The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_URL` if needed.
 
@@ -347,7 +355,8 @@ The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_UR
 
 **In scope for this prototype**
 
-- Driver web UI and the APIs above
+- Driver web UI (React + TypeScript) and the APIs above
+- Administrator dashboard for signed-in `admin` accounts (demand, interactions, trips, malls, parking, events, users)
 - Mall directory and parking information (seeded / catalog)
 - Interaction logging, daily PDI, explainable breakdown
 - Personalised ranking, alternatives, trip flow, demand-change alerts
@@ -355,7 +364,6 @@ The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_UR
 
 **Out of scope (not built as product features)**
 
-- Administrator dashboards or mall/user/promotion CRUD screens
 - Live occupancy, cameras, sensors, or payment gates
 - GPS-verified arrival
 - Machine-learning models or notebooks
@@ -409,6 +417,8 @@ npm start
 
 ### Frontend
 
+The driver and administrator UIs are a **React 18 + TypeScript** Vite app. Source files use `.tsx` / `.ts` (`frontend/src/main.tsx`, `admin.tsx`, `api.ts`, `types.ts`).
+
 ```bash
 cd frontend
 npm install
@@ -416,6 +426,13 @@ npm run dev
 ```
 
 Vite prints the local URL (usually `http://localhost:5173`). Keep both processes running while you use the app.
+
+Optional checks:
+
+```bash
+npm run typecheck   # tsc --noEmit
+npm run build       # typecheck, then production bundle
+```
 
 ---
 
@@ -441,6 +458,13 @@ npm test
 
 These tests check classification, weights (navigation heavier than a view), the score-76 high-demand example, the daily-window metadata, and the 100 cap.
 
+Frontend TypeScript:
+
+```bash
+cd frontend
+npm run typecheck
+```
+
 | Document | What it is |
 | --- | --- |
 | `docs/Smart_Parking_Implementation_Blueprint.md` | Broader design blueprint (may describe ideas beyond the running app) |
@@ -452,8 +476,13 @@ When a design file disagrees with the running software, **this README and the co
 ### Repository layout
 
 ```text
-├── frontend/                 # Driver UI (React + Vite)
-├── backend/                  # Express API, PDI, trips, auth
+├── frontend/                 # Driver + admin UI (React 18 + TypeScript + Vite)
+│   ├── src/main.tsx          # Driver app entry
+│   ├── src/admin.tsx         # Administrator dashboard
+│   ├── src/api.ts            # API helpers
+│   ├── src/types.ts          # Shared TypeScript types
+│   └── tsconfig.json
+├── backend/                  # Express API, PDI, trips, auth (JavaScript)
 │   └── src/services/demand.js
 ├── database/schema/          # SQL table definitions
 ├── database/seed/            # Mall seed
