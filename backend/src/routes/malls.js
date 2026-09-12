@@ -2,9 +2,19 @@ import { Router } from 'express';
 import { db } from '../config/db.js';
 import { attachOptionalUser, requireAuth } from '../middleware/auth.js';
 import { findActiveTrip } from '../services/trips.js';
-import { alternativeReasons, demandFor, recommendationText } from '../services/demand.js';
+import {
+  alternativeReasons,
+  demandFor,
+  forecastsForMall,
+  loadDemandContext,
+  rankMalls,
+  recommendationText,
+  shouldNotifyForecastChange,
+  snapshotForMall
+} from '../services/demand.js';
 
 const router = Router();
+
 async function logInteraction(userId, mallId, type) {
   await db.execute('INSERT INTO interaction_logs (user_id, mall_id, interaction_type) VALUES (?, ?, ?)', [userId || null, mallId, type]);
 }
@@ -22,35 +32,39 @@ async function preferenceMap(userId) {
   };
 }
 
-function rankMalls(malls, preferenceByMall) {
-  return malls
-    .map((mall) => ({
-      ...mall,
-      preferenceScore: preferenceByMall.get(mall.id) || 0,
-      recommendationScore: (preferenceByMall.get(mall.id) || 0) * 5 - mall.demand.score
-    }))
-    .sort((a, b) => b.recommendationScore - a.recommendationScore);
+function withDemand(malls, context, horizonHours = 2) {
+  return malls.map((mall) => ({ ...mall, demand: snapshotForMall(context, mall.id, horizonHours) }));
 }
 
-async function alternativesFor(userId, excludedMallId, currentDemand, plannedTrip = false) {
+async function alternativesFor(userId, excludedMallId, currentDemand, plannedTrip = false, context, plannedMallId = null) {
+  const demandContext = context || await loadDemandContext();
   const [malls] = await db.execute('SELECT id, name, city FROM malls WHERE id <> ?', [excludedMallId]);
   const { map, hasHistory } = await preferenceMap(userId);
-  const withDemand = await Promise.all(malls.map(async (mall) => ({ ...mall, demand: await demandFor(mall.id) })));
-  return rankMalls(withDemand, map).slice(0, 2).map((mall) => ({
+  const ranked = rankMalls(withDemand(malls, demandContext), map, {
+    hasHistory,
+    plannedMallId,
+    currentDemand
+  });
+  return ranked.slice(0, 2).map((mall) => ({
     ...mall,
     reasons: alternativeReasons({ currentDemand, alternative: mall, hasHistory, plannedTrip })
   }));
 }
 
-async function createDemandChangeNotification(userId, mallId, previous, current) {
-  if (!userId || current.score <= previous.score || current.level === previous.level) return null;
-  if (!['high', 'very_high'].includes(current.level)) return null;
+async function createDecisionNotification(userId, mallId, previous, current) {
+  if (!userId) return null;
   const [malls] = await db.execute('SELECT name FROM malls WHERE id = ?', [mallId]);
   const name = malls[0]?.name || 'This mall';
   const active = await findActiveTrip(userId);
-  const message = active && Number(active.mallId) === Number(mallId)
-    ? `Your planned trip may be affected. ${name} estimated parking demand has increased to ${current.label.toUpperCase()} based on recent application activity. Consider an alternative mall.`
-    : `${name} has moved to ${current.label.toLowerCase()} based on recent app activity.`;
+  const plannedHere = Boolean(active && Number(active.mallId) === Number(mallId));
+  const demandRose = current.score > previous.score && current.level !== previous.level && ['high', 'very_high'].includes(current.level);
+  const forecastRose = shouldNotifyForecastChange(previous.forecast, current.forecast, plannedHere);
+  if (!demandRose && !forecastRose) return null;
+  const message = forecastRose && !demandRose
+    ? `Your planned trip may be affected. ${name} is usually ${current.forecast.label.toUpperCase()} around your arrival window, based on recent application patterns.`
+    : plannedHere
+      ? `Your planned trip may be affected. ${name} estimated parking demand has increased to ${current.label.toUpperCase()} based on recent application activity. Consider an alternative mall.`
+      : `${name} has moved to ${current.label.toLowerCase()} based on recent app activity.`;
   const [result] = await db.execute('INSERT INTO notifications (user_id, mall_id, message) VALUES (?, ?, ?)', [userId, mallId, message]);
   return { id: result.insertId, mallId: Number(mallId), message, isRead: false };
 }
@@ -59,8 +73,8 @@ router.get('/', attachOptionalUser, async (req, res, next) => {
   try {
     const query = `%${req.query.q || ''}%`;
     const [malls] = await db.execute('SELECT id, name, address, city, opening_hours FROM malls WHERE name LIKE ? OR city LIKE ? ORDER BY name', [query, query]);
-    const enriched = await Promise.all(malls.map(async (mall) => ({ ...mall, demand: await demandFor(mall.id) })));
-    res.json(enriched);
+    const context = await loadDemandContext();
+    res.json(withDemand(malls, context));
   } catch (error) { next(error); }
 });
 
@@ -71,8 +85,8 @@ router.post('/search', attachOptionalUser, async (req, res, next) => {
     const query = `%${term}%`;
     const [malls] = await db.execute('SELECT id, name, address, city, opening_hours FROM malls WHERE name LIKE ? OR city LIKE ? ORDER BY name', [query, query]);
     await Promise.all(malls.map((mall) => logInteraction(req.user?.id, mall.id, 'search')));
-    const enriched = await Promise.all(malls.map(async (mall) => ({ ...mall, demand: await demandFor(mall.id) })));
-    res.json(enriched);
+    const context = await loadDemandContext();
+    res.json(withDemand(malls, context));
   } catch (error) { next(error); }
 });
 
@@ -80,13 +94,17 @@ router.get('/for-you', requireAuth, async (req, res, next) => {
   try {
     const [malls] = await db.execute('SELECT id, name, address, city, opening_hours FROM malls ORDER BY name');
     const { map, hasHistory } = await preferenceMap(req.user.id);
-    const withDemand = await Promise.all(malls.map(async (mall) => ({ ...mall, demand: await demandFor(mall.id) })));
+    const context = await loadDemandContext();
+    const withScores = withDemand(malls, context);
     const active = await findActiveTrip(req.user.id);
-    const activeDemand = active ? await demandFor(active.mallId) : null;
-    const useTripAlternatives = active && activeDemand && ['high', 'very_high'].includes(activeDemand.level);
-    const ranked = useTripAlternatives
-      ? await alternativesFor(req.user.id, active.mallId, activeDemand, true)
-      : rankMalls(withDemand, map).slice(0, 2).map((mall) => ({
+    const activeDemand = active ? snapshotForMall(context, active.mallId, 2) : null;
+    const risingTrip = active && activeDemand && (
+      ['high', 'very_high'].includes(activeDemand.level)
+      || ['high', 'very_high'].includes(activeDemand.forecast?.level)
+    );
+    const ranked = risingTrip
+      ? await alternativesFor(req.user.id, active.mallId, activeDemand, true, context, active.mallId)
+      : rankMalls(withScores, map, { hasHistory, plannedMallId: active?.mallId, currentDemand: activeDemand }).slice(0, 2).map((mall) => ({
         ...mall,
         reasons: alternativeReasons({
           currentDemand: mall.demand,
@@ -97,6 +115,7 @@ router.get('/for-you', requireAuth, async (req, res, next) => {
       }));
     res.json({
       personalised: hasHistory || Boolean(active),
+      method: 'multi_criteria',
       activeTrip: active ? { ...active, demand: activeDemand } : null,
       recommendations: ranked
     });
@@ -108,7 +127,9 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
     const [malls] = await db.execute('SELECT id, name, address, city, opening_hours, description FROM malls WHERE id = ?', [req.params.id]);
     if (!malls[0]) return res.status(404).json({ message: 'Mall not found.' });
     const [parking] = await db.execute('SELECT id, name, total_bays, rate_description, operating_hours FROM parking_facilities WHERE mall_id = ?', [req.params.id]);
-    const demand = await demandFor(req.params.id);
+    const context = await loadDemandContext();
+    const demand = snapshotForMall(context, req.params.id, 2);
+    const forecasts = forecastsForMall(context, req.params.id, demand);
     const { hasHistory } = await preferenceMap(req.user?.id);
     const active = req.user?.id ? await findActiveTrip(req.user.id) : null;
     const plannedHere = Boolean(active && Number(active.mallId) === Number(req.params.id));
@@ -116,13 +137,22 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
       req.user?.id,
       req.params.id,
       demand,
-      plannedHere && ['high', 'very_high'].includes(demand.level)
+      plannedHere && (['high', 'very_high'].includes(demand.level) || ['high', 'very_high'].includes(demand.forecast?.level)),
+      context,
+      active?.mallId
     );
+    const recommendationsByHorizon = {
+      0: recommendationText(demand, forecasts[0]),
+      1: recommendationText(demand, forecasts[1]),
+      2: recommendationText(demand, forecasts[2])
+    };
     res.json({
       ...malls[0],
       parking,
       demand,
-      recommendation: recommendationText(demand),
+      forecasts,
+      recommendation: recommendationsByHorizon[2],
+      recommendationsByHorizon,
       alternatives,
       personalised: hasHistory,
       activeTrip: active || null
@@ -137,16 +167,25 @@ router.post('/:id/interactions', attachOptionalUser, async (req, res, next) => {
     const previousDemand = await demandFor(req.params.id);
     await logInteraction(req.user?.id, req.params.id, type);
     const demand = await demandFor(req.params.id);
-    const notification = await createDemandChangeNotification(req.user?.id, req.params.id, previousDemand, demand);
+    const notification = await createDecisionNotification(req.user?.id, req.params.id, previousDemand, demand);
     res.status(201).json({ demand, notification });
   } catch (error) { next(error); }
 });
 
 router.get('/:id/recommendation', requireAuth, async (req, res, next) => {
   try {
-    const demand = await demandFor(req.params.id);
-    const alternatives = await alternativesFor(req.user.id, req.params.id, demand);
-    res.json({ mallId: Number(req.params.id), demand, text: recommendationText(demand), alternatives });
+    const context = await loadDemandContext();
+    const demand = snapshotForMall(context, req.params.id, 2);
+    const alternatives = await alternativesFor(req.user.id, req.params.id, demand, false, context);
+    res.json({
+      mallId: Number(req.params.id),
+      demandNow: demand,
+      demandForecast: demand.forecast,
+      demand: demand,
+      message: recommendationText(demand, demand.forecast),
+      text: recommendationText(demand, demand.forecast),
+      alternatives
+    });
   } catch (error) { next(error); }
 });
 

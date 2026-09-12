@@ -1,5 +1,6 @@
 import { db } from './db.js';
 import { mallCatalog } from './mallCatalog.js';
+import { mallEventCatalog } from './mallEvents.js';
 
 export async function ensureMallCatalog() {
   for (const mall of mallCatalog) {
@@ -19,6 +20,25 @@ export async function ensureMallCatalog() {
         [mallId, mall.parkingName, mall.totalBays, mall.rate, mall.openingHours]
       );
     }
+  }
+}
+
+export async function ensureTodayEvents() {
+  await db.execute(`CREATE TABLE IF NOT EXISTS mall_events (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    mall_id BIGINT UNSIGNED NOT NULL,
+    title VARCHAR(180) NOT NULL,
+    event_date DATE NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_mall_event_day (mall_id, title, event_date)
+  )`);
+  for (const event of mallEventCatalog) {
+    const [malls] = await db.execute('SELECT id FROM malls WHERE name = ?', [event.mallName]);
+    if (!malls[0]) continue;
+    await db.execute(
+      `INSERT IGNORE INTO mall_events (mall_id, title, event_date) VALUES (?, ?, CURDATE())`,
+      [malls[0].id, event.title]
+    );
   }
 }
 
@@ -44,4 +64,48 @@ export async function ensureAppTables() {
   )`);
   await db.execute(`ALTER TABLE interaction_logs
     MODIFY interaction_type ENUM('search', 'view', 'navigation', 'favourite', 'planning', 'arrival', 'trip_cancelled') NOT NULL`);
+}
+
+function sampleIntensity(name, hour, weekday) {
+  const busyMall = /Mid Valley|Pavilion|KLCC|1 Utama|Sunway Pyramid/i.test(name);
+  const weekend = weekday === 0 || weekday === 6;
+  const evening = hour >= 18 ? 3 : hour >= 14 ? 2 : 1;
+  return (busyMall ? 4 : 2) + evening + (weekend ? 2 : 0);
+}
+
+export async function ensureHistoricalDemandSamples() {
+  const [[{ evening }]] = await db.execute(
+    `SELECT COUNT(*) evening FROM interaction_logs
+     WHERE user_id IS NULL AND HOUR(created_at) IN (19, 21)
+       AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
+  );
+  if (Number(evening) >= 80) return;
+  await db.execute(
+    `DELETE FROM interaction_logs WHERE user_id IS NULL AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
+  );
+  const [malls] = await db.execute('SELECT id, name FROM malls');
+  if (!malls.length) return;
+  const types = ['search', 'view', 'view', 'navigation', 'favourite', 'planning'];
+  const rows = [];
+  for (let dayShift = 3; dayShift <= 27; dayShift += 1) {
+    const weekday = new Date(Date.now() - dayShift * 86400000).getDay();
+    for (const hour of [12, 15, 19, 21]) {
+      for (const mall of malls) {
+        const count = sampleIntensity(mall.name, hour, weekday);
+        for (let index = 0; index < count; index += 1) {
+          const minute = String(10 + index).padStart(2, '0');
+          const clock = `${String(hour).padStart(2, '0')}:${minute}:00`;
+          rows.push([null, mall.id, types[index % types.length], dayShift, clock]);
+        }
+      }
+    }
+  }
+  for (let offset = 0; offset < rows.length; offset += 80) {
+    const chunk = rows.slice(offset, offset + 80);
+    const placeholders = chunk.map(() => '(?, ?, ?, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL ? DAY), ?))').join(', ');
+    await db.execute(
+      `INSERT INTO interaction_logs (user_id, mall_id, interaction_type, created_at) VALUES ${placeholders}`,
+      chunk.flat()
+    );
+  }
 }

@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { db } from '../config/db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { syncEventNotifications } from '../services/events.js';
 
 const router = Router();
 router.use(requireAuth);
 
 router.get('/', async (req, res, next) => {
   try {
+    await syncEventNotifications(req.user.id);
     const [notifications] = await db.execute(`SELECT id, mall_id AS mallId, message,
       is_read AS isRead, created_at AS createdAt FROM notifications
       WHERE user_id = ? ORDER BY created_at DESC LIMIT 40`, [req.user.id]);

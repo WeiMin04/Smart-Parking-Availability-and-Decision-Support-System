@@ -9,7 +9,7 @@ import adminRoutes from './routes/admin.js';
 import notificationRoutes from './routes/notifications.js';
 import savedRoutes from './routes/saved.js';
 import tripRoutes from './routes/trips.js';
-import { ensureAppTables, ensureMallCatalog } from './config/ensureSchema.js';
+import { ensureAppTables, ensureHistoricalDemandSamples, ensureMallCatalog, ensureTodayEvents } from './config/ensureSchema.js';
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env'), override: true });
 
@@ -28,6 +28,8 @@ app.use((error, _req, res, _next) => { console.error(error); res.status(500).jso
 const port = process.env.PORT || 4000;
 ensureAppTables()
   .then(() => ensureMallCatalog())
+  .then(() => ensureTodayEvents())
+  .then(() => ensureHistoricalDemandSamples())
   .then(() => app.listen(port, () => console.log(`API listening on ${port}`)))
   .catch((error) => {
     console.error('Unable to prepare database tables.', error);

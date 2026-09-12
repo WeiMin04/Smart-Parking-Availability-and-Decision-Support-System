@@ -36,13 +36,15 @@ async function readJson(response) {
   return response.json().catch(() => ({}));
 }
 
+const FEATURED_MALL_NAMES = ['Mid Valley Megamall', 'Pavilion Kuala Lumpur', 'Suria KLCC', 'Sunway Pyramid', '1 Utama Shopping Centre', 'IOI City Mall'];
+const EXPLORE_PREVIEW = 6;
 const sampleMalls = [
-  { id: 1, name: 'Mid Valley Megamall', city: 'Kuala Lumpur', address: 'Lingkaran Syed Putra', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 28, level: 'moderate', label: 'Moderate demand' } },
-  { id: 2, name: 'Sunway Pyramid', city: 'Petaling Jaya', address: '3 Jalan PJS 11/15', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 16, level: 'low', label: 'Low demand' } },
-  { id: 3, name: '1 Utama Shopping Centre', city: 'Petaling Jaya', address: '1 Lebuh Bandar Utama', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 65, level: 'high', label: 'High demand' } },
-  { id: 4, name: 'Pavilion Kuala Lumpur', city: 'Kuala Lumpur', address: '168 Jalan Bukit Bintang', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 42, level: 'moderate', label: 'Moderate demand' } },
-  { id: 5, name: 'Suria KLCC', city: 'Kuala Lumpur', address: 'Kuala Lumpur City Centre', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 54, level: 'high', label: 'High demand' } },
-  { id: 6, name: 'IOI City Mall', city: 'Putrajaya', address: 'Lebuh IRC, IOI Resort City', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 12, level: 'low', label: 'Low demand' } }
+  { id: 1, name: 'Mid Valley Megamall', city: 'Kuala Lumpur', address: 'Lingkaran Syed Putra', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 28, level: 'moderate', label: 'Moderate demand', forecast: { score: 46, level: 'moderate', label: 'Moderate demand', horizonHours: 2 } } },
+  { id: 2, name: 'Sunway Pyramid', city: 'Petaling Jaya', address: '3 Jalan PJS 11/15', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 16, level: 'low', label: 'Low demand', forecast: { score: 22, level: 'low', label: 'Low demand', horizonHours: 2 } } },
+  { id: 3, name: '1 Utama Shopping Centre', city: 'Petaling Jaya', address: '1 Lebuh Bandar Utama', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 65, level: 'high', label: 'High demand', forecast: { score: 78, level: 'high', label: 'High demand', horizonHours: 2 } } },
+  { id: 4, name: 'Pavilion Kuala Lumpur', city: 'Kuala Lumpur', address: '168 Jalan Bukit Bintang', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 42, level: 'moderate', label: 'Moderate demand', forecast: { score: 61, level: 'high', label: 'High demand', horizonHours: 2 } } },
+  { id: 5, name: 'Suria KLCC', city: 'Kuala Lumpur', address: 'Kuala Lumpur City Centre', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 54, level: 'high', label: 'High demand', forecast: { score: 70, level: 'high', label: 'High demand', horizonHours: 2 } } },
+  { id: 6, name: 'IOI City Mall', city: 'Putrajaya', address: 'Lebuh IRC, IOI Resort City', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 12, level: 'low', label: 'Low demand', forecast: { score: 18, level: 'low', label: 'Low demand', horizonHours: 2 } } }
 ];
 
 const icon = (name, size = 20) => {
@@ -64,23 +66,59 @@ const icon = (name, size = 20) => {
 const isUnread = (item) => item.isRead !== true && item.isRead !== 1 && item.isRead !== '1';
 const demandCopy = { low: 'A quieter time to arrive.', moderate: 'Plan for a little extra time.', high: 'Consider arriving earlier.', very_high: 'Try another time or mall.' };
 const demandClass = (level) => `demand-chip ${level?.replace('_', '-') || 'low'}`;
+const confidenceLabel = (value) => value === 'high' ? 'High confidence' : value === 'medium' ? 'Medium confidence' : 'Low confidence';
+const mallTone = (mall) => `tone-${(Number(mall.id) % 4) + 1}`;
+
+function DemandMeter({ score = 0, level }) {
+  const safe = Math.max(0, Math.min(100, Number(score) || 0));
+  return (
+    <div className="demand-meter" title={`Interest score ${safe} of 100`} aria-hidden="true">
+      <span className={`demand-meter-fill ${level?.replace('_', '-') || 'low'}`} style={{ width: `${safe}%` }} />
+    </div>
+  );
+}
+
+function HeroArt() {
+  return (
+    <div className="hero-art" aria-hidden="true">
+      <div className="hero-orbs"><i/><i/><i/></div>
+      <div className="route route-one"/>
+      <div className="route route-two"/>
+      <div className="map-card">
+        <span className="map-pin pin-one">{icon('pin', 18)}</span>
+        <span className="map-pin pin-two">{icon('pin', 18)}</span>
+        <div className="car-marker">{icon('car', 28)}</div>
+        <div className="map-label"><b>On your way</b><small>Check demand before departure</small></div>
+      </div>
+    </div>
+  );
+}
 
 function MallCard({ mall, saved, onToggleSaved, onOpen }) {
   return (
-    <article className="mall-card">
+    <article className="mall-card" style={{ '--stagger': `${(Number(mall.id) % 9) * 55}ms` }}>
       <div className="card-top">
         <span className={demandClass(mall.demand.level)}><i/> {mall.demand.label}</span>
-        <button className={`save-button ${saved ? 'saved' : ''}`} onClick={() => onToggleSaved(mall.id)} aria-label={saved ? `Remove ${mall.name} from saved malls` : `Save ${mall.name}`}>{icon('bookmark', 19)}</button>
+        <button className={`save-button ${saved ? 'saved' : ''}`} onClick={event => { event.stopPropagation(); onToggleSaved(mall.id); }} aria-label={saved ? `Remove ${mall.name} from saved malls` : `Save ${mall.name}`}>{icon('bookmark', 19)}</button>
       </div>
-      <div className="mall-visual"><div className="building building-a"/><div className="building building-b"/><div className="parking-sign">P</div><span>{mall.city}</span></div>
+      <div className={`mall-visual ${mallTone(mall)}`}>
+        <div className="building building-a"/>
+        <div className="building building-b"/>
+        <div className="parking-sign">P</div>
+        <span>{mall.city}</span>
+        {mall.todayEvent && <em className="event-flag">Event today</em>}
+      </div>
       <div className="card-content">
         <h3>{mall.name}</h3>
         <p className="location">{icon('pin', 16)} {mall.address}</p>
-        <div className="card-divider"/>
+        <DemandMeter score={mall.demand.score} level={mall.demand.level} />
         <div className="demand-detail">
-          <div><small>Interest score</small><b>{mall.demand.score}<small>/100</small></b></div>
+          <div><small>Interest now</small><b>{mall.demand.score}<small>/100</small></b></div>
           <p>{demandCopy[mall.demand.level] || demandCopy.low}</p>
         </div>
+        {mall.demand.forecast && mall.demand.forecast.level !== mall.demand.level && (
+          <p className="forecast-hint">Usually {mall.demand.forecast.label.toLowerCase()} in about {mall.demand.forecast.horizonHours || 2} hours.</p>
+        )}
         <button className="view-button" onClick={() => onOpen(mall.id)}>View parking info {icon('arrow', 17)}</button>
       </div>
     </article>
@@ -245,11 +283,11 @@ function NotificationsPage({ notifications, onOpen, onMarkAll }) {
       <div className="section-heading">
         <div>
           <p className="overline">ALERTS</p>
-          <h2>Demand notifications</h2>
+          <h2>Today’s parking-risk alerts</h2>
         </div>
         {notifications.some(isUnread) && <button type="button" className="text-link" onClick={onMarkAll}>Mark all as read</button>}
       </div>
-      {!notifications.length && <div className="empty-state">No alerts yet. When demand rises at a mall you use, it will appear here.</div>}
+      {!notifications.length && <div className="empty-state">No alerts yet. When a mall you use has an event today, we will warn you that parking may be harder to find.</div>}
       <div className="alert-list">
         {notifications.map(item => (
           <button type="button" className={`alert-row ${isUnread(item) ? 'unread' : ''}`} key={item.id} onClick={() => onOpen(item)}>
@@ -285,14 +323,29 @@ function DemandBreakdown({ demand }) {
   ];
   return (
     <div className="demand-breakdown">
-      <p className="freshness">Estimated from application activity · today (resets at midnight) · {formatTime(demand.calculatedAt)}</p>
+      <p className="freshness">Estimated from the last 2 hours of application activity · {formatTime(demand.calculatedAt)} · {confidenceLabel(demand.confidence)}</p>
       <p className="breakdown-title">Why this demand score?</p>
       <ul>
         {rows.map(([label, value, weight]) => (
-          <li key={label}><span>{label}</span><b>{value} × {weight}</b></li>
+          <li key={label}>
+            <span>{label}</span>
+            <span className="breakdown-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, Number(value) * 12)}%` }} /></span>
+            <b>{value} × {weight}</b>
+          </li>
         ))}
       </ul>
-      <small>PDI = min(100, round of the weighted total). This is interest, not empty bays.</small>
+      <small>PDI = min(100, round of the weighted total). This is interest, not empty bays. Planning and arrival improve funnel quality but do not change the CP1 formula.</small>
+    </div>
+  );
+}
+
+function HorizonTabs({ horizon, onChange, hasTrip }) {
+  const options = [[0, 'Now'], [1, 'In 1 hour'], [2, hasTrip ? 'My trip (~2h)' : 'In 2 hours']];
+  return (
+    <div className="horizon-tabs" role="tablist" aria-label="Forecast horizon">
+      {options.map(([value, label]) => (
+        <button type="button" key={value} className={horizon === value ? 'active' : ''} onClick={() => onChange(value)}>{label}</button>
+      ))}
     </div>
   );
 }
@@ -301,13 +354,17 @@ function AlternativeList({ alternatives = [], onOpen }) {
   if (!alternatives.length) return null;
   return (
     <div className="alt-list">
-      <h3>Recommended alternatives</h3>
+      <h3>Ranked alternatives</h3>
       {alternatives.map(mall => (
         <article className="alt-card" key={mall.id}>
           <div>
             <b>{mall.name}</b>
             <span className={demandClass(mall.demand.level)}><i/> {mall.demand.label} · {mall.demand.score}/100</span>
           </div>
+          {mall.demand.forecast && (
+            <p className="forecast-hint">Forecast in {mall.demand.forecast.horizonHours || 2}h: {mall.demand.forecast.label} · {mall.demand.forecast.score}/100</p>
+          )}
+          {mall.decisionScore != null && <p className="forecast-hint">Decision score {mall.decisionScore}/100</p>}
           <ul className="why-list">
             {(mall.reasons || []).map(reason => <li key={reason}>{reason}</li>)}
           </ul>
@@ -315,6 +372,60 @@ function AlternativeList({ alternatives = [], onOpen }) {
         </article>
       ))}
     </div>
+  );
+}
+
+function AnalyticsPage({ token }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    apiFetch('/admin/analytics', {}, token).then(async (response) => {
+      const payload = await readJson(response);
+      if (!response.ok) throw new Error(payload.message || 'Unable to load analytics.');
+      setData(payload);
+    }).catch((err) => setError(err.message === 'Failed to fetch' ? 'Cannot reach the server.' : err.message));
+  }, [token]);
+  const malls = data?.malls || [];
+  return (
+    <section className="account-page">
+      <div className="section-heading">
+        <div>
+          <p className="overline">ADMIN ANALYTICS</p>
+          <h2>Demand, forecast, and trip funnel.</h2>
+        </div>
+      </div>
+      <p className="settings-lead">{data?.disclaimer || 'Behaviour-based estimated demand, not live occupancy.'}</p>
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      {!data && !error && <p className="cold-start">Loading operator analytics…</p>}
+      {malls.length > 0 && (
+        <div className="analytics-table-wrap">
+          <table className="analytics-table">
+            <thead>
+              <tr>
+                <th>Mall</th>
+                <th>Now</th>
+                <th>Forecast 2h</th>
+                <th>Search→Plan</th>
+                <th>Plan→Arrive</th>
+                <th>Confidence</th>
+              </tr>
+            </thead>
+            <tbody>
+              {malls.map(mall => (
+                <tr key={mall.id}>
+                  <td>{mall.name}</td>
+                  <td>{mall.demand?.label} · {mall.demand?.score}</td>
+                  <td>{mall.forecast?.label} · {mall.forecast?.score}</td>
+                  <td>{mall.funnel?.searchToPlanRate ?? 0}%</td>
+                  <td>{mall.funnel?.planToArrivalRate ?? 0}%</td>
+                  <td>{confidenceLabel(mall.confidence)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -330,11 +441,11 @@ function CurrentTripPanel({ trip, onView, onNavigate, onArrive, onCancel }) {
         </div>
         {trip.demand && <span className={demandClass(trip.demand.level)}><i/> {trip.demand.label}</span>}
       </div>
-      <ul className="trip-steps">
-        <li className="done">{icon('check', 16)} Trip planned</li>
-        <li className={trip.status === 'NAVIGATING' || arrived ? 'done' : ''}>{icon('check', 16)} Navigation started</li>
-        <li className={arrived ? 'done' : ''}>{icon('check', 16)} {arrived ? `Arrival confirmed${trip.arrivedAt ? ` at ${formatTime(trip.arrivedAt)}` : ''}` : 'Arrival not confirmed'}</li>
-      </ul>
+      <ol className="trip-steps">
+        <li className="done"><span>1</span> Trip planned</li>
+        <li className={trip.status === 'NAVIGATING' || arrived ? 'done' : ''}><span>2</span> Navigation started</li>
+        <li className={arrived ? 'done' : ''}><span>3</span> {arrived ? `Arrival confirmed${trip.arrivedAt ? ` at ${formatTime(trip.arrivedAt)}` : ''}` : 'Arrival not confirmed'}</li>
+      </ol>
       <p className="cold-start">This is a user-confirmed trip record. It is not proof that a parking bay is occupied.</p>
       <div className="trip-actions">
         <button type="button" className="secondary-action" onClick={() => onView(trip.mallId)}>View mall</button>
@@ -349,6 +460,7 @@ function CurrentTripPanel({ trip, onView, onNavigate, onArrive, onCancel }) {
 function App() {
   const [malls, setMalls] = useState(sampleMalls);
   const [query, setQuery] = useState('');
+  const [showAllMalls, setShowAllMalls] = useState(false);
   const [selected, setSelected] = useState(null);
   const [loading, setLoading] = useState(true);
   const [savedIds, setSavedIds] = useState([]);
@@ -364,6 +476,7 @@ function App() {
   const [searching, setSearching] = useState(false);
   const [activeTrip, setActiveTrip] = useState(null);
   const [tripConflict, setTripConflict] = useState(null);
+  const [forecastHorizon, setForecastHorizon] = useState(2);
   const token = session.token;
   const user = session.user;
 
@@ -432,6 +545,13 @@ function App() {
   }, [token]);
 
   const filteredMalls = useMemo(() => malls.filter(mall => `${mall.name} ${mall.city}`.toLowerCase().includes(query.toLowerCase())), [malls, query]);
+  const searchingNow = Boolean(query.trim());
+  const exploreMalls = useMemo(() => {
+    if (searchingNow || showAllMalls) return filteredMalls;
+    const featured = FEATURED_MALL_NAMES.map(name => filteredMalls.find(mall => mall.name === name)).filter(Boolean);
+    const rest = filteredMalls.filter(mall => !featured.some(item => item.id === mall.id));
+    return [...featured, ...rest].slice(0, EXPLORE_PREVIEW);
+  }, [filteredMalls, searchingNow, showAllMalls]);
   const unreadCount = notifications.filter(isUnread).length;
   const previewAlerts = notifications.slice(0, 5);
   const personalPick = forYou.recommendations[0];
@@ -441,6 +561,7 @@ function App() {
     setQuery(value);
     document.querySelector('#mall-results')?.scrollIntoView({ behavior: 'smooth' });
     if (!value) {
+      setShowAllMalls(false);
       setLoading(true);
       apiFetch('/malls', {}, token).then(r => r.ok ? r.json() : Promise.reject()).then(setMalls).catch(() => {}).finally(() => setLoading(false));
       return;
@@ -593,6 +714,7 @@ function App() {
             <button type="button" className={view === 'home' ? 'active' : ''} onClick={() => goTo('home')}>Explore</button>
             <button type="button" className={view === 'saved' ? 'active' : ''} onClick={() => goTo('saved')}>Saved</button>
             <button type="button" className={view === 'notifications' ? 'active' : ''} onClick={() => goTo('notifications')}>Alerts</button>
+            {user.role === 'admin' && <button type="button" className={view === 'analytics' ? 'active' : ''} onClick={() => goTo('analytics')}>Analytics</button>}
           </>
         ) : <a href="#how-it-works">How it works</a>}
       </div>
@@ -605,11 +727,13 @@ function App() {
             </button>
             {alertsOpen && (
               <div className="account-dropdown alerts-dropdown">
-                <p><b>Notifications</b><small>{unreadCount ? `${unreadCount} unread` : 'You are up to date'}</small></p>
-                {previewAlerts.length ? previewAlerts.map(item => (
-                  <button type="button" className={isUnread(item) ? 'unread' : ''} key={item.id} onClick={() => openNotification(item)}>{item.message}</button>
-                )) : <p className="empty-alerts">No alerts yet.</p>}
-                <button type="button" onClick={() => goTo('notifications')}>View all alerts</button>
+                <p className="dropdown-head"><b>Notifications</b><small>{unreadCount ? `${unreadCount} unread` : 'You are up to date'}</small></p>
+                <div className="alerts-list">
+                  {previewAlerts.length ? previewAlerts.map(item => (
+                    <button type="button" className={`dropdown-item ${isUnread(item) ? 'unread' : ''}`} key={item.id} onClick={() => openNotification(item)}>{item.message}</button>
+                  )) : <p className="empty-alerts">No alerts yet.</p>}
+                </div>
+                <button type="button" className="dropdown-footer" onClick={() => goTo('notifications')}>View all alerts</button>
               </div>
             )}
           </div>
@@ -621,6 +745,7 @@ function App() {
                 <button type="button" onClick={() => goTo('profile')}>Profile and settings</button>
                 <button type="button" onClick={() => goTo('saved')}>Saved malls</button>
                 <button type="button" onClick={() => goTo('notifications')}>Alerts</button>
+                {user.role === 'admin' && <button type="button" onClick={() => goTo('analytics')}>Demand analytics</button>}
                 <button type="button" onClick={signOut}>Sign out</button>
               </div>
             )}
@@ -639,8 +764,32 @@ function App() {
     return <div className="app-shell">
       {shellNav}
       <main id="home">
-        <section className="hero"><div className="hero-copy"><p className="overline">SMART PARKING DECISION SUPPORT</p><h1>See demand first.<em> Then decide.</em></h1><p className="hero-description">Parkwise helps drivers choose a better time to visit a mall. Sign in to search malls, view estimated parking demand, and get trip guidance.</p><div className="hero-actions"><button type="button" className="primary-action" onClick={() => setAuthMode('login')}>Sign in {icon('arrow', 18)}</button><button type="button" className="ghost-action" onClick={() => setAuthMode('register')}>Create a free account</button></div><p className="data-note">{icon('spark', 15)} Estimates use app activity, not live sensor occupancy.</p></div><div className="hero-art" aria-hidden="true"><div className="route route-one"/><div className="route route-two"/><div className="map-card"><span className="map-pin pin-one">{icon('pin', 18)}</span><span className="map-pin pin-two">{icon('pin', 18)}</span><div className="car-marker">{icon('car', 28)}</div><div className="map-label"><b>On your way</b><small>Check demand before departure</small></div></div></div></section>
-        <section className="how-section landing-how" id="how-it-works"><div className="how-title"><p className="overline">HOW IT WORKS</p><h2>Useful guidance,<br/>without pretending to know everything.</h2></div><div className="steps"><div><b>01</b><h3>We observe interest</h3><p>Today’s searches, parking views, and navigation requests are counted as intent signals. The score starts from zero each midnight.</p></div><div><b>02</b><h3>We estimate demand</h3><p>Recent signals are converted into an easy-to-read demand level.</p></div><div><b>03</b><h3>You decide</h3><p>Use the estimate to choose when and where to park. The final decision stays with you.</p></div></div></section>
+        <section className="hero">
+          <div className="hero-copy">
+            <p className="overline">SMART PARKING DECISION SUPPORT</p>
+            <h1>See demand first.<em> Then decide.</em></h1>
+            <p className="hero-description">Parkwise helps drivers choose a better time to visit a mall. Sign in to search malls, view estimated parking demand, and get trip guidance.</p>
+            <div className="hero-actions">
+              <button type="button" className="primary-action" onClick={() => setAuthMode('login')}>Sign in {icon('arrow', 18)}</button>
+              <button type="button" className="ghost-action" onClick={() => setAuthMode('register')}>Create a free account</button>
+            </div>
+            <p className="data-note">{icon('spark', 15)} Estimates use app activity, not live sensor occupancy.</p>
+            <div className="hero-stats">
+              <div><b>28</b><small>Klang Valley malls</small></div>
+              <div><b>2 hours</b><small>Rolling PDI window</small></div>
+              <div><b>0–100</b><small>Interest score, not empty bays</small></div>
+            </div>
+          </div>
+          <HeroArt />
+        </section>
+        <section className="how-section landing-how" id="how-it-works">
+          <div className="how-title"><p className="overline">HOW IT WORKS</p><h2>Useful guidance,<br/>without pretending to know everything.</h2></div>
+          <div className="steps">
+            <div className="step-card"><b>01</b><h3>We observe interest</h3><p>Searches, views, and navigation from the last two hours are counted as intent signals. Planning and arrival improve the trip funnel.</p></div>
+            <div className="step-card"><b>02</b><h3>We estimate and forecast</h3><p>Those signals become a demand level now, plus a usual pattern for the next 1–2 hours.</p></div>
+            <div className="step-card"><b>03</b><h3>You decide</h3><p>Ranked alternatives combine forecasted demand, your history, and trip intention. The final decision stays with you.</p></div>
+          </div>
+        </section>
       </main>
       <footer><a className="brand" href="#home"><span>{icon('car', 20)}</span>Parkwise</a><p>Sign in to view mall parking information and demand estimates.</p><span>© 2026 Parkwise</span></footer>
       {authMode && <AuthDialog mode={authMode} onModeChange={setAuthMode} onClose={() => setAuthMode(null)} onSuccess={handleAuthSuccess} />}
@@ -651,7 +800,16 @@ function App() {
     {shellNav}
     <main id="home">
       {view === 'home' && <>
-        <section className="hero"><div className="hero-copy"><p className="overline">PARKING, MADE LESS UNCERTAIN</p><h1>Choose a better time <em>to park.</em></h1><p className="hero-description">See estimated parking demand before you leave. We turn current app activity into simple, practical trip guidance.</p><button type="button" className="primary-action" onClick={() => document.querySelector('#explore')?.scrollIntoView({ behavior: 'smooth' })}>Find a mall {icon('arrow', 18)}</button><p className="data-note">{icon('spark', 15)} Estimates use recent app activity, not live sensor occupancy.</p></div><div className="hero-art" aria-hidden="true"><div className="route route-one"/><div className="route route-two"/><div className="map-card"><span className="map-pin pin-one">{icon('pin', 18)}</span><span className="map-pin pin-two">{icon('pin', 18)}</span><div className="car-marker">{icon('car', 28)}</div><div className="map-label"><b>On your way</b><small>Check demand before departure</small></div></div></div></section>
+        <section className="hero">
+          <div className="hero-copy">
+            <p className="overline">PARKING, MADE LESS UNCERTAIN</p>
+            <h1>Choose a better time <em>to park.</em></h1>
+            <p className="hero-description">See estimated parking demand before you leave. We turn current app activity into simple, practical trip guidance.</p>
+            <button type="button" className="primary-action" onClick={() => document.querySelector('#explore')?.scrollIntoView({ behavior: 'smooth' })}>Find a mall {icon('arrow', 18)}</button>
+            <p className="data-note">{icon('spark', 15)} Estimates use recent app activity, not live sensor occupancy.</p>
+          </div>
+          <HeroArt />
+        </section>
         <section className="planner" aria-label="Parking trip planner">
           <div className="planner-header"><span className="planner-icon">{icon('search', 20)}</span><div><b>Where are you heading?</b><small>Search records interest used in the demand estimate</small></div></div>
           <form className="search-box" onSubmit={event => { event.preventDefault(); runSearch(); }}>
@@ -667,10 +825,10 @@ function App() {
         <section className="recommendation-strip">
           <div>
             <p className="overline">{forYou.personalised ? 'RECOMMENDED FOR YOU' : 'DEMAND-BASED SUGGESTION'}</p>
-            <h2>{bestChoice ? `${bestChoice.name} is the better choice right now.` : 'Find a quieter parking option.'}</h2>
+            <h2>{bestChoice ? `${bestChoice.name} is the better choice for this trip.` : 'Find a quieter parking option.'}</h2>
             <p>{forYou.personalised
-              ? `${bestChoice?.name || 'This mall'} is ranked from your recent activity and current estimated demand (${bestChoice?.demand.score || 0}/100).`
-              : 'Not enough personal history yet. This suggestion uses current estimated demand until you search, view, or save malls.'}</p>
+              ? `${bestChoice?.name || 'This mall'} is ranked from forecasted demand, your recent activity, and trip intention${bestChoice?.decisionScore != null ? ` (decision score ${bestChoice.decisionScore}/100)` : ''}.`
+              : 'Not enough personal history yet. This suggestion uses forecasted demand until you search, view, or save malls.'}</p>
           </div>
           {bestChoice && <button className="secondary-action" onClick={() => openMall(bestChoice.id)}>View suggestion {icon('arrow', 17)}</button>}
         </section>
@@ -682,7 +840,8 @@ function App() {
                 <article className="alt-card" key={mall.id}>
                   <span className={demandClass(mall.demand.level)}><i/> {mall.demand.label}</span>
                   <h3>{mall.name}</h3>
-                  <p>{mall.city} · {mall.demand.score}/100</p>
+                  <p>{mall.city} · now {mall.demand.score}/100{mall.demand.forecast ? ` · in 2h ${mall.demand.forecast.score}/100` : ''}</p>
+                  <DemandMeter score={mall.demand.score} level={mall.demand.level} />
                   <ul className="why-list">{(mall.reasons || []).map(reason => <li key={reason}>{reason}</li>)}</ul>
                   <button type="button" className="view-button" onClick={() => openMall(mall.id)}>View parking info {icon('arrow', 17)}</button>
                 </article>
@@ -692,7 +851,7 @@ function App() {
         )}
         {previewAlerts.length > 0 && (
           <section className="home-alerts">
-            <div className="section-heading"><div><p className="overline">RECENT ALERTS</p><h2>Demand changes that affect your trip.</h2></div><button type="button" className="text-link" onClick={() => goTo('notifications')}>View all</button></div>
+            <div className="section-heading"><div><p className="overline">RECENT ALERTS</p><h2>Events that may make parking harder today.</h2></div><button type="button" className="text-link" onClick={() => goTo('notifications')}>View all</button></div>
             <div className="alert-list compact">
               {previewAlerts.slice(0, 3).map(item => (
                 <button type="button" className={`alert-row ${isUnread(item) ? 'unread' : ''}`} key={item.id} onClick={() => openNotification(item)}>
@@ -703,8 +862,35 @@ function App() {
             </div>
           </section>
         )}
-        <section className="explore-section" id="explore"><div className="section-heading"><div><p className="overline">EXPLORE MALLS</p><h2 id="mall-results">Plan with a clearer picture.</h2></div><p>{loading ? 'Updating demand estimates…' : `${filteredMalls.length} mall${filteredMalls.length === 1 ? '' : 's'} found`}</p></div><div className="mall-grid">{filteredMalls.map(mall => <MallCard key={mall.id} mall={mall} saved={savedIds.includes(mall.id)} onToggleSaved={toggleSaved} onOpen={openMall} />)}</div>{!loading && !filteredMalls.length && <div className="empty-state">No malls match “{query}”. Try another search.</div>}</section>
-        <section className="how-section" id="how-it-works"><div className="how-title"><p className="overline">HOW IT WORKS</p><h2>Useful guidance,<br/>without pretending to know everything.</h2></div><div className="steps"><div><b>01</b><h3>We observe interest</h3><p>Today’s searches, parking views, and navigation requests are counted as intent signals. The score starts from zero each midnight.</p></div><div><b>02</b><h3>We estimate demand</h3><p>Recent signals are converted into an easy-to-read demand level.</p></div><div><b>03</b><h3>You decide</h3><p>Use the estimate to choose when and where to park. The final decision stays with you.</p></div></div></section>
+        <section className="explore-section" id="explore">
+          <div className="section-heading">
+            <div>
+              <p className="overline">EXPLORE MALLS</p>
+              <h2 id="mall-results">Plan with a clearer picture.</h2>
+            </div>
+            <p>{loading ? 'Updating demand estimates…' : searchingNow
+              ? `${filteredMalls.length} mall${filteredMalls.length === 1 ? '' : 's'} found`
+              : `Showing ${exploreMalls.length} of ${malls.length}`}</p>
+          </div>
+          <div className="mall-grid">{exploreMalls.map(mall => <MallCard key={mall.id} mall={mall} saved={savedIds.includes(mall.id)} onToggleSaved={toggleSaved} onOpen={openMall} />)}</div>
+          {!loading && !filteredMalls.length && <div className="empty-state">No malls match “{query}”. Try another search.</div>}
+          {!loading && !searchingNow && malls.length > EXPLORE_PREVIEW && (
+            <div className="explore-more">
+              <p>The rest of the directory stays behind search so this page stays easy to scan.</p>
+              <button type="button" className="explore-more-button" onClick={() => setShowAllMalls(open => !open)}>
+                {showAllMalls ? 'Show fewer malls' : `Show all ${malls.length} malls`}
+              </button>
+            </div>
+          )}
+        </section>
+        <section className="how-section" id="how-it-works">
+          <div className="how-title"><p className="overline">HOW IT WORKS</p><h2>Useful guidance,<br/>without pretending to know everything.</h2></div>
+          <div className="steps">
+            <div className="step-card"><b>01</b><h3>We observe interest</h3><p>Searches, views, and navigation from the last two hours are counted as intent signals. Planning and arrival improve the trip funnel.</p></div>
+            <div className="step-card"><b>02</b><h3>We estimate and forecast</h3><p>Those signals become a demand level now, plus a usual pattern for the next 1–2 hours.</p></div>
+            <div className="step-card"><b>03</b><h3>You decide</h3><p>Ranked alternatives combine forecasted demand, your history, and trip intention. The final decision stays with you.</p></div>
+          </div>
+        </section>
       </>}
       {view === 'saved' && (
         <section className="account-page">
@@ -726,6 +912,12 @@ function App() {
           <ProfilePage user={user} token={token} onUpdated={persistSession} onNotice={setNotice} />
         </>
       )}
+      {view === 'analytics' && user.role === 'admin' && (
+        <>
+          {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
+          <AnalyticsPage token={token} />
+        </>
+      )}
     </main>
     <footer><a className="brand" href="#home" onClick={() => goTo('home')}><span>{icon('car', 20)}</span>Parkwise</a><p>Smart parking decision support for better mall visits.</p><span>© 2026 Parkwise</span></footer>
     {selected && (
@@ -737,10 +929,31 @@ function App() {
           <p className="detail-address">{icon('pin', 17)} {selected.address}, {selected.city}</p>
           {selected.opening_hours && <p className="detail-address">{icon('clock', 17)} {selected.opening_hours}</p>}
           {selected.description && <p className="mall-description">{selected.description}</p>}
+          {selected.todayEvent && (
+            <p className="event-banner">{icon('spark', 16)} {selected.name} has “{selected.todayEvent}” today. Parking may be harder to find than usual.</p>
+          )}
           <div className="estimate-card">
-            <div><small>Estimated parking demand</small><strong>{selected.demand.score}<small>/100</small></strong></div>
-            <p>{selected.recommendation || demandCopy[selected.demand.level]}</p>
+            <div>
+              <small>Estimated parking demand now</small>
+              <strong>{selected.demand.score}<small>/100</small></strong>
+              <DemandMeter score={selected.demand.score} level={selected.demand.level} />
+            </div>
+            <p>{selected.recommendationsByHorizon?.[forecastHorizon] || selected.recommendation || demandCopy[selected.demand.level]}</p>
           </div>
+          <HorizonTabs horizon={forecastHorizon} onChange={setForecastHorizon} hasTrip={Boolean(activeTrip && Number(activeTrip.mallId) === selected.id)} />
+          {selected.forecasts?.[forecastHorizon] && (
+            <div className="forecast-card">
+              <div>
+                <small>{forecastHorizon === 0 ? 'Typical for this hour' : `Forecast in ${forecastHorizon} hour${forecastHorizon === 1 ? '' : 's'}`}</small>
+                <strong>{selected.forecasts[forecastHorizon].score}<small>/100</small></strong>
+                <DemandMeter score={selected.forecasts[forecastHorizon].score} level={selected.forecasts[forecastHorizon].level} />
+              </div>
+              <p>
+                {selected.forecasts[forecastHorizon].label}. {confidenceLabel(selected.forecasts[forecastHorizon].confidence)}.
+                {selected.forecasts[forecastHorizon].method === 'fallback_current' ? ' Not enough history yet, so this follows current demand.' : ' Blended from the same weekday/hour pattern and current PDI.'}
+              </p>
+            </div>
+          )}
           <DemandBreakdown demand={selected.demand} />
           {!selected.personalised && <p className="cold-start">Personalised alternatives get stronger after you search, view, or save malls.</p>}
           <h3>Parking information</h3>

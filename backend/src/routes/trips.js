@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { db } from '../config/db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { cancelTripRecord, findActiveTrip, findTripForUser, logBehaviour } from '../services/trips.js';
-import { demandFor, recommendationText } from '../services/demand.js';
+import { eventTodayForMall, parkingRiskMessage } from '../services/events.js';
+import { demandFor, recommendationText, shouldNotifyForecastChange } from '../services/demand.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -10,18 +11,27 @@ router.use(requireAuth);
 async function withDemand(trip) {
   if (!trip) return null;
   const demand = await demandFor(trip.mallId);
-  return { ...trip, demand, recommendation: recommendationText(demand) };
+  return { ...trip, demand, recommendation: recommendationText(demand, demand.forecast) };
 }
 
 async function notifyIfDemandRose(userId, mallId, previous, current) {
-  if (!userId || current.score <= previous.score || current.level === previous.level) return null;
-  if (!['high', 'very_high'].includes(current.level)) return null;
+  if (!userId) return null;
   const active = await findActiveTrip(userId);
+  const plannedHere = Boolean(active && Number(active.mallId) === Number(mallId));
+  const demandRose = current.score > previous.score && current.level !== previous.level && ['high', 'very_high'].includes(current.level);
+  const forecastRose = shouldNotifyForecastChange(previous.forecast, current.forecast, plannedHere);
+  if (!demandRose && !forecastRose) return null;
   const [malls] = await db.execute('SELECT name FROM malls WHERE id = ?', [mallId]);
   const name = malls[0]?.name || 'This mall';
-  const message = active && Number(active.mallId) === Number(mallId)
-    ? `Your planned trip may be affected. ${name} estimated parking demand has increased to ${current.label.toUpperCase()} based on recent application activity. Consider an alternative mall.`
-    : `${name} has moved to ${current.label.toLowerCase()} based on recent app activity.`;
+  const eventTitle = await eventTodayForMall(mallId);
+  const message = forecastRose && !demandRose
+    ? `Your planned trip may be affected. ${name} is usually ${current.forecast.label.toUpperCase()} around your arrival window.`
+    : parkingRiskMessage({
+      mallName: name,
+      eventTitle,
+      plannedTrip: plannedHere,
+      demandLevel: current.level
+    });
   const [result] = await db.execute('INSERT INTO notifications (user_id, mall_id, message) VALUES (?, ?, ?)', [userId, mallId, message]);
   return { id: result.insertId, mallId: Number(mallId), message, isRead: false };
 }
