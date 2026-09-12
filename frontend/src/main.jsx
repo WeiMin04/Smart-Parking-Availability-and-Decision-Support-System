@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 
@@ -34,6 +34,32 @@ async function apiFetch(path, options = {}, token) {
 async function readJson(response) {
   if (response.status === 204) return {};
   return response.json().catch(() => ({}));
+}
+
+const VIEW_LOADING_COPY = {
+  home: 'Finding a better time to park…',
+  saved: 'Opening your saved malls…',
+  notifications: 'Checking parking-risk alerts…',
+  profile: 'Opening your settings…',
+  analytics: 'Loading demand analytics…'
+};
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function PageLoader({ destination }) {
+  return (
+    <div className="page-loader" role="status" aria-live="polite" aria-busy="true">
+      <div className="page-loader-orb" aria-hidden="true">
+        <span className="page-loader-ring" />
+        <span className="page-loader-mark">P</span>
+      </div>
+      <p className="page-loader-brand">Parkwise</p>
+      <small>{VIEW_LOADING_COPY[destination] || 'Loading the next page…'}</small>
+      <div className="page-loader-bar" aria-hidden="true"><i /></div>
+    </div>
+  );
 }
 
 const FEATURED_MALL_NAMES = ['Mid Valley Megamall', 'Pavilion Kuala Lumpur', 'Suria KLCC', 'Sunway Pyramid', '1 Utama Shopping Centre', 'IOI City Mall'];
@@ -477,8 +503,15 @@ function App() {
   const [activeTrip, setActiveTrip] = useState(null);
   const [tripConflict, setTripConflict] = useState(null);
   const [forecastHorizon, setForecastHorizon] = useState(2);
+  const [pageLoading, setPageLoading] = useState(false);
+  const [pendingView, setPendingView] = useState(null);
+  const pageLoadTimer = useRef(null);
   const token = session.token;
   const user = session.user;
+
+  useEffect(() => () => {
+    if (pageLoadTimer.current) clearTimeout(pageLoadTimer.current);
+  }, []);
 
   function persistSession(next) {
     saveSession(next);
@@ -487,10 +520,28 @@ function App() {
   }
 
   function goTo(nextView) {
-    setView(nextView);
     setMenuOpen(false);
     setAlertsOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (nextView === view && !pageLoading) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (prefersReducedMotion()) {
+      setView(nextView);
+      setPageLoading(false);
+      setPendingView(null);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+    setPageLoading(true);
+    setPendingView(nextView);
+    if (pageLoadTimer.current) clearTimeout(pageLoadTimer.current);
+    pageLoadTimer.current = setTimeout(() => {
+      setView(nextView);
+      setPageLoading(false);
+      setPendingView(null);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }, 900);
   }
 
   function signOut() {
@@ -763,7 +814,7 @@ function App() {
   if (!user) {
     return <div className="app-shell">
       {shellNav}
-      <main id="home">
+      <main id="home" className="page-view">
         <section className="hero">
           <div className="hero-copy">
             <p className="overline">SMART PARKING DECISION SUPPORT</p>
@@ -799,7 +850,7 @@ function App() {
   return <div className="app-shell">
     {shellNav}
     <main id="home">
-      {view === 'home' && <>
+      {view === 'home' && <div className="page-view" key="home">
         <section className="hero">
           <div className="hero-copy">
             <p className="overline">PARKING, MADE LESS UNCERTAIN</p>
@@ -891,9 +942,9 @@ function App() {
             <div className="step-card"><b>03</b><h3>You decide</h3><p>Ranked alternatives combine forecasted demand, your history, and trip intention. The final decision stays with you.</p></div>
           </div>
         </section>
-      </>}
+      </div>}
       {view === 'saved' && (
-        <section className="account-page">
+        <section className="account-page page-view" key="saved">
           {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
           <div className="section-heading"><div><p className="overline">SAVED MALLS</p><h2>Places you want to revisit.</h2></div><p>{savedMalls.length} saved</p></div>
           <div className="mall-grid">{savedMalls.map(mall => <MallCard key={mall.id} mall={mall} saved onToggleSaved={toggleSaved} onOpen={openMall} />)}</div>
@@ -901,25 +952,26 @@ function App() {
         </section>
       )}
       {view === 'notifications' && (
-        <>
+        <div className="page-view" key="notifications">
           {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
           <NotificationsPage notifications={notifications} onOpen={openNotification} onMarkAll={markAllRead} />
-        </>
+        </div>
       )}
       {view === 'profile' && (
-        <>
+        <div className="page-view" key="profile">
           {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
           <ProfilePage user={user} token={token} onUpdated={persistSession} onNotice={setNotice} />
-        </>
+        </div>
       )}
       {view === 'analytics' && user.role === 'admin' && (
-        <>
+        <div className="page-view" key="analytics">
           {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
           <AnalyticsPage token={token} />
-        </>
+        </div>
       )}
     </main>
     <footer><a className="brand" href="#home" onClick={() => goTo('home')}><span>{icon('car', 20)}</span>Parkwise</a><p>Smart parking decision support for better mall visits.</p><span>© 2026 Parkwise</span></footer>
+    {pageLoading && <PageLoader destination={pendingView} />}
     {selected && (
       <aside className="modal" role="dialog" aria-modal="true" aria-labelledby="mall-dialog-title">
         <div className="detail-panel">
