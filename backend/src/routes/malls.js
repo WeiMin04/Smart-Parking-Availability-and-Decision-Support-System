@@ -14,6 +14,10 @@ import {
 } from '../services/demand.js';
 
 const router = Router();
+const MALL_LIST_SQL = `SELECT m.id, m.name, m.address, m.city, m.opening_hours,
+    p.rate_description AS parking_rate, p.layout_description AS parking_layout
+  FROM malls m
+  LEFT JOIN parking_facilities p ON p.mall_id = m.id`;
 
 async function logInteraction(userId, mallId, type) {
   await db.execute('INSERT INTO interaction_logs (user_id, mall_id, interaction_type) VALUES (?, ?, ?)', [userId || null, mallId, type]);
@@ -38,7 +42,12 @@ function withDemand(malls, context, horizonHours = 1) {
 
 async function alternativesFor(userId, excludedMallId, currentDemand, plannedTrip = false, context, plannedMallId = null) {
   const demandContext = context || await loadDemandContext();
-  const [malls] = await db.execute('SELECT id, name, city FROM malls WHERE id <> ?', [excludedMallId]);
+  const [malls] = await db.execute(
+    `SELECT m.id, m.name, m.city, p.rate_description AS parking_rate
+     FROM malls m LEFT JOIN parking_facilities p ON p.mall_id = m.id
+     WHERE m.id <> ?`,
+    [excludedMallId]
+  );
   const { map, hasHistory } = await preferenceMap(userId);
   const ranked = rankMalls(withDemand(malls, demandContext), map, {
     hasHistory,
@@ -72,7 +81,7 @@ async function createDecisionNotification(userId, mallId, previous, current) {
 router.get('/', attachOptionalUser, async (req, res, next) => {
   try {
     const query = `%${req.query.q || ''}%`;
-    const [malls] = await db.execute('SELECT id, name, address, city, opening_hours FROM malls WHERE name LIKE ? OR city LIKE ? ORDER BY name', [query, query]);
+    const [malls] = await db.execute(`${MALL_LIST_SQL} WHERE m.name LIKE ? OR m.city LIKE ? ORDER BY m.name`, [query, query]);
     const context = await loadDemandContext();
     res.json(withDemand(malls, context));
   } catch (error) { next(error); }
@@ -83,7 +92,7 @@ router.post('/search', attachOptionalUser, async (req, res, next) => {
     const term = String(req.body.query || '').trim();
     if (!term) return res.status(400).json({ message: 'Enter a mall or city to search.' });
     const query = `%${term}%`;
-    const [malls] = await db.execute('SELECT id, name, address, city, opening_hours FROM malls WHERE name LIKE ? OR city LIKE ? ORDER BY name', [query, query]);
+    const [malls] = await db.execute(`${MALL_LIST_SQL} WHERE m.name LIKE ? OR m.city LIKE ? ORDER BY m.name`, [query, query]);
     await Promise.all(malls.map((mall) => logInteraction(req.user?.id, mall.id, 'search')));
     const context = await loadDemandContext();
     res.json(withDemand(malls, context));
@@ -92,7 +101,7 @@ router.post('/search', attachOptionalUser, async (req, res, next) => {
 
 router.get('/for-you', requireAuth, async (req, res, next) => {
   try {
-    const [malls] = await db.execute('SELECT id, name, address, city, opening_hours FROM malls ORDER BY name');
+    const [malls] = await db.execute(`${MALL_LIST_SQL} ORDER BY m.name`);
     const { map, hasHistory } = await preferenceMap(req.user.id);
     const context = await loadDemandContext();
     const withScores = withDemand(malls, context);
@@ -126,7 +135,7 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
   try {
     const [malls] = await db.execute('SELECT id, name, address, city, opening_hours, description FROM malls WHERE id = ?', [req.params.id]);
     if (!malls[0]) return res.status(404).json({ message: 'Mall not found.' });
-    const [parking] = await db.execute('SELECT id, name, total_bays, rate_description, operating_hours FROM parking_facilities WHERE mall_id = ?', [req.params.id]);
+    const [parking] = await db.execute('SELECT id, name, total_bays, rate_description, operating_hours, layout_description FROM parking_facilities WHERE mall_id = ?', [req.params.id]);
     const context = await loadDemandContext();
     const demand = snapshotForMall(context, req.params.id, 1);
     const forecasts = forecastsForMall(context, req.params.id, demand);
@@ -148,6 +157,8 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
     };
     res.json({
       ...malls[0],
+      parking_rate: parking[0]?.rate_description || null,
+      parking_layout: parking[0]?.layout_description || null,
       parking,
       demand,
       forecasts,

@@ -61,7 +61,7 @@ const FEATURED_MALL_NAMES = [
   'Sunway Square Mall Parking',
   'Sunway Medical Centre Parking'
 ];
-const EXPLORE_PREVIEW = 9;
+const EXPLORE_PREVIEW = 11;
 const sampleMalls: Mall[] = [
   { id: 1, name: 'Sunway Pyramid Indoor Parking', city: 'Bandar Sunway', address: '3 Jalan PJS 11/15, Bandar Sunway', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 28, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 46, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } },
   { id: 2, name: 'Sunway Pyramid Outdoor Parking', city: 'Bandar Sunway', address: 'Persiaran Lagoon, Bandar Sunway', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 16, level: 'low', label: 'Low crowding risk', forecast: { score: 22, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } },
@@ -69,7 +69,9 @@ const sampleMalls: Mall[] = [
   { id: 4, name: 'Sunway Geo Avenue Parking', city: 'Bandar Sunway', address: 'Persiaran Tasik Selatan, Bandar Sunway', opening_hours: '8:00 AM - 12:00 AM', demand: { score: 42, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 61, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
   { id: 5, name: 'Sunway Square Mall Parking', city: 'Bandar Sunway', address: 'Jalan Lagoon Selatan, Bandar Sunway', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 38, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 55, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } },
   { id: 6, name: 'Sunway Medical Centre Parking', city: 'Bandar Sunway', address: '5 Jalan Lagoon Selatan, Bandar Sunway', opening_hours: '24 hours', demand: { score: 54, level: 'high', label: 'High crowding risk', forecast: { score: 70, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
-  { id: 7, name: 'Sunway University Parking', city: 'Bandar Sunway', address: '5 Jalan Universiti, Bandar Sunway', opening_hours: '7:00 AM - 11:00 PM', demand: { score: 12, level: 'low', label: 'Low crowding risk', forecast: { score: 18, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } }
+  { id: 7, name: 'Sunway University Parking', city: 'Bandar Sunway', address: '5 Jalan Universiti, Bandar Sunway', opening_hours: '7:00 AM - 11:00 PM', demand: { score: 12, level: 'low', label: 'Low crowding risk', forecast: { score: 18, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } },
+  { id: 8, name: 'Monash University Parking', city: 'Bandar Sunway', address: 'Jalan Lagoon Selatan, Bandar Sunway', opening_hours: '7:00 AM - 11:00 PM', demand: { score: 22, level: 'low', label: 'Low crowding risk', forecast: { score: 34, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } },
+  { id: 9, name: 'Sunway BRT Parking', city: 'Bandar Sunway', address: 'Sunway-Setia Jaya BRT, Persiaran Kewajipan, Bandar Sunway', opening_hours: '5:30 AM - 12:00 AM', demand: { score: 31, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 44, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } }
 ];
 
 const icon = (name: IconName, size = 20) => {
@@ -96,6 +98,7 @@ const demandCopy: Record<string, string> = {
   very_high: 'Try another nearby car park — crowding risk is very high.'
 };
 const demandClass = (level?: DemandLevel) => `demand-chip ${String(level || 'low').replace('_', '-')}`;
+const parkingRate = (mall: Mall) => mall.parking_rate || mall.parking?.[0]?.rate_description || '';
 const confidenceLabel = (value?: string) => value === 'high' ? 'High confidence' : value === 'medium' ? 'Medium confidence' : 'Low confidence';
 const mallTone = (mall: Mall) => `tone-${(Number(mall.id) % 4) + 1}`;
 
@@ -141,6 +144,7 @@ function MallCard({ mall, saved, onToggleSaved, onOpen }: { mall: Mall; saved: b
       <div className="card-content">
         <h3>{mall.name}</h3>
         <p className="location">{icon('pin', 16)} {mall.address}</p>
+        {parkingRate(mall) && <p className="card-rate"><span>Rate</span> {parkingRate(mall)}</p>}
         <DemandMeter score={mall.demand.score} level={mall.demand.level} />
         <div className="demand-detail">
           <div><small>Crowding risk</small><b>{mall.demand.score}<small>/100</small></b></div>
@@ -429,6 +433,7 @@ function AlternativeList({ alternatives = [], onOpen }: { alternatives?: Mall[];
             <b>{mall.name}</b>
             <span className={demandClass(mall.demand.level)}><i/> {mall.demand.label} · {mall.demand.score}/100</span>
           </div>
+          {parkingRate(mall) && <p className="card-rate compact"><span>Rate</span> {parkingRate(mall)}</p>}
           {mall.demand.forecast && (
             <p className="forecast-hint">Forecast in {mall.demand.forecast.horizonHours || 2}h: {mall.demand.forecast.label} · {mall.demand.forecast.score}/100</p>
           )}
@@ -643,7 +648,7 @@ function App() {
         })
         .catch(() => {});
     } catch {
-      if (fallback) setSelected({ ...fallback, description: 'Parking information for this shopping destination.', recommendation: demandCopy[fallback.demand.level], parking: [{ id: 1, name: 'Main mall car park', total_bays: 3200, rate_description: 'Rates vary by visit duration', operating_hours: fallback.opening_hours }] });
+      if (fallback) setSelected({ ...fallback, description: 'Parking information for this shopping destination.', recommendation: demandCopy[fallback.demand.level], parking: [{ id: 1, name: 'Main mall car park', total_bays: 3200, rate_description: 'Rates vary by visit duration', operating_hours: fallback.opening_hours, layout_description: 'Typical multi-level mall parking' }] });
     }
   }
 
@@ -908,7 +913,7 @@ function App() {
             <input id="mall-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Try “Pyramid”, “Square”, or “Lagoon”"/>
             <button type="submit" disabled={searching}>{searching ? 'Searching…' : 'Search'}</button>
           </form>
-          <div className="quick-links"><span>Popular:</span>{['Pyramid', 'Square', 'Lagoon', 'Geo', 'Medical', 'University', 'Resort', 'Menara'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
+          <div className="quick-links"><span>Popular:</span>{['Pyramid', 'Square', 'Lagoon', 'Geo', 'Monash', 'BRT', 'University', 'Menara'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
         </section>
         {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
         <CurrentTripPanel trip={activeTrip} onView={openMall} onNavigate={navigateTrip} onArrive={arriveTrip} onCancel={cancelTrip} />
@@ -931,6 +936,7 @@ function App() {
                   <span className={demandClass(mall.demand.level)}><i/> {mall.demand.label}</span>
                   <h3>{mall.name}</h3>
                   <p>{mall.city} · now {mall.demand.score}/100{mall.demand.forecast ? ` · in 2h ${mall.demand.forecast.score}/100` : ''}</p>
+                  {parkingRate(mall) && <p className="card-rate compact"><span>Rate</span> {parkingRate(mall)}</p>}
                   <DemandMeter score={mall.demand.score} level={mall.demand.level} />
                   <ul className="why-list">{(mall.reasons || []).map(reason => <li key={reason}>{reason}</li>)}</ul>
                   <button type="button" className="view-button" onClick={() => openMall(mall.id)}>View parking info {icon('arrow', 17)}</button>
@@ -1053,11 +1059,16 @@ function App() {
               <span>{icon('car', 20)}</span>
               <div>
                 <b>{parking.name}</b>
-                <p>{parking.total_bays?.toLocaleString()} bays · {parking.rate_description}</p>
+                {parking.layout_description && <p className="parking-layout">{parking.layout_description}</p>}
+                {parking.rate_description && <p className="parking-rate"><span>Rate</span> {parking.rate_description}</p>}
+                <p>{parking.total_bays?.toLocaleString()} bays</p>
                 <small>{icon('clock', 14)} {parking.operating_hours}</small>
               </div>
             </div>
           ))}
+          {selected.parking?.some(lot => lot.rate_description) && (
+            <p className="rate-footnote">Rates follow official operator pages as of September 2026 and may change on site.</p>
+          )}
           <AlternativeList alternatives={selected.alternatives} onOpen={openMall} />
           <div className="detail-actions">
             <button type="button" className={`save-button dialog-save ${savedIds.includes(selected.id) ? 'saved' : ''}`} onClick={() => toggleSaved(selected.id)}>

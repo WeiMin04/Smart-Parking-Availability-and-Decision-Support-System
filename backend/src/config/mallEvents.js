@@ -7,6 +7,8 @@ export const mallEventCatalog = [
   { mallName: 'Sunway Square Mall Parking', title: 'Sunway Square opening weekend' },
   { mallName: 'Sunway Medical Centre Parking', title: 'Clinic peak visiting hours' },
   { mallName: 'Sunway University Parking', title: 'Campus open day' },
+  { mallName: 'Monash University Parking', title: 'Lecture-week morning peak' },
+  { mallName: 'Sunway BRT Parking', title: 'Weekday park-and-ride commute' },
   { mallName: 'Sunway Resort Hotel Parking', title: 'Hotel banquet arrivals' },
   { mallName: 'Menara Sunway Parking', title: 'Weekday office peak' }
 ];

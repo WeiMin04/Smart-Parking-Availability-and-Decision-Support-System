@@ -39,13 +39,13 @@ export async function ensureMallCatalog() {
     const [parking] = await db.execute('SELECT id FROM parking_facilities WHERE mall_id = ? LIMIT 1', [mallId]);
     if (!parking.length) {
       await db.execute(
-        'INSERT INTO parking_facilities (mall_id, name, total_bays, rate_description, operating_hours) VALUES (?, ?, ?, ?, ?)',
-        [mallId, mall.parkingName, mall.totalBays, mall.rate, mall.openingHours]
+        'INSERT INTO parking_facilities (mall_id, name, total_bays, rate_description, operating_hours, layout_description) VALUES (?, ?, ?, ?, ?, ?)',
+        [mallId, mall.parkingName, mall.totalBays, mall.rate, mall.openingHours, mall.layout]
       );
     } else {
       await db.execute(
-        'UPDATE parking_facilities SET name = ?, total_bays = ?, rate_description = ?, operating_hours = ? WHERE id = ?',
-        [mall.parkingName, mall.totalBays, mall.rate, mall.openingHours, parking[0].id]
+        'UPDATE parking_facilities SET name = ?, total_bays = ?, rate_description = ?, operating_hours = ?, layout_description = ? WHERE id = ?',
+        [mall.parkingName, mall.totalBays, mall.rate, mall.openingHours, mall.layout, parking[0].id]
       );
     }
   }
@@ -104,6 +104,7 @@ export async function ensureAppTables() {
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uniq_mall_event_day (mall_id, title, event_date)
   )`);
+  await db.execute('ALTER TABLE parking_facilities ADD COLUMN layout_description VARCHAR(180) NULL').catch(() => {});
 }
 
 function sampleIntensity(name, hour, weekday) {

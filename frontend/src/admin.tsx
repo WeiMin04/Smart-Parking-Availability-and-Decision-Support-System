@@ -468,7 +468,7 @@ function MallInsightPage({ token, mallId, onBack }: { token: string | null; mall
           <article className="admin-card">
             <h3>Parking facts</h3>
             {asList(data.parking).map((facility) => (
-              <p key={facility.id}><b>{facility.name}</b> · {facility.totalBays || '—'} bays · {facility.rateDescription || 'No rate listed'}</p>
+              <p key={facility.id}><b>{facility.name}</b> · {facility.layoutDescription || 'Layout not listed'} · {facility.totalBays || '—'} bays · {facility.rateDescription || 'No rate listed'}</p>
             ))}
             {!data.parking?.length && <p className="admin-empty">No parking facilities yet.</p>}
           </article>
@@ -620,7 +620,8 @@ function ParkingForm({ item, malls, onCancel, onSave }: { item?: LooseRecord | n
     name: item?.name || '',
     totalBays: item?.totalBays ?? '',
     rateDescription: item?.rateDescription || '',
-    operatingHours: item?.operatingHours || ''
+    operatingHours: item?.operatingHours || '',
+    layoutDescription: item?.layoutDescription || ''
   });
   const [error, setError] = useState('');
   const set = fieldSetter(setForm);
@@ -644,6 +645,7 @@ function ParkingForm({ item, malls, onCancel, onSave }: { item?: LooseRecord | n
         </select>
       </label>
       <label>Name<input value={form.name} onChange={set('name')} required /></label>
+      <label>Levels / layout<input value={form.layoutDescription} onChange={set('layoutDescription')} placeholder="e.g. Basement B1 and B2" /></label>
       <label>Total bays<input type="number" min="0" value={form.totalBays} onChange={set('totalBays')} /></label>
       <label>Rate description<input value={form.rateDescription} onChange={set('rateDescription')} /></label>
       <label>Operating hours<input value={form.operatingHours} onChange={set('operatingHours')} /></label>
@@ -686,13 +688,14 @@ function ParkingPage({ token, onNotice }: { token: string | null; onNotice: (not
       <div className="analytics-table-wrap">
         <table className="analytics-table">
           <thead>
-            <tr><th>Mall</th><th>Facility</th><th>Bays</th><th>Rate</th><th>Hours</th><th></th></tr>
+            <tr><th>Mall</th><th>Facility</th><th>Layout</th><th>Bays</th><th>Rate</th><th>Hours</th><th></th></tr>
           </thead>
           <tbody>
             {asList(data?.parking).map((item) => (
               <tr key={item.id}>
                 <td>{item.mallName}</td>
                 <td>{item.name}</td>
+                <td>{item.layoutDescription || '—'}</td>
                 <td>{item.totalBays ?? '—'}</td>
                 <td>{item.rateDescription || '—'}</td>
                 <td>{item.operatingHours || '—'}</td>

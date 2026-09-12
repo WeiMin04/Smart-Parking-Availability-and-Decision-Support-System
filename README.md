@@ -84,7 +84,9 @@ End-to-end, the prototype is a loop of **observe → estimate → advise → (op
 
 ### 1. Information layer
 
-The database stores **facts about car parks** that do not come from sensors: name, address, hours, description, approximate bay count, and a rate description. The catalog is a **Sunway City case study** with **9 nearby car parks** (Pyramid indoor/outdoor, Lagoon, Geo Avenue, Sunway Square Mall, Medical Centre, University, Resort Hotel, and Menara Sunway). Bay counts and rates are **illustrative**. If indoor Pyramid looks busy, the app can suggest Square, Lagoon, or Geo instead of sending the driver across Klang Valley.
+The database stores **facts about car parks** that do not come from sensors: name, address, hours, description, approximate bay count, a **parking rate** copied from official operator pages (September 2026), and a short **layout** line. The catalog is a **Sunway City case study** with **11 nearby car parks**. Bay counts are still approximate. Rates may change on site. If indoor Pyramid looks busy, the app can suggest Square, Lagoon, or Geo instead of sending the driver across Klang Valley.
+
+Sources used for rates: [Sunway Pyramid FAQ](https://www.sunwaypyramid.com/faq) and [Getting Here](https://www.sunwaypyramid.com/getting-here); [Sunway Square FAQ](https://www.sunwaysquare.com/mall/faq); [Parking in Sunway City KL](https://www.sunway.city/kualalumpur/parking-in-sunway-city-kl/) (Geo, Menara, Resort, SunMed, University, BRT); [Sunway University getting here](https://sunwayuniversity.edu.my/SAFE2026/getting-sunway-city); [Sunway Lagoon FAQ](https://sunwaylagoon.com/frequently-asked-questions/) (no own tariff; directs to Pyramid and Resort). Monash Malaysia does not publish a public campus visitor tariff.
 
 ### 2. Behaviour layer
 
@@ -253,9 +255,9 @@ After sign-in, the UI is organised around Explore, Saved, and Alerts.
 **Explore**
 
 - Search by mall name or city (this **logs a search** on every matching mall)
-- Popular chips (Pyramid, Square, Lagoon, Geo, Medical, University, Resort, Menara)
-- Mall cards with today’s demand chip and interest score
-- Mall dialog: hours, parking facilities, PDI breakdown, alternatives, trip actions
+- Popular chips (Pyramid, Square, Lagoon, Geo, Monash, BRT, University, Menara)
+- Mall cards with today’s demand chip, interest score, and parking rate
+- Mall dialog: hours, layout, **rate**, parking facilities, PDI breakdown, alternatives, trip actions
 - Bookmark / unbookmark (favourite is logged when saving)
 
 **Saved**
@@ -306,7 +308,7 @@ Signed-in **administrators** (`role: admin`) open the Parkwise Admin dashboard i
 | --- | --- |
 | `users` | Driver and administrator accounts; bcrypt password hashes |
 | `malls` | Mall directory |
-| `parking_facilities` | Parking notes attached to a mall |
+| `parking_facilities` | Parking notes attached to a mall, including bay count, rates, hours, and layout (levels / indoor vs outdoor) |
 | `interaction_logs` | Behaviour used for PDI and preference |
 | `saved_malls` | Favourites |
 | `trip_plans` | Plan / navigate / arrive / cancel |

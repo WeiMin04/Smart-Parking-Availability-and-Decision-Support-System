@@ -9,8 +9,11 @@ router.use(requireAuth);
 router.get('/', async (req, res, next) => {
   try {
     const [malls] = await db.execute(`
-      SELECT m.id, m.name, m.address, m.city, m.opening_hours
-      FROM saved_malls s JOIN malls m ON m.id = s.mall_id
+      SELECT m.id, m.name, m.address, m.city, m.opening_hours,
+        p.rate_description AS parking_rate, p.layout_description AS parking_layout
+      FROM saved_malls s
+      JOIN malls m ON m.id = s.mall_id
+      LEFT JOIN parking_facilities p ON p.mall_id = m.id
       WHERE s.user_id = ? ORDER BY s.created_at DESC`, [req.user.id]);
     const context = await loadDemandContext();
     const enriched = malls.map((mall) => ({ ...mall, demand: snapshotForMall(context, mall.id, 1) }));

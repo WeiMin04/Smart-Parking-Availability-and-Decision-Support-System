@@ -28,6 +28,7 @@ CREATE TABLE parking_facilities (
   total_bays INT UNSIGNED NULL,
   rate_description VARCHAR(255) NULL,
   operating_hours VARCHAR(100) NULL,
+  layout_description VARCHAR(180) NULL,
   CONSTRAINT fk_parking_mall FOREIGN KEY (mall_id) REFERENCES malls(id) ON DELETE CASCADE
 );
 

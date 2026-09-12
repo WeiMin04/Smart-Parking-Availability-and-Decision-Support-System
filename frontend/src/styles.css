@@ -471,6 +471,27 @@ a { color: inherit; }
 .card-content h3 { margin: 0; font: 600 1.12rem/1.25 var(--font); letter-spacing: -.02em; }
 .location { display: flex; gap: 5px; align-items: center; margin: 8px 0 12px; color: var(--muted); font-size: .75rem; }
 .location svg { flex: 0 0 auto; }
+.card-rate {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: -4px 0 12px;
+  color: var(--ink, #12202b);
+  font-size: .78rem;
+  line-height: 1.35;
+}
+.card-rate span {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #efe7df;
+  color: #6a5346;
+  font-size: .64rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.card-rate.compact { margin: 8px 0; }
 .demand-meter {
   height: 7px;
   margin: 0 0 12px;
@@ -640,6 +661,26 @@ footer span:last-child { font-size: .7rem; }
 }
 .parking-row b { font-size: .86rem; }
 .parking-row p { margin: 4px 0; color: var(--muted); font-size: .76rem; }
+.parking-row .parking-layout { color: var(--ink, #12202b); font-weight: 650; }
+.parking-row .parking-rate {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--ink, #12202b);
+  font-weight: 650;
+}
+.parking-row .parking-rate span {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #efe7df;
+  color: #6a5346;
+  font-size: .62rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.rate-footnote { margin: 4px 0 0; color: var(--muted); font-size: .72rem; }
 .parking-row small { display: flex; gap: 5px; align-items: center; color: var(--muted); font-size: .68rem; }
 .navigate-button { justify-content: center; width: 100%; margin-top: 23px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

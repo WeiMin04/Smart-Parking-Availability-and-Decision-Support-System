@@ -17,8 +17,8 @@ const router = Router();
 router.use(requireAuth, requireAdmin);
 
 const MALL_FIELDS = 'id, name, address, city, opening_hours AS openingHours, description, created_at AS createdAt';
-const PARKING_FIELDS = 'id, mall_id AS mallId, name, total_bays AS totalBays, rate_description AS rateDescription, operating_hours AS operatingHours';
-const PARKING_JOIN_FIELDS = 'p.id, p.mall_id AS mallId, p.name, p.total_bays AS totalBays, p.rate_description AS rateDescription, p.operating_hours AS operatingHours, m.name AS mallName';
+const PARKING_FIELDS = 'id, mall_id AS mallId, name, total_bays AS totalBays, rate_description AS rateDescription, operating_hours AS operatingHours, layout_description AS layoutDescription';
+const PARKING_JOIN_FIELDS = 'p.id, p.mall_id AS mallId, p.name, p.total_bays AS totalBays, p.rate_description AS rateDescription, p.operating_hours AS operatingHours, p.layout_description AS layoutDescription, m.name AS mallName';
 const EVENT_FIELDS = 'e.id, e.mall_id AS mallId, e.title, e.event_date AS eventDate, e.created_at AS createdAt, m.name AS mallName';
 
 async function mallExists(id) {
@@ -353,11 +353,11 @@ router.post('/parking', async (req, res, next) => {
   try {
     const parsed = validateParkingBody(req.body);
     if (parsed.error) return res.status(400).json({ message: parsed.error });
-    const { mallId, name, totalBays, rateDescription, operatingHours } = parsed.value;
+    const { mallId, name, totalBays, rateDescription, operatingHours, layoutDescription } = parsed.value;
     if (!(await mallExists(mallId))) return res.status(404).json({ message: 'Mall not found.' });
     const [result] = await db.execute(
-      'INSERT INTO parking_facilities (mall_id, name, total_bays, rate_description, operating_hours) VALUES (?, ?, ?, ?, ?)',
-      [mallId, name, totalBays ?? null, rateDescription, operatingHours]
+      'INSERT INTO parking_facilities (mall_id, name, total_bays, rate_description, operating_hours, layout_description) VALUES (?, ?, ?, ?, ?, ?)',
+      [mallId, name, totalBays ?? null, rateDescription, operatingHours, layoutDescription]
     );
     const [rows] = await db.execute(
       `SELECT ${PARKING_JOIN_FIELDS} FROM parking_facilities p JOIN malls m ON m.id = p.mall_id WHERE p.id = ?`,
@@ -376,13 +376,14 @@ router.patch('/parking/:id', async (req, res, next) => {
     const next = parsed.value;
     if (next.mallId && !(await mallExists(next.mallId))) return res.status(404).json({ message: 'Mall not found.' });
     await db.execute(
-      'UPDATE parking_facilities SET mall_id = ?, name = ?, total_bays = ?, rate_description = ?, operating_hours = ? WHERE id = ?',
+      'UPDATE parking_facilities SET mall_id = ?, name = ?, total_bays = ?, rate_description = ?, operating_hours = ?, layout_description = ? WHERE id = ?',
       [
         next.mallId ?? current[0].mallId,
         next.name ?? current[0].name,
         next.totalBays !== undefined ? next.totalBays : current[0].totalBays,
         next.rateDescription !== undefined ? next.rateDescription : current[0].rateDescription,
         next.operatingHours !== undefined ? next.operatingHours : current[0].operatingHours,
+        next.layoutDescription !== undefined ? next.layoutDescription : current[0].layoutDescription,
         req.params.id
       ]
     );

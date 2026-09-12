@@ -70,6 +70,7 @@ export interface ParkingLot {
   total_bays?: number;
   rate_description?: string;
   operating_hours?: string;
+  layout_description?: string;
 }
 
 export interface Mall {
@@ -85,6 +86,8 @@ export interface Mall {
   recommendationsByHorizon?: Record<number, string>;
   forecasts?: Record<number, DemandForecast>;
   parking?: ParkingLot[];
+  parking_rate?: string | null;
+  parking_layout?: string | null;
   personalised?: boolean;
   decisionScore?: number;
   reasons?: string[];

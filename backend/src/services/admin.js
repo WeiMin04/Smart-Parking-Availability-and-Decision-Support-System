@@ -76,6 +76,9 @@ export function validateParkingBody(body = {}, { partial = false } = {}) {
   const operatingHours = body.operatingHours != null || body.operating_hours != null
     ? String(body.operatingHours ?? body.operating_hours).trim()
     : undefined;
+  const layoutDescription = body.layoutDescription != null || body.layout_description != null
+    ? String(body.layoutDescription ?? body.layout_description).trim()
+    : undefined;
   let totalBays = body.totalBays ?? body.total_bays;
   if (totalBays !== undefined && totalBays !== null && totalBays !== '') {
     totalBays = Number(totalBays);
@@ -95,7 +98,8 @@ export function validateParkingBody(body = {}, { partial = false } = {}) {
       name,
       totalBays: totalBays === undefined ? undefined : totalBays ?? null,
       rateDescription: rateDescription === undefined ? undefined : rateDescription || null,
-      operatingHours: operatingHours === undefined ? undefined : operatingHours || null
+      operatingHours: operatingHours === undefined ? undefined : operatingHours || null,
+      layoutDescription: layoutDescription === undefined ? undefined : layoutDescription || null
     }
   };
 }
