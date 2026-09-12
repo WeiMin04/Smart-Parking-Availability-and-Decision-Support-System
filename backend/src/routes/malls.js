@@ -63,7 +63,7 @@ async function createDecisionNotification(userId, mallId, previous, current) {
   const message = forecastRose && !demandRose
     ? `Your planned trip may be affected. ${name} is usually ${current.forecast.label.toUpperCase()} around your arrival window, based on recent application patterns.`
     : plannedHere
-      ? `Your planned trip may be affected. ${name} estimated parking demand has increased to ${current.label.toUpperCase()} based on recent application activity. Consider an alternative mall.`
+      ? `Your planned trip may be affected. ${name} crowding risk has increased to ${current.label.toUpperCase()} based on recent application activity. Consider a nearby Sunway City car park.`
       : `${name} has moved to ${current.label.toLowerCase()} based on recent app activity.`;
   const [result] = await db.execute('INSERT INTO notifications (user_id, mall_id, message) VALUES (?, ?, ?)', [userId, mallId, message]);
   return { id: result.insertId, mallId: Number(mallId), message, isRead: false };

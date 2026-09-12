@@ -87,6 +87,9 @@ router.get('/summary', async (_req, res, next) => {
         score: mall.demand.score,
         level: mall.demand.level,
         label: mall.demand.label,
+        interestScore: mall.demand.interestScore,
+        tripPressure: mall.demand.tripPressure,
+        decision: mall.demand.decision,
         forecast: mall.forecast,
         confidence: mall.confidence
       })),
@@ -117,7 +120,7 @@ router.get('/analytics', async (_req, res, next) => {
     }).sort((left, right) => (right.demand.score - left.demand.score) || (right.forecast.score - left.forecast.score));
     res.json({
       window: '1 hour',
-      forecastHorizon: '1–2 hours',
+      forecastHorizon: '1 hour',
       disclaimer: 'Crowding-risk estimate from unique app users, time decay, and trip pressure. Not live occupancy or empty bays.',
       malls: rows
     });
@@ -149,7 +152,8 @@ router.get('/analytics/:id', async (req, res, next) => {
       forecast: item.forecast,
       funnel: item.funnel,
       confidence: item.confidence,
-      recommendation: recommendationText(demand, demand.forecast),
+      decision: demand.decision,
+      recommendation: demand.decision?.text || recommendationText(demand, demand.forecast),
       recentActivity: recent.map((row) => ({ ...row, createdAt: isoStamp(row.createdAt), userName: row.userName || 'Anonymous signal' })),
       tripActivity: {
         planning: Number(trips.planning) || 0,

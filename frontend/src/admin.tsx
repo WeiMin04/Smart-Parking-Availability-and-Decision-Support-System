@@ -28,6 +28,20 @@ const NAV: Array<[Exclude<AdminView, 'mall'>, string]> = [
 
 const demandClass = (level?: string) => `demand-chip ${String(level || 'low').replace('_', '-')}`;
 const confidenceLabel = (value?: string) => value === 'high' ? 'High confidence' : value === 'medium' ? 'Medium confidence' : 'Low confidence';
+const scoreText = (value?: number | string | null) => {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '0';
+  return Number.isInteger(number) ? String(number) : number.toFixed(1);
+};
+const pressureText = (pressure?: LooseRecord | null) => {
+  if (!pressure) return '0';
+  return `${scoreText(pressure.proxy)} (${pressure.inbound || 0} inbound · ${pressure.occupying || 0} occupying · ${pressure.cancelled || 0} cancelled)`;
+};
+
+function DecisionChip({ decision }: { decision?: LooseRecord | null }) {
+  if (!decision?.label) return <span>—</span>;
+  return <em className={`admin-decision ${decision.action || ''}`}>{decision.label}</em>;
+}
 const formatWhen = (value?: string | number | Date | null) => {
   if (!value) return '—';
   try { return new Date(value).toLocaleString(); } catch { return '—'; }
@@ -44,7 +58,7 @@ function BarList({ items = [], labelKey = 'name', valueKey = 'count' }: { items?
           <li key={item.id || item[labelKey]}>
             <span>{item[labelKey]}</span>
             <span className="admin-bar" aria-hidden="true"><i style={{ width: `${(value / max) * 100}%` }} /></span>
-            <b>{value}</b>
+            <b>{scoreText(value)}</b>
           </li>
         );
       })}
@@ -123,7 +137,7 @@ function DashboardPage({ token, onOpenMall, onGo }: { token: string | null; onOp
     ['Malls', kpis.totalMalls],
     ['Interactions today', kpis.interactionsToday],
     ['Last 1 hour', kpis.interactions1h ?? kpis.interactions2h],
-    ['High-demand malls', kpis.highDemandMalls],
+    ['High crowding risk', kpis.highDemandMalls],
     ['Active trips', kpis.activeTrips],
     ['Arrived today', kpis.arrivedToday],
     ['Unread alerts', kpis.unreadNotifications]
@@ -148,7 +162,7 @@ function DashboardPage({ token, onOpenMall, onGo }: { token: string | null; onOp
         <div className="admin-grid two">
           <article className="admin-card">
             <div className="admin-card-head">
-              <h3>Current demand ranking</h3>
+              <h3>Current crowding-risk ranking</h3>
               <button type="button" className="text-link" onClick={() => onGo('demand')}>Open demand</button>
             </div>
             <ul className="admin-demand-list">
@@ -160,7 +174,12 @@ function DashboardPage({ token, onOpenMall, onGo }: { token: string | null; onOp
                       <em className={demandClass(mall.level)}>{mall.label} · {mall.score}</em>
                     </span>
                     <span className="admin-bar" aria-hidden="true"><i className={mall.level?.replace('_', '-')} style={{ width: `${mall.score}%` }} /></span>
-                    <small>2h {mall.forecast?.label} · {mall.forecast?.score}</small>
+                    <small>
+                      Interest {scoreText(mall.interestScore)} · Trip pressure {scoreText(mall.tripPressure?.proxy)}
+                      {' · '}
+                      <DecisionChip decision={mall.decision} />
+                      {' · 1h '}{mall.forecast?.label} · {mall.forecast?.score}
+                    </small>
                   </button>
                 </li>
               ))}
@@ -215,11 +234,11 @@ function DemandPage({ token, onOpenMall }: { token: string | null; onOpenMall: (
     <section className="admin-page">
       <header className="admin-heading">
         <div>
-          <p className="overline">DEMAND ANALYTICS</p>
-          <h2>Parking Demand Index by mall</h2>
+          <p className="overline">CROWDING-RISK ANALYTICS</p>
+          <h2>The same 1-hour method drivers see</h2>
         </div>
       </header>
-      <p className="admin-disclaimer">{data?.disclaimer}</p>
+      <p className="admin-disclaimer">{data?.disclaimer || 'Crowding-risk estimate from unique app users, time decay, and trip pressure. Not live occupancy or empty bays.'}</p>
       {error && <p className="auth-error" role="alert">{error}</p>}
       {data && <>
         <div className="admin-filters">
@@ -229,7 +248,7 @@ function DemandPage({ token, onOpenMall }: { token: string | null; onOpenMall: (
               {cities.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
           </label>
-          <label>Demand band
+          <label>Crowding-risk band
             <select value={band} onChange={(event) => setBand(event.target.value)}>
               <option value="all">All bands</option>
               <option value="low">Low</option>
@@ -247,14 +266,16 @@ function DemandPage({ token, onOpenMall }: { token: string | null; onOpenMall: (
               <tr>
                 <th>Mall</th>
                 <th>City</th>
-                <th>Now</th>
-                <th>Forecast 2h</th>
+                <th>Crowding risk</th>
+                <th>Forecast 1h</th>
+                <th>Interest</th>
+                <th>Trip pressure</th>
+                <th>Decision</th>
                 <th>Search×2</th>
                 <th>View×3</th>
                 <th>Nav×7</th>
                 <th>Fav×1</th>
                 <th>Search→Plan</th>
-                <th>Plan→Arrive</th>
                 <th>Confidence</th>
               </tr>
             </thead>
@@ -265,12 +286,14 @@ function DemandPage({ token, onOpenMall }: { token: string | null; onOpenMall: (
                   <td>{mall.city}</td>
                   <td>{mall.demand?.label} · {mall.demand?.score}</td>
                   <td>{mall.forecast?.label} · {mall.forecast?.score}</td>
-                  <td>{mall.demand?.counts?.searches ?? 0}</td>
-                  <td>{mall.demand?.counts?.views ?? 0}</td>
-                  <td>{mall.demand?.counts?.navigationRequests ?? 0}</td>
-                  <td>{mall.demand?.counts?.favourites ?? 0}</td>
+                  <td>{scoreText(mall.demand?.interestScore)}</td>
+                  <td>{scoreText(mall.demand?.tripPressure?.proxy)}</td>
+                  <td><DecisionChip decision={mall.demand?.decision} /></td>
+                  <td>{scoreText(mall.demand?.counts?.searches)}</td>
+                  <td>{scoreText(mall.demand?.counts?.views)}</td>
+                  <td>{scoreText(mall.demand?.counts?.navigationRequests)}</td>
+                  <td>{scoreText(mall.demand?.counts?.favourites)}</td>
                   <td>{mall.funnel?.searchToPlanRate ?? 0}%</td>
-                  <td>{mall.funnel?.planToArrivalRate ?? 0}%</td>
                   <td>{confidenceLabel(mall.confidence)}</td>
                 </tr>
               ))}
@@ -404,23 +427,34 @@ function MallInsightPage({ token, mallId, onBack }: { token: string | null; mall
         <p className="admin-disclaimer">{mall.address}, {mall.city}{mall.openingHours ? ` · ${mall.openingHours}` : ''}</p>
         {mall.description && <p className="settings-lead">{mall.description}</p>}
         <div className="admin-kpis">
-          <article><small>Demand now</small><b>{data.demand?.score}</b><em className={demandClass(data.demand?.level)}>{data.demand?.label}</em></article>
-          <article><small>Forecast 2h</small><b>{data.forecast?.score}</b><em>{data.forecast?.label}</em></article>
-          <article><small>Active trips</small><b>{data.tripActivity?.active}</b></article>
+          <article><small>Crowding risk now</small><b>{data.demand?.score}</b><em className={demandClass(data.demand?.level)}>{data.demand?.label}</em></article>
+          <article><small>Forecast 1h</small><b>{data.forecast?.score}</b><em>{data.forecast?.label}</em></article>
+          <article><small>Interest + trip pressure</small><b>{scoreText(data.demand?.interestScore)} + {scoreText(data.demand?.tripPressure?.proxy)}</b></article>
           <article><small>Confidence</small><b>{confidenceLabel(data.confidence)}</b></article>
         </div>
-        <article className="admin-card">
-          <h3>Decision-support output</h3>
-          <p>{data.recommendation}</p>
-        </article>
+        {(data.decision || data.demand?.decision) && (
+          <div className={`leave-decision ${data.decision?.action || data.demand?.decision?.action || ''}`}>
+            <b>{data.decision?.label || data.demand?.decision?.label}</b>
+            <p>{data.decision?.text || data.demand?.decision?.text}</p>
+          </div>
+        )}
         <div className="admin-grid two">
           <article className="admin-card">
-            <h3>PDI factors (last 1 hour)</h3>
+            <h3>Decayed unique interest (last 1 hour)</h3>
             <BarList items={[
               { name: 'Searches × 2', count: data.demand?.counts?.searches },
               { name: 'Views × 3', count: data.demand?.counts?.views },
               { name: 'Navigation × 7', count: data.demand?.counts?.navigationRequests },
               { name: 'Favourites × 1', count: data.demand?.counts?.favourites }
+            ]} />
+          </article>
+          <article className="admin-card">
+            <h3>Trip pressure</h3>
+            <p className="admin-meta">{pressureText(data.demand?.tripPressure)}</p>
+            <BarList items={[
+              { name: 'Inbound trips × 8', count: data.demand?.tripPressure?.inbound },
+              { name: 'Occupying (2h dwell) × 5', count: data.demand?.tripPressure?.occupying },
+              { name: 'Cancelled × 4 (subtracted)', count: data.demand?.tripPressure?.cancelled }
             ]} />
           </article>
           <article className="admin-card">
@@ -551,8 +585,8 @@ function MallsPage({ token, onOpenMall, onNotice }: { token: string | null; onOp
     <section className="admin-page">
       <header className="admin-heading">
         <div>
-          <p className="overline">MALL MANAGEMENT</p>
-          <h2>Directory facts, not occupancy</h2>
+          <p className="overline">CAR PARK DIRECTORY</p>
+          <h2>Sunway City lots, not occupancy</h2>
         </div>
         <button type="button" className="navigate-button" onClick={() => { setCreating(true); setEditing(null); }}>Add mall</button>
       </header>

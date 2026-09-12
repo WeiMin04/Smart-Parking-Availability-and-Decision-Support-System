@@ -1,6 +1,6 @@
 # Smart Parking Availability and Decision Support System
 
-> Computer Science Capstone Project 2 · academic web prototype · Klang Valley shopping malls
+> Computer Science Capstone Project 2 · academic web prototype · Sunway City car parks
 
 Parkwise is a **decision-support** web application for drivers. It helps you decide *whether now is a sensible time to visit a mall for parking*, based on how much interest other app users are showing **today**.
 
@@ -39,7 +39,7 @@ This project takes a different route that is still useful for **decision support
 - Convert today’s collective behaviour into a simple demand band (low → very high).
 - Recommend quieter alternatives and warn you if estimated demand jumps while you still have a planned trip.
 
-The goal is not to promise an empty space. The goal is to give drivers a **transparent, explainable estimate of interest** so they can choose a better time or another mall.
+The goal is not to promise an empty space. The goal is to give drivers a **transparent, explainable estimate of interest** so they can choose a better time or **another nearby Sunway City car park**.
 
 ---
 
@@ -84,7 +84,7 @@ End-to-end, the prototype is a loop of **observe → estimate → advise → (op
 
 ### 1. Information layer
 
-The database stores **facts about malls** that do not come from sensors: name, address, city, opening hours, description, parking facility name, approximate bay count, and a rate description. The catalog currently covers **28 Klang Valley malls** (Kuala Lumpur, Petaling Jaya, Shah Alam, Subang Jaya, Puchong, Putrajaya, Sepang, and similar). Bay counts and rates are **illustrative** for the prototype.
+The database stores **facts about car parks** that do not come from sensors: name, address, hours, description, approximate bay count, and a rate description. The catalog is a **Sunway City case study** with **8 nearby car parks** (Pyramid indoor/outdoor, Lagoon, Geo Avenue, Medical Centre, University, Resort Hotel, and Menara Sunway). Bay counts and rates are **illustrative**. If indoor Pyramid looks busy, the app can suggest Lagoon or Geo instead of sending the driver across Klang Valley.
 
 ### 2. Behaviour layer
 
@@ -154,10 +154,10 @@ PDI = min(100, max(0, round(interest + tripPressure)))
 | --- | --- | --- |
 | 0–24 | Low crowding risk | **Go now** |
 | 25–59 | Moderate crowding risk | **Go now**, allow a little extra time |
-| 60–79 | High crowding risk | **Wait** if later is usually quieter; otherwise **try another mall** |
-| 80–100 | Very high crowding risk | **Try another mall** |
+| 60–79 | High crowding risk | **Wait** if later is usually quieter; otherwise **try another nearby car park** |
+| 80–100 | Very high crowding risk | **Try another nearby car park** |
 
-The UI never claims “X lots free.” The product output is **Go now / Wait / Try another mall**.
+The UI never claims “X lots free.” The product output is **Go now / Wait / Try another car park**.
 
 ### Worked example (from the project tests)
 
@@ -252,7 +252,7 @@ After sign-in, the UI is organised around Explore, Saved, and Alerts.
 **Explore**
 
 - Search by mall name or city (this **logs a search** on every matching mall)
-- Popular chips (for example Mid Valley, Pavilion, Suria KLCC, Shah Alam)
+- Popular chips (Pyramid, Lagoon, Geo, Medical, University, Resort, Menara)
 - Mall cards with today’s demand chip and interest score
 - Mall dialog: hours, parking facilities, PDI breakdown, alternatives, trip actions
 - Bookmark / unbookmark (favourite is logged when saving)
@@ -456,7 +456,7 @@ npm run build       # typecheck, then production bundle
 5. Compare alternatives on the dialog and the “for you” / decision-support section.
 6. Check Alerts if demand at a mall you use crosses into high or very high.
 
-If the API is down, the UI may show a small sample list only. Start the backend for the full 28-mall catalog and live scores.
+If the API is down, the UI may show a small sample list only. Start the backend for the Sunway City car-park catalog and live scores.
 
 ---
 

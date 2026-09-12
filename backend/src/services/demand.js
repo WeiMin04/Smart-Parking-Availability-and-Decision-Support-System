@@ -205,8 +205,8 @@ export function leaveHomeDecision(demand, forecast) {
   }
   return {
     action: 'try_another',
-    label: 'Try another mall',
-    text: 'Crowding risk is high. Another mall with lower estimated demand may reduce the chance of finding no parking.'
+    label: 'Try another car park',
+    text: 'Crowding risk is high. Another Sunway City car park nearby may reduce the chance of finding no parking.'
   };
 }
 
@@ -341,7 +341,7 @@ export function decisionReasons({
   if (compareDemand && alternativeForecast < currentForecast) {
     reasons.push(alternative.demand.forecast?.method === 'historical_hour'
       ? 'Lower forecasted crowding risk at the usual arrival time'
-      : 'Lower crowding risk than this mall');
+      : 'Lower crowding risk than this car park');
   }
   if (hasHistory && alternative.preferenceScore > 0) reasons.push('Matches your previous parking interest');
   if ((alternative.demand.funnel?.intentQuality || 0) >= 25) {
@@ -349,7 +349,7 @@ export function decisionReasons({
   }
   if (!hasHistory) reasons.push('No personal history yet, so this is ranked by crowding risk');
   else if (alternative.preferenceScore === 0 && reasons.length < 2) {
-    reasons.push('A quieter alternative based on recent application activity');
+    reasons.push('A quieter nearby car park based on recent application activity');
   }
   return reasons.slice(0, 3);
 }

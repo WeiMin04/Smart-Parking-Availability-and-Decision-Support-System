@@ -53,15 +53,22 @@ function PageLoader({ destination }: { destination: AppView | null }) {
   );
 }
 
-const FEATURED_MALL_NAMES = ['Mid Valley Megamall', 'Pavilion Kuala Lumpur', 'Suria KLCC', 'Sunway Pyramid', '1 Utama Shopping Centre', 'IOI City Mall'];
-const EXPLORE_PREVIEW = 6;
+const FEATURED_MALL_NAMES = [
+  'Sunway Pyramid Indoor Parking',
+  'Sunway Pyramid Outdoor Parking',
+  'Sunway Lagoon Parking',
+  'Sunway Geo Avenue Parking',
+  'Sunway Medical Centre Parking',
+  'Sunway University Parking'
+];
+const EXPLORE_PREVIEW = 8;
 const sampleMalls: Mall[] = [
-  { id: 1, name: 'Mid Valley Megamall', city: 'Kuala Lumpur', address: 'Lingkaran Syed Putra', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 28, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 46, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } },
-  { id: 2, name: 'Sunway Pyramid', city: 'Petaling Jaya', address: '3 Jalan PJS 11/15', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 16, level: 'low', label: 'Low crowding risk', forecast: { score: 22, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } },
-  { id: 3, name: '1 Utama Shopping Centre', city: 'Petaling Jaya', address: '1 Lebuh Bandar Utama', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 65, level: 'high', label: 'High crowding risk', forecast: { score: 78, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
-  { id: 4, name: 'Pavilion Kuala Lumpur', city: 'Kuala Lumpur', address: '168 Jalan Bukit Bintang', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 42, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 61, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
-  { id: 5, name: 'Suria KLCC', city: 'Kuala Lumpur', address: 'Kuala Lumpur City Centre', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 54, level: 'high', label: 'High crowding risk', forecast: { score: 70, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
-  { id: 6, name: 'IOI City Mall', city: 'Putrajaya', address: 'Lebuh IRC, IOI Resort City', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 12, level: 'low', label: 'Low crowding risk', forecast: { score: 18, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } }
+  { id: 1, name: 'Sunway Pyramid Indoor Parking', city: 'Bandar Sunway', address: '3 Jalan PJS 11/15, Bandar Sunway', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 28, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 46, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } },
+  { id: 2, name: 'Sunway Pyramid Outdoor Parking', city: 'Bandar Sunway', address: 'Persiaran Lagoon, Bandar Sunway', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 16, level: 'low', label: 'Low crowding risk', forecast: { score: 22, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } },
+  { id: 3, name: 'Sunway Lagoon Parking', city: 'Bandar Sunway', address: '3 Jalan PJS 11/11, Bandar Sunway', opening_hours: '10:00 AM - 8:00 PM', demand: { score: 65, level: 'high', label: 'High crowding risk', forecast: { score: 78, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
+  { id: 4, name: 'Sunway Geo Avenue Parking', city: 'Bandar Sunway', address: 'Persiaran Tasik Selatan, Bandar Sunway', opening_hours: '8:00 AM - 12:00 AM', demand: { score: 42, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 61, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
+  { id: 5, name: 'Sunway Medical Centre Parking', city: 'Bandar Sunway', address: '5 Jalan Lagoon Selatan, Bandar Sunway', opening_hours: '24 hours', demand: { score: 54, level: 'high', label: 'High crowding risk', forecast: { score: 70, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
+  { id: 6, name: 'Sunway University Parking', city: 'Bandar Sunway', address: '5 Jalan Universiti, Bandar Sunway', opening_hours: '7:00 AM - 11:00 PM', demand: { score: 12, level: 'low', label: 'Low crowding risk', forecast: { score: 18, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } }
 ];
 
 const icon = (name: IconName, size = 20) => {
@@ -84,8 +91,8 @@ const isUnread = (item: NotificationItem) => item.isRead !== true && item.isRead
 const demandCopy: Record<string, string> = {
   low: 'Go now — crowding risk is low.',
   moderate: 'Go now, but allow a little extra time.',
-  high: 'Wait or try another mall — crowding risk is high.',
-  very_high: 'Try another mall — crowding risk is very high.'
+  high: 'Wait or try another nearby car park — crowding risk is high.',
+  very_high: 'Try another nearby car park — crowding risk is very high.'
 };
 const demandClass = (level?: DemandLevel) => `demand-chip ${String(level || 'low').replace('_', '-')}`;
 const confidenceLabel = (value?: string) => value === 'high' ? 'High confidence' : value === 'medium' ? 'Medium confidence' : 'Low confidence';
@@ -384,7 +391,7 @@ function AlternativeList({ alternatives = [], onOpen }: { alternatives?: Mall[];
   if (!alternatives.length) return null;
   return (
     <div className="alt-list">
-      <h3>Ranked alternatives</h3>
+      <h3>Nearby car parks</h3>
       {alternatives.map(mall => (
         <article className="alt-card" key={mall.id}>
           <div>
@@ -398,7 +405,7 @@ function AlternativeList({ alternatives = [], onOpen }: { alternatives?: Mall[];
           <ul className="why-list">
             {(mall.reasons || []).map(reason => <li key={reason}>{reason}</li>)}
           </ul>
-          <button type="button" className="text-link" onClick={() => onOpen(mall.id)}>View this mall {icon('arrow', 16)}</button>
+          <button type="button" className="text-link" onClick={() => onOpen(mall.id)}>View this car park {icon('arrow', 16)}</button>
         </article>
       ))}
     </div>
@@ -580,7 +587,7 @@ function App() {
       const data = await readJson<Mall[] & { message?: string }>(response);
       if (!response.ok) throw new Error(data.message || 'Search could not be completed.');
       setMalls(Array.isArray(data) ? data : []);
-      setNotice(`Search recorded for “${value}”. Matching malls now contribute to estimated demand.`);
+      setNotice(`Search recorded for “${value}”. Matching car parks now contribute to crowding risk.`);
       apiFetch('/malls/for-you', {}, token).then(r => r.ok ? r.json() : null).then(next => { if (next?.recommendations) setForYou(next); }).catch(() => {});
     } catch (err) {
       setNotice(errorMessage(err, 'Search could not be completed.'));
@@ -655,7 +662,7 @@ function App() {
     let cancelled = false;
     (async () => {
       if (cancelled) return;
-      if (captureScreen === 'search') await runSearch('Pavilion');
+      if (captureScreen === 'search') await runSearch('Pyramid');
       if (captureScreen === 'details') await openMall(1);
       if (captureScreen === 'trip') await planTrip(1, true);
       if (captureScreen === 'saved' && !savedIds.includes(1)) await toggleSaved(1);
@@ -742,7 +749,17 @@ function App() {
         onNotice={setNotice}
         onSignOut={signOut}
         onUpdated={persistSession}
-        initialView={captureScreen === 'analytics' ? 'demand' : 'dashboard'}
+        initialView={
+          captureScreen === 'analytics' || captureScreen === 'demand' ? 'demand'
+            : captureScreen === 'interactions' ? 'interactions'
+              : captureScreen === 'admin-trips' ? 'trips'
+                : captureScreen === 'admin-malls' ? 'malls'
+                  : captureScreen === 'parking' ? 'parking'
+                    : captureScreen === 'events' ? 'events'
+                      : captureScreen === 'users' ? 'users'
+                        : captureScreen === 'admin-profile' ? 'profile'
+                          : 'dashboard'
+        }
       />
     );
   }
@@ -809,14 +826,14 @@ function App() {
           <div className="hero-copy">
             <p className="overline">SMART PARKING DECISION SUPPORT</p>
             <h1>See crowding risk first.<em> Then decide.</em></h1>
-            <p className="hero-description">Parkwise helps drivers choose whether to leave now, wait, or try another mall. Sign in to search malls and get leave-home guidance. This is estimated demand, not empty bays.</p>
+            <p className="hero-description">Parkwise helps drivers choose whether to leave now, wait, or try another Sunway City car park nearby. Sign in to search car parks and get leave-home guidance. This is estimated demand, not empty bays.</p>
             <div className="hero-actions">
               <button type="button" className="primary-action" onClick={() => setAuthMode('login')}>Sign in {icon('arrow', 18)}</button>
               <button type="button" className="ghost-action" onClick={() => setAuthMode('register')}>Create a free account</button>
             </div>
             <p className="data-note">{icon('spark', 15)} Crowding risk from recent app use, not live sensor occupancy.</p>
             <div className="hero-stats">
-              <div><b>28</b><small>Klang Valley malls</small></div>
+              <div><b>8</b><small>Sunway City car parks</small></div>
               <div><b>1 hour</b><small>Leave-now window</small></div>
               <div><b>Go / Wait / Other</b><small>Decision, not empty bays</small></div>
             </div>
@@ -828,7 +845,7 @@ function App() {
           <div className="steps">
             <div className="step-card"><b>01</b><h3>We observe unique interest</h3><p>Searches, views, and navigation from the last hour are counted once per person and decay as they get older.</p></div>
             <div className="step-card"><b>02</b><h3>Trips can raise or lower risk</h3><p>People heading there now add crowding risk. Cancelling, or arriving more than two hours ago, lets the score fall again.</p></div>
-            <div className="step-card"><b>03</b><h3>You get a leave-home decision</h3><p>Go now, wait, or try another mall. This is crowding risk, not a promise of an empty bay.</p></div>
+            <div className="step-card"><b>03</b><h3>You get a leave-home decision</h3><p>Go now, wait, or try another nearby car park. This is crowding risk, not a promise of an empty bay.</p></div>
           </div>
         </section>
       </main>
@@ -845,8 +862,8 @@ function App() {
           <div className="hero-copy">
             <p className="overline">PARKING, MADE LESS UNCERTAIN</p>
             <h1>Choose a better time <em>to park.</em></h1>
-            <p className="hero-description">See crowding risk before you leave. We turn unique recent app activity into Go now, Wait, or Try another mall. This is not a live bay count.</p>
-            <button type="button" className="primary-action" onClick={() => document.querySelector<HTMLElement>('#explore')?.scrollIntoView({ behavior: 'smooth' })}>Find a mall {icon('arrow', 18)}</button>
+            <p className="hero-description">See crowding risk before you leave. We turn unique recent app activity into Go now, Wait, or Try another nearby car park. This is not a live bay count.</p>
+            <button type="button" className="primary-action" onClick={() => document.querySelector<HTMLElement>('#explore')?.scrollIntoView({ behavior: 'smooth' })}>Find a car park {icon('arrow', 18)}</button>
             <p className="data-note">{icon('spark', 15)} Crowding risk from recent unique app use, not live sensor occupancy.</p>
           </div>
           <HeroArt />
@@ -856,10 +873,10 @@ function App() {
           <form className="search-box" onSubmit={event => { event.preventDefault(); runSearch(); }}>
             <label className="sr-only" htmlFor="mall-search">Search malls</label>
             {icon('search', 19)}
-            <input id="mall-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Try “Pavilion”, “KLCC”, or “Shah Alam”"/>
+            <input id="mall-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Try “Pyramid”, “Lagoon”, or “Geo”"/>
             <button type="submit" disabled={searching}>{searching ? 'Searching…' : 'Search'}</button>
           </form>
-          <div className="quick-links"><span>Popular:</span>{['Mid Valley', 'Pavilion', 'Suria KLCC', 'Sunway Pyramid', '1 Utama', 'IOI City Mall', 'Shah Alam'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
+          <div className="quick-links"><span>Popular:</span>{['Pyramid', 'Lagoon', 'Geo', 'Medical', 'University', 'Resort', 'Menara'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
         </section>
         {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
         <CurrentTripPanel trip={activeTrip} onView={openMall} onNavigate={navigateTrip} onArrive={arriveTrip} onCancel={cancelTrip} />
@@ -875,7 +892,7 @@ function App() {
         </section>
         {forYou.recommendations.length > 0 && (
           <section className="for-you-section" id="recommendations">
-            <div className="section-heading"><div><p className="overline">DECISION SUPPORT</p><h2>Why these malls?</h2></div></div>
+            <div className="section-heading"><div><p className="overline">DECISION SUPPORT</p><h2>Why these car parks?</h2></div></div>
             <div className="for-you-grid">
               {forYou.recommendations.map(mall => (
                 <article className="alt-card" key={mall.id}>
@@ -906,20 +923,20 @@ function App() {
         <section className="explore-section" id="explore">
           <div className="section-heading">
             <div>
-              <p className="overline">EXPLORE MALLS</p>
-              <h2 id="mall-results">Plan with a clearer picture.</h2>
+              <p className="overline">EXPLORE SUNWAY CITY</p>
+              <h2 id="mall-results">Nearby car parks, not the whole valley.</h2>
             </div>
-            <p>{loading ? 'Updating demand estimates…' : searchingNow
-              ? `${filteredMalls.length} mall${filteredMalls.length === 1 ? '' : 's'} found`
+            <p>{loading ? 'Updating crowding-risk estimates…' : searchingNow
+              ? `${filteredMalls.length} car park${filteredMalls.length === 1 ? '' : 's'} found`
               : `Showing ${exploreMalls.length} of ${malls.length}`}</p>
           </div>
           <div className="mall-grid">{exploreMalls.map(mall => <MallCard key={mall.id} mall={mall} saved={savedIds.includes(mall.id)} onToggleSaved={toggleSaved} onOpen={openMall} />)}</div>
-          {!loading && !filteredMalls.length && <div className="empty-state">No malls match “{query}”. Try another search.</div>}
+          {!loading && !filteredMalls.length && <div className="empty-state">No car parks match “{query}”. Try Pyramid, Lagoon, or Geo.</div>}
           {!loading && !searchingNow && malls.length > EXPLORE_PREVIEW && (
             <div className="explore-more">
               <p>The rest of the directory stays behind search so this page stays easy to scan.</p>
               <button type="button" className="explore-more-button" onClick={() => setShowAllMalls(open => !open)}>
-                {showAllMalls ? 'Show fewer malls' : `Show all ${malls.length} malls`}
+                {showAllMalls ? 'Show fewer car parks' : `Show all ${malls.length} car parks`}
               </button>
             </div>
           )}
@@ -929,7 +946,7 @@ function App() {
           <div className="steps">
             <div className="step-card"><b>01</b><h3>We observe unique interest</h3><p>Searches, views, and navigation from the last hour are counted once per person and decay as they get older.</p></div>
             <div className="step-card"><b>02</b><h3>Trips can raise or lower risk</h3><p>People heading there now add crowding risk. Cancelling, or arriving more than two hours ago, lets the score fall again.</p></div>
-            <div className="step-card"><b>03</b><h3>You get a leave-home decision</h3><p>Go now, wait, or try another mall. This is crowding risk, not a promise of an empty bay.</p></div>
+            <div className="step-card"><b>03</b><h3>You get a leave-home decision</h3><p>Go now, wait, or try another nearby car park. This is crowding risk, not a promise of an empty bay.</p></div>
           </div>
         </section>
       </div>}
@@ -938,7 +955,7 @@ function App() {
           {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
           <div className="section-heading"><div><p className="overline">SAVED MALLS</p><h2>Places you want to revisit.</h2></div><p>{savedMalls.length} saved</p></div>
           <div className="mall-grid">{savedMalls.map(mall => <MallCard key={mall.id} mall={mall} saved onToggleSaved={toggleSaved} onOpen={openMall} />)}</div>
-          {!savedMalls.length && <div className="empty-state">No saved malls yet. Tap the bookmark on a mall card to keep it here.</div>}
+          {!savedMalls.length && <div className="empty-state">No saved car parks yet. Tap the bookmark on a card to keep it here.</div>}
         </section>
       )}
       {view === 'notifications' && (

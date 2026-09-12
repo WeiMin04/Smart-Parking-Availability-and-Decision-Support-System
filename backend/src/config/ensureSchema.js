@@ -20,6 +20,7 @@ export async function ensureAdminUser() {
 }
 
 export async function ensureMallCatalog() {
+  const catalogNames = mallCatalog.map((mall) => mall.name);
   for (const mall of mallCatalog) {
     const [existing] = await db.execute('SELECT id FROM malls WHERE name = ?', [mall.name]);
     let mallId = existing[0]?.id;
@@ -29,6 +30,11 @@ export async function ensureMallCatalog() {
         [mall.name, mall.address, mall.city, mall.openingHours, mall.description]
       );
       mallId = result.insertId;
+    } else {
+      await db.execute(
+        'UPDATE malls SET address = ?, city = ?, opening_hours = ?, description = ? WHERE id = ?',
+        [mall.address, mall.city, mall.openingHours, mall.description, mallId]
+      );
     }
     const [parking] = await db.execute('SELECT id FROM parking_facilities WHERE mall_id = ? LIMIT 1', [mallId]);
     if (!parking.length) {
@@ -36,19 +42,28 @@ export async function ensureMallCatalog() {
         'INSERT INTO parking_facilities (mall_id, name, total_bays, rate_description, operating_hours) VALUES (?, ?, ?, ?, ?)',
         [mallId, mall.parkingName, mall.totalBays, mall.rate, mall.openingHours]
       );
+    } else {
+      await db.execute(
+        'UPDATE parking_facilities SET name = ?, total_bays = ?, rate_description = ?, operating_hours = ? WHERE id = ?',
+        [mall.parkingName, mall.totalBays, mall.rate, mall.openingHours, parking[0].id]
+      );
     }
+  }
+  if (!catalogNames.length) return;
+  const placeholders = catalogNames.map(() => '?').join(', ');
+  const [obsolete] = await db.execute(`SELECT id FROM malls WHERE name NOT IN (${placeholders})`, catalogNames);
+  for (const row of obsolete) {
+    await db.execute('DELETE FROM mall_events WHERE mall_id = ?', [row.id]).catch(() => {});
+    await db.execute('DELETE FROM saved_malls WHERE mall_id = ?', [row.id]).catch(() => {});
+    await db.execute('DELETE FROM trip_plans WHERE mall_id = ?', [row.id]).catch(() => {});
+    await db.execute('DELETE FROM notifications WHERE mall_id = ?', [row.id]).catch(() => {});
+    await db.execute('DELETE FROM parking_facilities WHERE mall_id = ?', [row.id]).catch(() => {});
+    await db.execute('DELETE FROM interaction_logs WHERE mall_id = ?', [row.id]).catch(() => {});
+    await db.execute('DELETE FROM malls WHERE id = ?', [row.id]);
   }
 }
 
 export async function ensureTodayEvents() {
-  await db.execute(`CREATE TABLE IF NOT EXISTS mall_events (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    mall_id BIGINT UNSIGNED NOT NULL,
-    title VARCHAR(180) NOT NULL,
-    event_date DATE NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uniq_mall_event_day (mall_id, title, event_date)
-  )`);
   for (const event of mallEventCatalog) {
     const [malls] = await db.execute('SELECT id FROM malls WHERE name = ?', [event.mallName]);
     if (!malls[0]) continue;
@@ -81,27 +96,39 @@ export async function ensureAppTables() {
   )`);
   await db.execute(`ALTER TABLE interaction_logs
     MODIFY interaction_type ENUM('search', 'view', 'navigation', 'favourite', 'planning', 'arrival', 'trip_cancelled') NOT NULL`);
+  await db.execute(`CREATE TABLE IF NOT EXISTS mall_events (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    mall_id BIGINT UNSIGNED NOT NULL,
+    title VARCHAR(180) NOT NULL,
+    event_date DATE NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_mall_event_day (mall_id, title, event_date)
+  )`);
 }
 
 function sampleIntensity(name, hour, weekday) {
-  const busyMall = /Mid Valley|Pavilion|KLCC|1 Utama|Sunway Pyramid/i.test(name);
+  const busyLot = /Pyramid Indoor|Lagoon|Geo/i.test(name);
   const weekend = weekday === 0 || weekday === 6;
   const evening = hour >= 18 ? 3 : hour >= 14 ? 2 : 1;
-  return (busyMall ? 4 : 2) + evening + (weekend ? 2 : 0);
+  return (busyLot ? 4 : 2) + evening + (weekend ? 2 : 0);
 }
 
 export async function ensureHistoricalDemandSamples() {
+  const [malls] = await db.execute('SELECT id, name FROM malls');
+  if (!malls.length) return;
   const [[{ evening }]] = await db.execute(
     `SELECT COUNT(*) evening FROM interaction_logs
      WHERE user_id IS NULL AND HOUR(created_at) IN (19, 21)
        AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
   );
-  if (Number(evening) >= 80) return;
+  const [[{ covered }]] = await db.execute(
+    `SELECT COUNT(DISTINCT mall_id) covered FROM interaction_logs
+     WHERE user_id IS NULL AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
+  );
+  if (Number(evening) >= 80 && Number(covered) >= malls.length) return;
   await db.execute(
     `DELETE FROM interaction_logs WHERE user_id IS NULL AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
   );
-  const [malls] = await db.execute('SELECT id, name FROM malls');
-  if (!malls.length) return;
   const types = ['search', 'view', 'view', 'navigation', 'favourite', 'planning'];
   const rows = [];
   for (let dayShift = 3; dayShift <= 27; dayShift += 1) {

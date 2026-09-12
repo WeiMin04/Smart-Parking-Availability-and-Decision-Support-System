@@ -38,11 +38,11 @@ test('attaches a one-hour crowding-risk window', () => {
   assert.equal(demand.method, 'unique_decay_trip_pressure');
 });
 
-test('caps demand at 100 and recommends another mall', () => {
+test('caps demand at 100 and recommends another car park', () => {
   const demand = classifyDemand({ searches: 30, views: 30, navigationRequests: 30 });
   assert.equal(demand.score, 100);
   assert.equal(demand.level, 'very_high');
-  assert.match(recommendationText(demand), /Try another mall/i);
+  assert.match(recommendationText(demand), /Try another car park/i);
 });
 
 test('counts each signed-in user once per signal even if they click repeatedly', () => {
@@ -83,10 +83,11 @@ test('active trips add crowding and a cancel or expired dwell reduces it', () =>
   assert.ok(withCancel.score < withoutCancel.score);
 });
 
-test('leave-home decision is go now, wait, or try another mall', () => {
+test('leave-home decision is go now, wait, or try another car park', () => {
   assert.equal(leaveHomeDecision({ level: 'low' }, { level: 'low' }).action, 'go_now');
   assert.equal(leaveHomeDecision({ level: 'high' }, { level: 'moderate' }).action, 'wait');
   assert.equal(leaveHomeDecision({ level: 'very_high' }, { level: 'very_high' }).action, 'try_another');
+  assert.equal(leaveHomeDecision({ level: 'very_high' }, { level: 'very_high' }).label, 'Try another car park');
 });
 
 test('assigns confidence from unique users and event volume', () => {

@@ -613,6 +613,19 @@ footer span:last-child { font-size: .7rem; }
 .leave-decision.go_now { background: #dff3e8; }
 .leave-decision.wait { background: #f8ead6; }
 .leave-decision.try_another { background: #f8ddd8; }
+.admin-page .leave-decision { margin: 0 0 18px; }
+.admin-decision {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-style: normal;
+  font-weight: 600;
+  background: #efe4f8;
+}
+.admin-decision.go_now { background: #dff3e8; color: var(--low); }
+.admin-decision.wait { background: #f8ead6; color: var(--mid); }
+.admin-decision.try_another { background: #f8ddd8; color: var(--high); }
 .detail-panel > h3 { margin: 0 0 4px; font-size: .98rem; }
 .parking-row { display: flex; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .parking-row > span {
