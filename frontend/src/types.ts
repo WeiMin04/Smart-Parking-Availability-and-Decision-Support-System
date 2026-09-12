@@ -1,6 +1,6 @@
 export type DemandLevel = 'low' | 'moderate' | 'high' | 'very_high' | string;
 export type ConfidenceLevel = 'low' | 'medium' | 'high' | string;
-export type AuthMode = 'login' | 'register';
+export type AuthMode = 'login' | 'register' | 'reset';
 export type AppView = 'home' | 'saved' | 'notifications' | 'profile' | 'analytics' | 'dashboard';
 export type TripStatus = 'PLANNING' | 'NAVIGATING' | 'ARRIVED' | 'CANCELLED' | string;
 export type UserRole = 'driver' | 'admin' | string;

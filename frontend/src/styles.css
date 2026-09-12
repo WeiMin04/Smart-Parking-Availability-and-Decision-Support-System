@@ -721,6 +721,9 @@ footer span:last-child { font-size: .7rem; }
 }
 .auth-form input:focus { outline: 2px solid var(--gold); border-color: var(--copper); }
 .auth-error { margin: 4px 0 0; color: var(--high); font-size: .8rem; }
+.auth-info { margin: 4px 0 0; color: var(--ink); font-size: .8rem; }
+.forgot-link { justify-self: end; min-height: 36px; }
+.forgot-back { display: block; margin: 12px auto 0; }
 .auth-form .navigate-button { margin-top: 12px; }
 
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }

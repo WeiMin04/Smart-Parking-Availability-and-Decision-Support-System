@@ -157,23 +157,40 @@ function MallCard({ mall, saved, onToggleSaved, onOpen }: { mall: Mall; saved: b
 
 function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode; onModeChange: (mode: AuthMode) => void; onClose: () => void; onSuccess: (session: Session) => void }) {
   const isRegister = mode === 'register';
+  const isReset = mode === 'reset';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  useEffect(() => { setError(''); }, [mode]);
+  useEffect(() => {
+    setError('');
+    setInfo('');
+    setPassword('');
+    setConfirmPassword('');
+  }, [mode]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError('');
+    setInfo('');
     if (isRegister && !name.trim()) return setError('Enter your name.');
     if (!email.trim()) return setError('Enter your email.');
     if (password.length < 8) return setError('Use a password with at least 8 characters.');
-    if (isRegister && password !== confirmPassword) return setError('Passwords do not match.');
+    if ((isRegister || isReset) && password !== confirmPassword) return setError('Passwords do not match.');
     setSubmitting(true);
     try {
+      if (isReset) {
+        const response = await apiFetch('/auth/reset-password', { method: 'POST', body: JSON.stringify({ email, newPassword: password }) });
+        const data = await readJson<{ message?: string }>(response);
+        if (!response.ok) throw new Error(data.message || 'Unable to reset your password.');
+        setPassword('');
+        setConfirmPassword('');
+        setInfo(data.message || 'Your password was reset. Sign in with the new password.');
+        return;
+      }
       const path = isRegister ? '/auth/register' : '/auth/login';
       const body = isRegister ? { name: name.trim(), email, password } : { email, password };
       const response = await apiFetch(path, { method: 'POST', body: JSON.stringify(body) });
@@ -192,13 +209,17 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode
       <div className="detail-panel auth-panel">
         <button className="dialog-close" onClick={onClose} aria-label="Close sign in">{icon('close', 20)}</button>
         <span className="auth-icon">{icon('user', 22)}</span>
-        <p className="overline">{isRegister ? 'NEW DRIVER ACCOUNT' : 'WELCOME BACK'}</p>
-        <h2 id="auth-dialog-title">{isRegister ? 'Create your account' : 'Sign in to Parkwise'}</h2>
-        <p className="auth-lead">Signed-in activity is used to personalise recommendations and demand-change alerts.</p>
-        <div className="auth-tabs" role="tablist">
-          <button type="button" className={!isRegister ? 'active' : ''} onClick={() => onModeChange('login')}>Sign in</button>
-          <button type="button" className={isRegister ? 'active' : ''} onClick={() => onModeChange('register')}>Create account</button>
-        </div>
+        <p className="overline">{isReset ? 'RESET PASSWORD' : isRegister ? 'NEW DRIVER ACCOUNT' : 'WELCOME BACK'}</p>
+        <h2 id="auth-dialog-title">{isReset ? 'Forgot your password?' : isRegister ? 'Create your account' : 'Sign in to Parkwise'}</h2>
+        <p className="auth-lead">{isReset
+          ? 'Enter the email on your account and choose a new password. This prototype resets it in the app (no email is sent).'
+          : 'Signed-in activity is used to personalise recommendations and demand-change alerts.'}</p>
+        {!isReset && (
+          <div className="auth-tabs" role="tablist">
+            <button type="button" className={!isRegister ? 'active' : ''} onClick={() => onModeChange('login')}>Sign in</button>
+            <button type="button" className={isRegister ? 'active' : ''} onClick={() => onModeChange('register')}>Create account</button>
+          </div>
+        )}
         <form className="auth-form" onSubmit={submit}>
           {isRegister && <>
             <label htmlFor="auth-name">Name</label>
@@ -206,15 +227,24 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode
           </>}
           <label htmlFor="auth-email">Email</label>
           <input id="auth-email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" />
-          <label htmlFor="auth-password">Password</label>
-          <input id="auth-password" type="password" autoComplete={isRegister ? 'new-password' : 'current-password'} value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters" />
-          {isRegister && <>
+          <label htmlFor="auth-password">{isReset ? 'New password' : 'Password'}</label>
+          <input id="auth-password" type="password" autoComplete={isRegister || isReset ? 'new-password' : 'current-password'} value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters" />
+          {(isRegister || isReset) && <>
             <label htmlFor="auth-confirm">Confirm password</label>
             <input id="auth-confirm" type="password" autoComplete="new-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} placeholder="Re-enter your password" />
           </>}
+          {!isRegister && !isReset && (
+            <button type="button" className="text-link forgot-link" onClick={() => onModeChange('reset')}>Forgot password?</button>
+          )}
           {error && <p className="auth-error" role="alert">{error}</p>}
-          <button className="navigate-button" type="submit" disabled={submitting}>{submitting ? 'Please wait…' : isRegister ? 'Create account' : 'Sign in'} {icon('arrow', 18)}</button>
+          {info && <p className="auth-info" role="status">{info}</p>}
+          <button className="navigate-button" type="submit" disabled={submitting}>
+            {submitting ? 'Please wait…' : isReset ? 'Reset password' : isRegister ? 'Create account' : 'Sign in'} {icon('arrow', 18)}
+          </button>
         </form>
+        {isReset && (
+          <button type="button" className="text-link forgot-back" onClick={() => onModeChange('login')}>Back to sign in</button>
+        )}
       </div>
     </aside>
   );

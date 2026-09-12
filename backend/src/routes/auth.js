@@ -30,6 +30,19 @@ router.post('/login', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.post('/reset-password', async (req, res, next) => {
+  try {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const newPassword = String(req.body.newPassword || '');
+    if (!email) return res.status(400).json({ message: 'Enter the email on your account.' });
+    if (newPassword.length < 8) return res.status(400).json({ message: 'Use a new password with at least 8 characters.' });
+    const [rows] = await db.execute('SELECT id FROM users WHERE email = ?', [email]);
+    if (!rows[0]) return res.status(404).json({ message: 'No account with that email. Create an account instead.' });
+    await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [await bcrypt.hash(newPassword, 12), rows[0].id]);
+    res.json({ message: 'Your password was reset. Sign in with the new password.' });
+  } catch (error) { next(error); }
+});
+
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
     const [rows] = await db.execute('SELECT id, name, email, role FROM users WHERE id = ?', [req.user.id]);

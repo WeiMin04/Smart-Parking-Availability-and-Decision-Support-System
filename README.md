@@ -246,6 +246,7 @@ After sign-in, the UI is organised around Explore, Saved, and Alerts.
 **Account**
 
 - Register (name, email, password at least 8 characters) or log in
+- Forgot password on the sign-in dialog (in-app reset by email; this prototype does not send mail)
 - JWT session (7 days)
 - Update display name; change password (current password required)
 
@@ -338,6 +339,8 @@ Base URL (local): `http://localhost:4000/api`
 | --- | --- | --- |
 | GET | `/health` | Process is up |
 | POST | `/auth/register`, `/auth/login` | Create session |
+| POST | `/auth/reset-password` | Forgot-password reset by email (no mailbox) |
+| POST | `/auth/reset-password` | Forgot-password reset by email (no mailbox) |
 | GET | `/auth/me` | Current user |
 | PATCH | `/auth/profile`, `/auth/password` | Account updates |
 | GET | `/malls` | List / filter malls with last-hour crowding risk |
