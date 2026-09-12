@@ -1,232 +1,118 @@
 # Smart Parking Availability and Decision Support System
 
-> **Project status:** Development  
-> **Academic project:** Capstone Project 2
+A Computer Science capstone prototype that helps drivers choose when and where to park at Klang Valley shopping malls.
 
-## Overview
+The app does **not** use sensors, cameras, or live bay occupancy. It estimates **parking interest (PDI)** from what people do in the app today, then uses that estimate for recommendations, alternatives, and demand-change alerts.
 
-The Smart Parking Availability and Decision Support System is a proposed web-based system that supports drivers in making better parking-related decisions when visiting shopping malls.
+## What it does
 
-Rather than relying on physical parking sensors, cameras, or real-time occupancy hardware, the system focuses on user interaction data. It records activities such as mall searches, parking-information views, page visits, and navigation requests. These behavioural signals will be analysed to estimate parking demand and support personalised recommendations and notifications.
+Drivers can:
 
-The project combines parking information management, user behaviour analytics, parking-demand estimation, and decision-support functions in one web application.
+- Register, sign in, update their profile, and change their password
+- Search 28 Klang Valley malls and view parking information
+- See today’s estimated demand score and an explainable breakdown
+- Save favourite malls
+- Plan a trip, start navigation, confirm arrival, or cancel (one active trip at a time)
+- Get personalised “for you” suggestions and demand-change notifications
 
-## Problem Background
+Demand is an **interest estimate**, not a claim that a bay is free. Arrival is user-confirmed and is **not** counted as occupancy.
 
-Finding parking at busy shopping malls can be time-consuming and frustrating. Many smart-parking solutions depend on costly hardware such as sensors, cameras, RFID systems, or IoT devices to monitor real-time parking occupancy.
+## Parking Demand Index (PDI)
 
-This project explores an alternative approach: using interaction data collected from a web application to understand interest and potential parking demand. By analysing how users search for and engage with parking information, the system aims to provide useful estimated demand levels and decision-oriented guidance.
+Each mall’s score is calculated from **today’s** logged interactions in Malaysia time (`Asia/Kuala_Lumpur`). The count **starts from zero at midnight**. Yesterday’s searches and views do not carry over.
 
-## Objectives
-
-- Develop a web-based system for users to search and view parking information for shopping malls.
-- Record relevant user interactions for behavioural analysis.
-- Analyse user behaviour and historical interaction patterns.
-- Estimate parking demand based on collected interaction data.
-- Provide personalised parking recommendations using estimated demand and user preferences.
-- Notify users when substantial changes in estimated parking demand occur.
-- Provide administrative functions for managing mall, parking, user, and related system information.
-
-## Planned Features and Modules
-
-### Driver/User Features
-
-- Account registration and login
-- User profile management
-- Shopping mall search
-- Mall and parking-information viewing
-- Parking-demand information viewing
-- Navigation-request logging
-- Personalised parking recommendations
-- Demand-change notifications
-- Favourite parking or mall preferences, where applicable
-
-### Administrator Features
-
-- Administrator login and access control
-- User management
-- Shopping mall management
-- Parking-information management
-- Promotion management
-- Interaction-log monitoring
-- Parking-demand and analytics viewing
-
-### Intelligent Decision-Support Features
-
-- User interaction logging
-- Behaviour analysis
-- Parking-demand estimation
-- Demand-level classification or presentation
-- Recommendation generation based on user preferences and estimated demand
-- Notification generation when demand changes satisfy defined conditions
-
-## System Concept
-
-```text
-Driver Interaction
-(Search, View, Navigation Request)
-                |
-                v
-       Interaction Data Storage
-                |
-                v
-      Behaviour Analysis and
-      Parking-Demand Estimation
-                |
-                v
-       Decision-Support Logic
-          |              |
-          v              v
- Recommendation     Notification
-```
-
-The system is designed to estimate demand, not to claim real-time physical parking occupancy. Estimated availability and demand may differ from actual parking conditions because the project does not use sensor-based occupancy data.
-
-## High-Level Architecture
-
-```text
-+-----------------------------------------------+
-| Presentation Layer                            |
-| React.js web application                      |
-+-------------------------+---------------------+
-                          |
-+-------------------------v---------------------+
-| Application Layer                             |
-| Node.js and Express.js API                    |
-+-------------+-------------------+-------------+
-              |                   |
-+-------------v-----+   +---------v------------+
-| Parking Services  |   | Interaction Analytics |
-+-------------+-----+   +---------+------------+
-              |                   |
-              +----------+--------+
-                         |
-              +----------v-----------+
-              | Demand Estimation    |
-              | and Decision Support |
-              +----------+-----------+
-                         |
-              +----------v-----------+
-              | Data Management      |
-              | MySQL Database       |
-              +----------------------+
-```
-
-## Technology Stack
-
-| Area | Planned Technology |
+| Signal | Weight |
 | --- | --- |
-| Frontend | React.js |
-| Backend | Node.js |
-| API framework | Express.js |
-| Database | MySQL |
-| Intelligent component | Behaviour analytics and parking-demand estimation approach to be finalised during implementation |
-| Version control | Git and GitHub |
+| Search | × 2 |
+| View | × 3 |
+| Navigation | × 7 |
+| Favourite | × 1 |
 
-## Scope
+`PDI = min(100, round(weighted total))`
 
-The project will focus on a web-based prototype that manages parking-related information for shopping malls and uses recorded user interactions to support estimated parking-demand decisions.
+| Score | Band |
+| --- | --- |
+| 0–24 | Low |
+| 25–59 | Moderate |
+| 60–79 | High |
+| 80–100 | Very high |
 
-In scope:
+Planning, arrival, and trip cancellation are stored as behaviour records. They are **not** part of the PDI formula. Personal ranking can still use a longer history of the four PDI signals so recommendations stay useful after a daily reset.
 
-- Web-based user and administrator interfaces
-- Mall and parking-information management
-- User interaction recording
-- Behaviour analysis and demand estimation
-- Recommendation and notification functions
-- Functional, integration, usability, and decision-support evaluation
+## Out of scope
 
-## Limitations
+These items are not part of the current driver prototype (even if they appeared in earlier plans):
 
-- The system does not use physical parking sensors, cameras, RFID devices, or parking barriers.
-- It does not provide guaranteed real-time parking occupancy.
-- Demand estimates depend on the quantity and quality of collected user interaction data.
-- Recommendations and notifications are decision-support outputs; users remain responsible for their final parking decisions.
-- The prediction or analytics method will be selected and evaluated during development rather than assumed in advance.
+- Administrator dashboards or mall/parking/user CRUD screens
+- Promotion management
+- Machine-learning training, notebooks, or a separate `ml/` pipeline
+- GPS-verified arrival or physical occupancy
 
-## Planned Repository Structure
+A protected `GET /api/admin/analytics` endpoint exists for a seven-day interaction summary. There is no admin UI for it yet.
+
+## Architecture
 
 ```text
-smart-parking-decision-support-system/
-|
-├── frontend/                 # React.js application
-├── backend/                  # Node.js and Express.js application
+React (Vite)  -->  Express API  -->  MySQL (smart_parking)
+                      |
+                      +-- interaction logs (today) --> PDI
+                      +-- saved malls, trip plans, notifications
+```
+
+## Repository layout
+
+```text
+├── frontend/                 # React + Vite driver app
+├── backend/                  # Express API
 ├── database/
 │   ├── schema/               # MySQL schema scripts
-│   ├── seed/                 # Development sample data
-│   └── scripts/              # Database utilities
-├── ml/
-│   ├── data/                 # Approved/de-identified analysis data
-│   ├── notebooks/            # Analysis experiments
-│   ├── models/               # Model artefacts, if applicable
-│   └── scripts/              # Data-processing and estimation scripts
-├── docs/
-│   ├── requirements/
-│   ├── use-cases/
-│   ├── system-design/
-│   ├── database/
-│   ├── ui-design/
-│   └── dss/
-├── tests/
+│   └── seed/                 # Mall and parking seed data
+├── docs/                     # Design and enhancement notes
 ├── .env.example
-├── .gitignore
 └── README.md
 ```
 
-> The structure may be refined as the design and implementation progress.
-
-## Development Phases
-
-1. Requirement refinement  
-2. System design: use cases, workflows, database design, UI/UX design, and architecture  
-3. Development environment setup  
-4. Core web-system development  
-5. User-interaction logging  
-6. Data preparation and behaviour analysis  
-7. Parking-demand estimation development and evaluation  
-8. Decision-support, recommendation, and notification integration  
-9. System testing and evaluation  
-10. Final documentation and presentation  
-
-## Setup and Installation
+## Setup
 
 ### Prerequisites
-
-Planned requirements:
 
 - Node.js and npm
 - MySQL Server
 - Git
 
-### Clone the Repository
+### Clone
 
 ```bash
-git clone <repository-url>
-cd smart-parking-decision-support-system
+git clone https://github.com/WeiMin04/Smart-Parking-Availability-and-Decision-Support-System.git
+cd Smart-Parking-Availability-and-Decision-Support-System
 ```
 
-### Database setup
-
-Create the database and tables, then load development data:
+### Database
 
 ```bash
 mysql -u root -p < database/schema/001_initial.sql
 mysql -u root -p < database/seed/001_malls.sql
 ```
 
-### Backend setup
+Copy `.env.example` to `.env` at the **repository root** and set `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and `JWT_SECRET`. Use `DB_HOST=127.0.0.1` if `localhost` fails on macOS (socket vs TCP).
+
+On startup the API also:
+
+- Creates `saved_malls` and `trip_plans` if they are missing
+- Inserts any malls from the catalog that are not already in the database
+
+### Backend
 
 ```bash
-cp .env.example .env
-# Update the database settings and JWT_SECRET in .env
 cd backend
 npm install
-npm run dev
+npm start
 ```
 
-The API runs on `http://localhost:4000` by default. Check it with `GET /api/health`.
+API: `http://localhost:4000`  
+Health check: `GET /api/health`
 
-### Frontend setup
+### Frontend
 
 ```bash
 cd frontend
@@ -234,79 +120,46 @@ npm install
 npm run dev
 ```
 
-Vite prints the local URL (normally `http://localhost:5173`). Set `VITE_API_URL` only if the API uses a different address.
+Vite prints the local URL (usually `http://localhost:5173`). Set `VITE_API_URL` only if the API is not at `http://localhost:4000/api`.
 
-Do not commit `.env` files, passwords, API keys, or other credentials to GitHub.
+Do not commit `.env` files or credentials.
 
-## Usage
+## Typical driver flow
 
-Current user flow:
+1. Register or sign in.
+2. Search a mall or city (search is logged as interest).
+3. Open parking information (view is logged; demand breakdown is shown).
+4. Save a mall, plan a trip, start navigation, or confirm arrival.
+5. Use recommendations and alerts as guidance; the final parking decision stays with the driver.
 
-1. Register or log in.
-2. Search for a shopping mall.
-3. View mall and parking information.
-4. View estimated demand and parking information.
-5. Request navigation and receive a decision-support recommendation.
+## Tests
 
-## Current implementation notes
+```bash
+cd backend
+npm test
+```
 
-- Demand is an **interest estimate**, calculated from the last two hours of searches, views, favourites, and navigation requests. It does not represent sensor-derived or guaranteed occupancy.
-- `POST /api/malls/:id/interactions` stores behavioural signals. The public UI already records views and navigation requests.
-- Authentication endpoints are available at `/api/auth/register` and `/api/auth/login`; admin analytics is protected at `/api/admin/analytics`.
-- The next development increments are profile/favourite UI, administration screens, scheduled demand-change notifications, and evaluation with representative interaction data.
-
-Planned administrator flow:
-
-1. Log in with an administrator account.
-2. Manage shopping malls, parking information, users, and promotions.
-3. Review interaction data and estimated demand information.
+This checks PDI weighting and classification (including the proposal example of score 76 as high demand).
 
 ## Documentation
 
-The project documentation will include:
+| File | Contents |
+| --- | --- |
+| `docs/Smart_Parking_Implementation_Blueprint.md` | Broader product/design blueprint |
+| `docs/Smart_Parking_Behaviour_Data_Accuracy_Enhancement.md` | Behaviour-data and trip-plan notes |
+| `docs/system-design/mvp.md` | Early MVP API notes |
 
-- Requirements Specification
-- Use Case Specification
-- System Module Specification
-- System Workflow Specification
-- Database Design and ERD
-- UI/UX Design Specification
-- System Architecture Design
-- Behaviour-Driven Decision Support System Design
-- Test Plan and Test Results
-- Evaluation Materials
+Where a design document disagrees with this README, **the running app is the source of truth** (daily PDI window, driver UI, no admin screens).
 
-These documents will be maintained in the `docs/` directory where appropriate.
-
-## Testing and Evaluation
-
-The system is planned to be evaluated through:
-
-- **Functional testing** — verifies that each system feature performs as required.
-- **Integration testing** — verifies communication between the frontend, backend, database, analytics, and decision-support components.
-- **Usability evaluation** — assesses whether users can understand and use the system effectively.
-- **Demand-estimation evaluation** — assesses the selected estimation approach using appropriate data and criteria.
-- **Decision-support evaluation** — verifies that recommendations and notifications follow the defined rules and intended system behaviour.
-
-## Development Notes
-
-- This repository is currently in the development stage.
-- Planned features must not be treated as completed features until they are implemented and tested.
-- Commit changes regularly with clear messages.
-- Keep sensitive values in local `.env` files only.
-- Do not commit `node_modules/`, credentials, private user data, or generated files that should be ignored.
-- Changes to requirements, database design, and decision-support rules should be documented before implementation where possible.
-
-## Academic Information
+## Academic information
 
 | Item | Details |
 | --- | --- |
 | Project title | Smart Parking Availability and Decision Support System |
 | Programme | Computer Science Capstone Project 2 |
-| Project type | University academic project |
-| Current stage | Development |
-| Repository purpose | Source code, project documentation, database scripts, and development records |
+| Type | University academic prototype |
+| Repository | Source code, database scripts, and project notes |
 
 ## License
 
-This repository is currently intended for academic use. No open-source licence has been selected at this stage.
+Intended for academic use. No open-source licence has been selected.

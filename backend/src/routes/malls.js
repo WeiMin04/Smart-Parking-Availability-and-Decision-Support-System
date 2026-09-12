@@ -2,18 +2,11 @@ import { Router } from 'express';
 import { db } from '../config/db.js';
 import { attachOptionalUser, requireAuth } from '../middleware/auth.js';
 import { findActiveTrip } from '../services/trips.js';
-import { alternativeReasons, countsFromRow, demandFromCounts, recommendationText } from '../services/demand.js';
+import { alternativeReasons, demandFor, recommendationText } from '../services/demand.js';
 
 const router = Router();
 async function logInteraction(userId, mallId, type) {
   await db.execute('INSERT INTO interaction_logs (user_id, mall_id, interaction_type) VALUES (?, ?, ?)', [userId || null, mallId, type]);
-}
-async function demandFor(mallId) {
-  const [rows] = await db.execute(`SELECT
-    SUM(interaction_type = 'search') searches, SUM(interaction_type = 'view') views,
-    SUM(interaction_type = 'navigation') navigationRequests, SUM(interaction_type = 'favourite') favourites
-    FROM interaction_logs WHERE mall_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 2 HOUR)`, [mallId]);
-  return demandFromCounts(countsFromRow(rows[0]));
 }
 
 async function preferenceMap(userId) {

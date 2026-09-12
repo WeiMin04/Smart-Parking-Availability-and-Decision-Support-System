@@ -1,3 +1,5 @@
+import { db } from '../config/db.js';
+
 const LEVELS = [
   { max: 24, level: 'low', label: 'Low demand' },
   { max: 59, level: 'moderate', label: 'Moderate demand' },
@@ -26,9 +28,19 @@ export function demandFromCounts(counts) {
   return {
     ...classifyDemand(counts),
     counts,
-    windowHours: 2,
+    window: 'today',
+    timezone: 'Asia/Kuala_Lumpur',
     calculatedAt: new Date().toISOString()
   };
+}
+
+export async function demandFor(mallId) {
+  const [rows] = await db.execute(`SELECT
+    SUM(interaction_type = 'search') searches, SUM(interaction_type = 'view') views,
+    SUM(interaction_type = 'navigation') navigationRequests, SUM(interaction_type = 'favourite') favourites
+    FROM interaction_logs
+    WHERE mall_id = ? AND created_at >= CURDATE()`, [mallId]);
+  return demandFromCounts(countsFromRow(rows[0]));
 }
 
 export function alternativeReasons({ currentDemand, alternative, hasHistory, compareDemand = true, plannedTrip = false }) {
