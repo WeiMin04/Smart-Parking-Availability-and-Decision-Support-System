@@ -789,7 +789,8 @@ function App() {
                     : captureScreen === 'events' ? 'events'
                       : captureScreen === 'users' ? 'users'
                         : captureScreen === 'admin-profile' ? 'profile'
-                          : 'dashboard'
+                          : captureScreen === 'mall-insight' ? 'mall'
+                            : 'dashboard'
         }
       />
     );

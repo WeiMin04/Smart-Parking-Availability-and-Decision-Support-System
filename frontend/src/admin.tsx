@@ -878,7 +878,7 @@ function AdminProfilePage({ user, token, onUpdated, onNotice }: { user: User; to
 
 export function AdminApp({ user, token, notice, onNotice, onSignOut, onUpdated, initialView = 'dashboard' }: { user: User; token: string | null; notice: string; onNotice: (notice: string) => void; onSignOut: () => void; onUpdated: (session: Session) => void; initialView?: AdminView }) {
   const [view, setView] = useState<AdminView>(initialView);
-  const [mallId, setMallId] = useState<number | null>(null);
+  const [mallId, setMallId] = useState<number | null>(initialView === 'mall' ? 1 : null);
 
   function go(next: AdminView, id?: number | null) {
     setView(next);
