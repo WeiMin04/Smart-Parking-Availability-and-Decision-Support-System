@@ -2,7 +2,7 @@
 
 > Computer Science Capstone Project 2 · academic web prototype · Sunway City car parks
 
-Parkwise is a **decision-support** web application for drivers. It helps you decide *whether now is a sensible time to visit a mall for parking*, based on how much interest other app users are showing **today**.
+Parkwise is a **decision-support** web application for drivers in **Sunway City**. It helps you decide *whether now is a sensible time to leave for a car park*, based on how much interest other app users are showing **today**. The catalog is not malls only: it includes shopping malls, a theme park, a hospital, university campuses, an office tower, a hotel, and BRT park-and-ride.
 
 It is **not** a live parking-lot occupancy system. There are no sensors, cameras, RFID readers, or barrier feeds. The number you see is a **crowding-risk score** (Parking Demand Index, or PDI), not a count of empty bays.
 
@@ -30,14 +30,14 @@ It is **not** a live parking-lot occupancy system. There are no sensors, cameras
 
 ## Why this project exists
 
-Finding parking at busy Malaysian shopping malls is often uncertain. Many “smart parking” products try to solve this with hardware: bay sensors, cameras, or IoT counters. Those approaches are expensive to install and maintain, and they are outside the realistic scope of a capstone prototype.
+Finding parking in **Sunway City** is often uncertain: malls, campuses, offices, the hospital, and park-and-ride all compete for the same short drive. Many “smart parking” products try to solve this with hardware: bay sensors, cameras, or IoT counters. Those approaches are expensive to install and maintain, and they are outside the realistic scope of a capstone prototype.
 
 This project takes a different route that is still useful for **decision support**:
 
-- Publish mall and parking *information* (address, hours, bay counts, typical rates).
+- Publish car-park *information* (address, hours, layout, bay counts, published rates).
 - Record *behaviour* in the application (search, view, save, navigate).
-- Convert today’s collective behaviour into a simple demand band (low → very high).
-- Recommend quieter alternatives and warn you if estimated demand jumps while you still have a planned trip.
+- Convert today’s collective behaviour into a simple crowding-risk band (low → very high).
+- Recommend quieter **nearby Sunway City lots** and warn you if estimated demand jumps while you still have a planned trip.
 
 The goal is not to promise an empty space. The goal is to give drivers a **transparent, explainable estimate of interest** so they can choose a better time or **another nearby Sunway City car park**.
 
@@ -53,7 +53,7 @@ The goal is not to promise an empty space. The goal is to give drivers a **trans
 | Trip planning with user-confirmed arrival | GPS proof that you parked |
 | Decision support (you still decide) | Automatic booking or payment |
 
-If two people open the same mall at the same moment, they see the **same mall-level crowding-risk score**. Personalisation only changes *which malls are suggested to you*, not the shared score.
+If two people open the same car park at the same moment, they see the **same lot-level crowding-risk score**. Personalisation only changes *which nearby lots are suggested to you*, not the shared score.
 
 ---
 
@@ -84,7 +84,7 @@ End-to-end, the prototype is a loop of **observe → estimate → advise → (op
 
 ### 1. Information layer
 
-The database stores **facts about car parks** that do not come from sensors: name, address, hours, description, approximate bay count, a **parking rate** copied from official operator pages (September 2026), and a short **layout** line. The catalog is a **Sunway City case study** with **11 nearby car parks**. Bay counts are still approximate. Rates may change on site. If indoor Pyramid looks busy, the app can suggest Square, Lagoon, or Geo instead of sending the driver across Klang Valley.
+The database stores **facts about car parks** that do not come from sensors: name, address, hours, description, approximate bay count, a **parking rate** copied from official operator pages (September 2026), and a short **layout** line. The catalog is a **Sunway City case study** with **11 nearby car parks**: Pyramid indoor/outdoor, Lagoon, Geo Avenue, Sunway Square Mall, Sunway Medical Centre, Sunway University, Monash University, BRT Park & Ride (SunU–Monash), Resort Hotel, and Menara Sunway. Bay counts are still approximate. Rates may change on site. If indoor Pyramid looks busy, the app can suggest Square, Lagoon, Geo, a campus lot, or BRT instead of sending the driver across Klang Valley.
 
 Sources used for rates: [Sunway Pyramid FAQ](https://www.sunwaypyramid.com/faq) and [Getting Here](https://www.sunwaypyramid.com/getting-here); [Sunway Square FAQ](https://www.sunwaysquare.com/mall/faq); [Parking in Sunway City KL](https://www.sunway.city/kualalumpur/parking-in-sunway-city-kl/) (Geo, Menara, Resort, SunMed, University, BRT); [Sunway University getting here](https://sunwayuniversity.edu.my/SAFE2026/getting-sunway-city); [Sunway Lagoon FAQ](https://sunwaylagoon.com/frequently-asked-questions/) (no own tariff; directs to Pyramid and Resort). Monash Malaysia does not publish a public campus visitor tariff.
 
@@ -94,14 +94,14 @@ When you use the app, selected actions are written to `interaction_logs`. Those 
 
 ### 3. Estimation layer
 
-For each mall, the API counts **unique users** in the last hour, applies time decay, adds trip pressure, caps the result at 100, and maps it to a crowding-risk band. The mall dialog shows the breakdown so the score is inspectable.
+For each car park, the API counts **unique users** in the last hour, applies time decay, adds trip pressure, caps the result at 100, and maps it to a crowding-risk band. The lot dialog shows the breakdown so the score is inspectable.
 
 ### 4. Decision-support layer
 
-- **Recommendation text** matches the band (for example, high demand suggests another time or mall).
-- **Alternatives** are other malls ranked by your preference and their current PDI.
-- **For you** on the home page uses the same ranking, and can switch to *trip alternatives* if your planned mall is already high / very high.
-- **Notifications** fire when an interaction causes that mall’s band to rise into high or very high.
+- **Recommendation text** matches the band (for example, high demand suggests waiting or trying another nearby lot).
+- **Alternatives** are other Sunway City car parks ranked by your preference and their current PDI.
+- **For you** on the home page uses the same ranking, and can switch to *trip alternatives* if your planned lot is already high / very high.
+- **Notifications** fire when an interaction causes that car park’s band to rise into high or very high.
 
 You remain responsible for the final parking decision.
 
@@ -140,7 +140,7 @@ Trip pressure can raise **or lower** the score:
 | Trip state | Effect | Why |
 | --- | --- | --- |
 | PLANNING or NAVIGATING | +8 each | Someone is heading there now |
-| ARRIVED within 2 hours | +5 each | Likely still at the mall (dwell heuristic) |
+| ARRIVED within 2 hours | +5 each | Likely still at the destination (dwell heuristic) |
 | CANCELLED in the last hour | −4 each | They are not going; crowding proxy falls |
 | ARRIVED more than 2 hours ago | 0 | Assumed visit pressure has faded; no car-out sensor |
 
@@ -177,11 +177,11 @@ If **eight unique people searched, ten viewed, four started navigation, and two 
 
 ## Decision support: recommendations and alternatives
 
-PDI is **shared** (mall-level, last hour). Ranking is **personal**.
+PDI is **shared** (car-park level, last hour). Ranking is **personal**.
 
 ### Preference score (you, last 30 days)
 
-For signed-in users, the API sums the same four PDI weights on *your* logs from the last 30 days, grouped by mall. That preference is **not** reset at midnight, so “malls you actually use” still influence suggestions after a quiet morning.
+For signed-in users, the API sums the same four PDI weights on *your* logs from the last 30 days, grouped by car park. That preference is **not** reset at midnight, so “lots you actually use” still influence suggestions after a quiet morning.
 
 ### Ranking rule
 
@@ -189,7 +189,7 @@ For signed-in users, the API sums the same four PDI weights on *your* logs from 
 DecisionScore prefers quieter crowding risk, then your preference, trip match, and funnel quality
 ```
 
-Higher preference pulls a mall up; higher demand today pushes it down. The home page and alternative cards usually show the **top two** after this sort.
+Higher preference pulls a car park up; higher demand today pushes it down. The home page and alternative cards usually show the **top two** after this sort.
 
 ### Cold start
 
@@ -199,10 +199,10 @@ If you have no recent PDI signals, suggestions are explained as demand-only (“
 
 Alternative cards can include phrases such as:
 
-- Lower estimated demand than this mall
+- Lower estimated demand than this car park
 - Matches your previous parking interest
-- A quieter alternative based on recent application activity
-- Suitable alternative for your planned trip (when you already have a trip and that mall is high / very high)
+- A quieter nearby car park based on recent application activity
+- Suitable alternative for your planned trip (when you already have a trip and that lot is high / very high)
 
 ---
 
@@ -225,17 +225,17 @@ PLANNING  --Start navigation-->  NAVIGATING  --I've arrived-->  ARRIVED
 | Start navigation | Moves to `NAVIGATING`, logs unique `navigation` (**in PDI**, + inbound) |
 | I’ve arrived | Allowed only from `NAVIGATING`; dwell proxy (+5) for 2 hours, then 0 |
 | Cancel trip | Ends the plan; cancelled relief (−4) in the last hour |
-| Plan a different mall while one trip is active | Conflict dialog; you may replace the old trip |
+| Plan a different car park while one trip is active | Conflict dialog; you may replace the old trip |
 
-The home page **CURRENT TRIP** panel follows this lifecycle. If demand at the planned mall rises into high / very high, alerts and alternatives can refer to that trip.
+The home page **CURRENT TRIP** panel follows this lifecycle. If demand at the planned car park rises into high / very high, alerts and alternatives can refer to that trip.
 
 ---
 
 ## Notifications
 
-Demand-change alerts are created when a **new PDI-eligible interaction** makes that mall’s **band** move up into **high** or **very high** (not for small score changes inside the same band).
+Demand-change alerts are created when a **new PDI-eligible interaction** makes that car park’s **band** move up into **high** or **very high** (not for small score changes inside the same band).
 
-If you have an active trip to that mall, the message is stronger: your planned trip may be affected and you may want an alternative.
+If you have an active trip to that car park, the message is stronger: your planned trip may be affected and you may want an alternative.
 
 The Alerts page and the header bell list these messages. You can mark them read. They are decision support, not a live occupancy alarm.
 
@@ -254,19 +254,19 @@ After sign-in, the UI is organised around Explore, Saved, and Alerts.
 
 **Explore**
 
-- Search by mall name or city (this **logs a search** on every matching mall)
+- Search by car-park name or city (this **logs a search** on every matching lot)
 - Popular chips (Pyramid, Square, Lagoon, Geo, Monash, BRT, University, Menara)
-- Mall cards with today’s demand chip, interest score, and parking rate
-- Mall dialog: hours, layout, **rate**, parking facilities, PDI breakdown, alternatives, trip actions
+- Car-park cards with today’s demand chip, crowding-risk score, and parking rate
+- Lot dialog: hours, layout, **rate**, parking facilities, PDI breakdown, nearby alternatives, trip actions
 - Bookmark / unbookmark (favourite is logged when saving)
 
 **Saved**
 
-- List of bookmarked malls with current demand
+- List of bookmarked Sunway City car parks with current crowding risk
 
 **Alerts**
 
-- Demand-change notifications for malls you interact with
+- Demand-change notifications for car parks you interact with
 
 Unauthenticated visitors see a landing explanation and are asked to sign in before using the planner.
 
@@ -307,14 +307,14 @@ Signed-in **administrators** (`role: admin`) open the Parkwise Admin dashboard i
 | Table | Role |
 | --- | --- |
 | `users` | Driver and administrator accounts; bcrypt password hashes |
-| `malls` | Mall directory |
-| `parking_facilities` | Parking notes attached to a mall, including bay count, rates, hours, and layout (levels / indoor vs outdoor) |
+| `malls` | Car-park directory (table name is historical; rows are Sunway City lots, not malls only) |
+| `parking_facilities` | Parking notes attached to a lot: bay count, published rates, hours, and layout (levels / indoor vs outdoor) |
 | `interaction_logs` | Behaviour used for PDI and preference |
 | `saved_malls` | Favourites |
 | `trip_plans` | Plan / navigate / arrive / cancel |
 | `notifications` | Demand-change messages |
 
-On API startup the server also ensures `saved_malls` and `trip_plans` exist, extends interaction types for trip events, and inserts any missing malls from `backend/src/config/mallCatalog.js`.
+On API startup the server also ensures `saved_malls` and `trip_plans` exist, extends interaction types for trip events, and inserts any missing car parks from `backend/src/config/mallCatalog.js`.
 
 ---
 
@@ -342,15 +342,14 @@ Base URL (local): `http://localhost:4000/api`
 | GET | `/health` | Process is up |
 | POST | `/auth/register`, `/auth/login` | Create session |
 | POST | `/auth/reset-password` | Forgot-password reset by email (no mailbox) |
-| POST | `/auth/reset-password` | Forgot-password reset by email (no mailbox) |
 | GET | `/auth/me` | Current user |
 | PATCH | `/auth/profile`, `/auth/password` | Account updates |
-| GET | `/malls` | List / filter malls with last-hour crowding risk |
+| GET | `/malls` | List / filter Sunway City car parks with last-hour crowding risk |
 | POST | `/malls/search` | Search **and** log search interest |
 | GET | `/malls/for-you` | Personalised (or trip-aware) suggestions |
-| GET | `/malls/:id` | Details, parking, PDI, alternatives |
+| GET | `/malls/:id` | Details, parking, PDI, nearby alternatives |
 | POST | `/malls/:id/interactions` | Log view / favourite / etc.; may create an alert |
-| GET | `/saved` | Saved malls |
+| GET | `/saved` | Saved car parks |
 | POST/DELETE | `/saved/:mallId` | Add or remove a favourite |
 | GET | `/trips/active` | Current PLANNING / NAVIGATING trip |
 | POST | `/trips` | Plan a trip (`replace` if one is already active) |
@@ -360,7 +359,7 @@ Base URL (local): `http://localhost:4000/api`
 | GET | `/notifications` | Alert inbox |
 | PATCH | `/notifications/:id/read`, `/notifications/read-all` | Mark alerts read |
 | GET | `/admin/summary`, `/admin/analytics`, `/admin/interactions`, `/admin/trips` | Operator overview (admin JWT) |
-| GET/POST/PATCH | `/admin/malls`, `/admin/parking`, `/admin/events` | Directory, parking facts, mall events |
+| GET/POST/PATCH | `/admin/malls`, `/admin/parking`, `/admin/events` | Directory, parking facts, lot events |
 | GET/PATCH | `/admin/users` | Account list and role changes |
 
 The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_URL` if needed.
@@ -372,8 +371,8 @@ The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_UR
 **In scope for this prototype**
 
 - Driver web UI (React + TypeScript) and the APIs above
-- Administrator dashboard for signed-in `admin` accounts (demand, interactions, trips, malls, parking, events, users)
-- Mall directory and parking information (seeded / catalog)
+- Administrator dashboard for signed-in `admin` accounts (demand, interactions, trips, car parks, parking, events, users)
+- Sunway City car-park directory and parking information (seeded / catalog)
 - Interaction logging, 1-hour unique PDI with decay and trip pressure, explainable breakdown
 - Personalised ranking, alternatives, trip flow, demand-change alerts
 - Unit tests for the PDI formula
@@ -389,7 +388,7 @@ The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_UR
 
 - Quality of PDI depends on how many people use the app in the last hour
 - Early in the day, scores tend to stay low until activity accumulates
-- Illustrative bay counts and rates may not match a mall’s current tariff
+- Approximate bay counts; published rates may still differ from the board on site
 - Recommendations can be wrong relative to the real car park; treat them as guidance
 
 ---
@@ -455,11 +454,11 @@ npm run build       # typecheck, then production bundle
 ## Using the prototype
 
 1. Open the frontend URL and create an account (or sign in).
-2. On Explore, search a mall or city. Matching malls receive a **search** log and crowding risk can move.
-3. Open **View parking info** to see hours, parking notes, the score, and **Why this demand score?** (`counts × weights`). This logs a **view**.
-4. Optionally save the mall (favourite), **Plan this trip**, then **Start navigation** (this is the PDI navigation signal), then **I’ve arrived**.
-5. Compare alternatives on the dialog and the “for you” / decision-support section.
-6. Check Alerts if demand at a mall you use crosses into high or very high.
+2. On Explore, search a car park or city (for example Pyramid, Monash, BRT, Menara). Matching lots receive a **search** log and crowding risk can move.
+3. Open **View parking info** to see hours, layout, published rate, the score, and **Why this crowding-risk score?** (`counts × weights`). This logs a **view**.
+4. Optionally save the lot (favourite), **Plan this trip**, then **Start navigation** (this is the PDI navigation signal), then **I’ve arrived**.
+5. Compare nearby Sunway City alternatives on the dialog and the “for you” / decision-support section.
+6. Check Alerts if demand at a car park you use crosses into high or very high.
 
 If the API is down, the UI may show a small sample list only. Start the backend for the Sunway City car-park catalog and live scores.
 
@@ -501,7 +500,7 @@ When a design file disagrees with the running software, **this README and the co
 ├── backend/                  # Express API, PDI, trips, auth (JavaScript)
 │   └── src/services/demand.js
 ├── database/schema/          # SQL table definitions
-├── database/seed/            # Mall seed
+├── database/seed/            # Sunway City car-park seed
 ├── docs/
 ├── .env.example
 └── README.md
