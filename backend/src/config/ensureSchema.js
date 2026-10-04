@@ -53,6 +53,7 @@ export async function ensureMallCatalog() {
   const placeholders = catalogNames.map(() => '?').join(', ');
   const [obsolete] = await db.execute(`SELECT id FROM malls WHERE name NOT IN (${placeholders})`, catalogNames);
   for (const row of obsolete) {
+    await db.execute('DELETE FROM situation_reports WHERE mall_id = ?', [row.id]).catch(() => {});
     await db.execute('DELETE FROM mall_events WHERE mall_id = ?', [row.id]).catch(() => {});
     await db.execute('DELETE FROM saved_malls WHERE mall_id = ?', [row.id]).catch(() => {});
     await db.execute('DELETE FROM trip_plans WHERE mall_id = ?', [row.id]).catch(() => {});
@@ -105,6 +106,17 @@ export async function ensureAppTables() {
     UNIQUE KEY uniq_mall_event_day (mall_id, title, event_date)
   )`);
   await db.execute('ALTER TABLE parking_facilities ADD COLUMN layout_description VARCHAR(180) NULL').catch(() => {});
+  await db.execute('ALTER TABLE users ADD COLUMN usual_mall_id BIGINT UNSIGNED NULL').catch(() => {});
+  await db.execute(`CREATE TABLE IF NOT EXISTS situation_reports (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    mall_id BIGINT UNSIGNED NOT NULL,
+    kind ENUM('traffic', 'entrance_queue', 'lot_closed', 'other') NOT NULL,
+    detail VARCHAR(180) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_situation_mall_time (mall_id, created_at),
+    INDEX idx_situation_user_time (user_id, created_at)
+  )`);
 }
 
 function sampleIntensity(name, hour, weekday) {

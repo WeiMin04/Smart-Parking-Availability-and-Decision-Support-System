@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../config/db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { loadDemandContext, snapshotForMall } from '../services/demand.js';
+import { attachSituationNotes, groupSituationNotes, SITUATION_TTL_MINUTES } from '../services/situation.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -16,8 +17,15 @@ router.get('/', async (req, res, next) => {
       LEFT JOIN parking_facilities p ON p.mall_id = m.id
       WHERE s.user_id = ? ORDER BY s.created_at DESC`, [req.user.id]);
     const context = await loadDemandContext();
+    const [notes] = await db.execute(
+      `SELECT id, mall_id AS mallId, kind, detail, created_at AS createdAt
+       FROM situation_reports
+       WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
+       ORDER BY created_at DESC`,
+      [SITUATION_TTL_MINUTES]
+    );
     const enriched = malls.map((mall) => ({ ...mall, demand: snapshotForMall(context, mall.id, 1) }));
-    res.json(enriched);
+    res.json(attachSituationNotes(enriched, groupSituationNotes(notes)));
   } catch (error) { next(error); }
 });
 

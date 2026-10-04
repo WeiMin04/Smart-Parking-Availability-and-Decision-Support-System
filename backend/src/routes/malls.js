@@ -12,6 +12,14 @@ import {
   shouldNotifyForecastChange,
   snapshotForMall
 } from '../services/demand.js';
+import {
+  SITUATION_COOLDOWN_MINUTES,
+  SITUATION_KINDS,
+  SITUATION_TTL_MINUTES,
+  attachSituationNotes,
+  groupSituationNotes,
+  mapSituationRow
+} from '../services/situation.js';
 
 const router = Router();
 const MALL_LIST_SQL = `SELECT m.id, m.name, m.address, m.city, m.opening_hours,
@@ -38,6 +46,17 @@ async function preferenceMap(userId) {
 
 function withDemand(malls, context, horizonHours = 1) {
   return malls.map((mall) => ({ ...mall, demand: snapshotForMall(context, mall.id, horizonHours) }));
+}
+
+async function loadSituationNotes() {
+  const [rows] = await db.execute(
+    `SELECT id, mall_id AS mallId, kind, detail, created_at AS createdAt
+     FROM situation_reports
+     WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
+     ORDER BY created_at DESC`,
+    [SITUATION_TTL_MINUTES]
+  );
+  return groupSituationNotes(rows);
 }
 
 async function alternativesFor(userId, excludedMallId, currentDemand, plannedTrip = false, context, plannedMallId = null) {
@@ -83,7 +102,8 @@ router.get('/', attachOptionalUser, async (req, res, next) => {
     const query = `%${req.query.q || ''}%`;
     const [malls] = await db.execute(`${MALL_LIST_SQL} WHERE m.name LIKE ? OR m.city LIKE ? ORDER BY m.name`, [query, query]);
     const context = await loadDemandContext();
-    res.json(withDemand(malls, context));
+    const notes = await loadSituationNotes();
+    res.json(attachSituationNotes(withDemand(malls, context), notes));
   } catch (error) { next(error); }
 });
 
@@ -95,7 +115,8 @@ router.post('/search', attachOptionalUser, async (req, res, next) => {
     const [malls] = await db.execute(`${MALL_LIST_SQL} WHERE m.name LIKE ? OR m.city LIKE ? ORDER BY m.name`, [query, query]);
     await Promise.all(malls.map((mall) => logInteraction(req.user?.id, mall.id, 'search')));
     const context = await loadDemandContext();
-    res.json(withDemand(malls, context));
+    const notes = await loadSituationNotes();
+    res.json(attachSituationNotes(withDemand(malls, context), notes));
   } catch (error) { next(error); }
 });
 
@@ -113,7 +134,7 @@ router.get('/for-you', requireAuth, async (req, res, next) => {
     );
     const ranked = risingTrip
       ? await alternativesFor(req.user.id, active.mallId, activeDemand, true, context, active.mallId)
-      : rankMalls(withScores, map, { hasHistory, plannedMallId: active?.mallId, currentDemand: activeDemand }).slice(0, 2).map((mall) => ({
+      : rankMalls(withScores, map, { hasHistory, plannedMallId: active?.mallId, currentDemand: activeDemand }).map((mall) => ({
         ...mall,
         reasons: alternativeReasons({
           currentDemand: mall.demand,
@@ -122,11 +143,26 @@ router.get('/for-you', requireAuth, async (req, res, next) => {
           compareDemand: false
         })
       }));
+    const [[profile]] = await db.execute('SELECT usual_mall_id AS usualMallId FROM users WHERE id = ?', [req.user.id]);
+    const usualId = Number(profile?.usualMallId) || null;
+    let recommendations = ranked;
+    if (usualId) {
+      const usual = withScores.find((mall) => Number(mall.id) === usualId);
+      if (usual) {
+        const rest = ranked.filter((mall) => Number(mall.id) !== usualId);
+        recommendations = [{
+          ...usual,
+          reasons: ['Your usual car park', ...((usual.reasons || []).filter((reason) => reason !== 'Your usual car park'))].slice(0, 3)
+        }, ...rest];
+      }
+    }
+    const notes = await loadSituationNotes();
     res.json({
-      personalised: hasHistory || Boolean(active),
+      personalised: hasHistory || Boolean(active) || Boolean(usualId),
       method: 'multi_criteria',
+      usualMallId: usualId,
       activeTrip: active ? { ...active, demand: activeDemand } : null,
-      recommendations: ranked
+      recommendations: attachSituationNotes(recommendations.slice(0, usualId ? 3 : 2), notes)
     });
   } catch (error) { next(error); }
 });
@@ -155,6 +191,7 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
       1: recommendationText(demand, forecasts[1]),
       2: recommendationText(demand, forecasts[2])
     };
+    const notes = await loadSituationNotes();
     res.json({
       ...malls[0],
       parking_rate: parking[0]?.rate_description || null,
@@ -165,8 +202,40 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
       recommendation: recommendationsByHorizon[1],
       recommendationsByHorizon,
       alternatives,
+      situationNotes: notes.get(Number(req.params.id)) || [],
       personalised: hasHistory,
       activeTrip: active || null
+    });
+  } catch (error) { next(error); }
+});
+
+router.post('/:id/reports', requireAuth, async (req, res, next) => {
+  try {
+    const mallId = Number(req.params.id);
+    const [malls] = await db.execute('SELECT id, name FROM malls WHERE id = ?', [mallId]);
+    if (!malls[0]) return res.status(404).json({ message: 'Car park not found.' });
+    const kind = String(req.body.kind || '').trim();
+    if (!SITUATION_KINDS[kind]) return res.status(400).json({ message: 'Choose traffic, entrance queue, a closed area, or other.' });
+    const detail = String(req.body.detail || '').trim().slice(0, 180);
+    if (kind === 'other' && detail.length < 8) return res.status(400).json({ message: 'Add a short note (at least 8 characters) so other drivers know what you saw.' });
+    const [recent] = await db.execute(
+      `SELECT id FROM situation_reports
+       WHERE user_id = ? AND mall_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
+       LIMIT 1`,
+      [req.user.id, mallId, SITUATION_COOLDOWN_MINUTES]
+    );
+    if (recent[0]) return res.status(429).json({ message: `Please wait ${SITUATION_COOLDOWN_MINUTES} minutes before sending another note for this car park.` });
+    const [result] = await db.execute(
+      'INSERT INTO situation_reports (user_id, mall_id, kind, detail) VALUES (?, ?, ?, ?)',
+      [req.user.id, mallId, kind, detail || null]
+    );
+    const [rows] = await db.execute(
+      `SELECT id, mall_id AS mallId, kind, detail, created_at AS createdAt FROM situation_reports WHERE id = ?`,
+      [result.insertId]
+    );
+    res.status(201).json({
+      report: mapSituationRow(rows[0]),
+      message: 'Thanks. Other drivers will see this note for about 45 minutes. It does not change crowding risk.'
     });
   } catch (error) { next(error); }
 });

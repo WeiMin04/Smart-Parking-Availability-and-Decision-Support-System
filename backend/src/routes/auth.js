@@ -6,6 +6,13 @@ import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 const tokenFor = (user) => jwt.sign({ id: user.id, role: user.role, name: user.name }, process.env.JWT_SECRET, { expiresIn: '7d' });
+const USER_SQL = `SELECT u.id, u.name, u.email, u.role, u.usual_mall_id AS usualMallId, m.name AS usualMallName
+  FROM users u LEFT JOIN malls m ON m.id = u.usual_mall_id`;
+
+async function publicUser(userId) {
+  const [rows] = await db.execute(`${USER_SQL} WHERE u.id = ?`, [userId]);
+  return rows[0] || null;
+}
 
 router.post('/register', async (req, res, next) => {
   try {
@@ -13,7 +20,7 @@ router.post('/register', async (req, res, next) => {
     if (!name || !email || !password || password.length < 8) return res.status(400).json({ message: 'Name, email, and an 8-character password are required.' });
     const passwordHash = await bcrypt.hash(password, 12);
     const [result] = await db.execute('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)', [name, email.toLowerCase(), passwordHash]);
-    const user = { id: result.insertId, name, role: 'driver' };
+    const user = await publicUser(result.insertId);
     res.status(201).json({ token: tokenFor(user), user });
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ message: 'An account with that email already exists.' });
@@ -23,10 +30,11 @@ router.post('/register', async (req, res, next) => {
 
 router.post('/login', async (req, res, next) => {
   try {
-    const [rows] = await db.execute('SELECT id, name, email, password_hash, role FROM users WHERE email = ?', [req.body.email?.toLowerCase() || '']);
-    const user = rows[0];
-    if (!user || !(await bcrypt.compare(req.body.password || '', user.password_hash))) return res.status(401).json({ message: 'Incorrect email or password.' });
-    res.json({ token: tokenFor(user), user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+    const [rows] = await db.execute('SELECT id, password_hash FROM users WHERE email = ?', [req.body.email?.toLowerCase() || '']);
+    const found = rows[0];
+    if (!found || !(await bcrypt.compare(req.body.password || '', found.password_hash))) return res.status(401).json({ message: 'Incorrect email or password.' });
+    const user = await publicUser(found.id);
+    res.json({ token: tokenFor(user), user });
   } catch (error) { next(error); }
 });
 
@@ -45,19 +53,28 @@ router.post('/reset-password', async (req, res, next) => {
 
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
-    const [rows] = await db.execute('SELECT id, name, email, role FROM users WHERE id = ?', [req.user.id]);
-    if (!rows[0]) return res.status(404).json({ message: 'Account not found.' });
-    res.json({ user: rows[0] });
+    const user = await publicUser(req.user.id);
+    if (!user) return res.status(404).json({ message: 'Account not found.' });
+    res.json({ user });
   } catch (error) { next(error); }
 });
 
 router.patch('/profile', requireAuth, async (req, res, next) => {
   try {
-    const name = String(req.body.name || '').trim();
-    if (!name) return res.status(400).json({ message: 'Enter your name.' });
-    await db.execute('UPDATE users SET name = ? WHERE id = ?', [name, req.user.id]);
-    const [rows] = await db.execute('SELECT id, name, email, role FROM users WHERE id = ?', [req.user.id]);
-    const user = rows[0];
+    const name = req.body.name != null ? String(req.body.name).trim() : undefined;
+    const usualProvided = Object.prototype.hasOwnProperty.call(req.body, 'usualMallId') || Object.prototype.hasOwnProperty.call(req.body, 'usual_mall_id');
+    const usualRaw = req.body.usualMallId ?? req.body.usual_mall_id;
+    if (name !== undefined && !name) return res.status(400).json({ message: 'Enter your name.' });
+    if (name) await db.execute('UPDATE users SET name = ? WHERE id = ?', [name, req.user.id]);
+    if (usualProvided) {
+      const usualMallId = usualRaw === '' || usualRaw == null ? null : Number(usualRaw);
+      if (usualMallId) {
+        const [malls] = await db.execute('SELECT id FROM malls WHERE id = ?', [usualMallId]);
+        if (!malls[0]) return res.status(404).json({ message: 'That car park was not found.' });
+      }
+      await db.execute('UPDATE users SET usual_mall_id = ? WHERE id = ?', [usualMallId || null, req.user.id]);
+    }
+    const user = await publicUser(req.user.id);
     res.json({ token: tokenFor(user), user });
   } catch (error) { next(error); }
 });

@@ -101,6 +101,8 @@ For each car park, the API counts **unique users** in the last hour, applies tim
 - **Recommendation text** matches the band (for example, high demand suggests waiting or trying another nearby lot).
 - **Alternatives** are other Sunway City car parks ranked by your preference and their current PDI.
 - **For you** on the home page uses the same ranking, and can switch to *trip alternatives* if your planned lot is already high / very high.
+- **Usual car park** (Profile) pins one lot so it shows first for that driver. The pin is ranking only; it does **not** change PDI.
+- **Situation notes** (“What is it like there now?”) are optional driver reports (traffic, entrance queue, closed area, or a short other note). They last about 45 minutes, have a 15-minute cooldown per lot, and are shown beside crowding risk — they never enter the PDI formula.
 - **Notifications** fire when an interaction causes that car park’s band to rise into high or very high.
 
 You remain responsible for the final parking decision.
@@ -189,7 +191,7 @@ For signed-in users, the API sums the same four PDI weights on *your* logs from 
 DecisionScore prefers quieter crowding risk, then your preference, trip match, and funnel quality
 ```
 
-Higher preference pulls a car park up; higher demand today pushes it down. The home page and alternative cards usually show the **top two** after this sort.
+Higher preference pulls a car park up; higher demand today pushes it down. The home page and alternative cards usually show the **top two** after this sort. If you pin a **usual car park** in Profile, that lot is placed first (the list can then show up to three). Crowding risk is unchanged.
 
 ### Cold start
 
@@ -250,7 +252,7 @@ After sign-in, the UI is organised around Explore, Saved, and Alerts.
 - Register (name, email, password at least 8 characters) or log in
 - Forgot password on the sign-in dialog (in-app reset by email; this prototype does not send mail)
 - JWT session (7 days)
-- Update display name; change password (current password required)
+- Update display name; pin a usual car park; change password (current password required)
 
 **Explore**
 
@@ -343,11 +345,12 @@ Base URL (local): `http://localhost:4000/api`
 | POST | `/auth/register`, `/auth/login` | Create session |
 | POST | `/auth/reset-password` | Forgot-password reset by email (no mailbox) |
 | GET | `/auth/me` | Current user |
-| PATCH | `/auth/profile`, `/auth/password` | Account updates |
+| PATCH | `/auth/profile`, `/auth/password` | Account updates (profile can set `usualMallId`) |
 | GET | `/malls` | List / filter Sunway City car parks with last-hour crowding risk |
 | POST | `/malls/search` | Search **and** log search interest |
 | GET | `/malls/for-you` | Personalised (or trip-aware) suggestions |
-| GET | `/malls/:id` | Details, parking, PDI, nearby alternatives |
+| GET | `/malls/:id` | Details, parking, PDI, nearby alternatives, recent situation notes |
+| POST | `/malls/:id/reports` | Optional driver situation note (not used in PDI) |
 | POST | `/malls/:id/interactions` | Log view / favourite / etc.; may create an alert |
 | GET | `/saved` | Saved car parks |
 | POST/DELETE | `/saved/:mallId` | Add or remove a favourite |
@@ -374,7 +377,7 @@ The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_UR
 - Administrator dashboard for signed-in `admin` accounts (demand, interactions, trips, car parks, parking, events, users)
 - Sunway City car-park directory and parking information (seeded / catalog)
 - Interaction logging, 1-hour unique PDI with decay and trip pressure, explainable breakdown
-- Personalised ranking, alternatives, trip flow, demand-change alerts
+- Personalised ranking, usual-lot pin, situation notes (not in PDI), alternatives, trip flow, demand-change alerts
 - Unit tests for the PDI formula
 
 **Out of scope (not built as product features)**
@@ -458,7 +461,8 @@ npm run build       # typecheck, then production bundle
 3. Open **View parking info** to see hours, layout, published rate, the score, and **Why this crowding-risk score?** (`counts × weights`). This logs a **view**.
 4. Optionally save the lot (favourite), **Plan this trip**, then **Start navigation** (this is the PDI navigation signal), then **I’ve arrived**.
 5. Compare nearby Sunway City alternatives on the dialog and the “for you” / decision-support section.
-6. Check Alerts if demand at a car park you use crosses into high or very high.
+6. In **Profile**, pin a **Usual car park** (for example Sunway University) so it shows first. Open a lot and optionally send **What is it like there now?** — that note is shown to other drivers for about 45 minutes and does not change crowding risk.
+7. Check Alerts if demand at a car park you use crosses into high or very high.
 
 If the API is down, the UI may show a small sample list only. Start the backend for the Sunway City car-park catalog and live scores.
 

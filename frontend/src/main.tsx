@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AdminApp } from './admin';
 import { apiFetch, errorMessage, readJson } from './api';
-import type { AuthMode, AppView, DemandLevel, IconName, Mall, NotificationItem, Session, Trip, User } from './types';
+import type { AuthMode, AppView, DemandLevel, IconName, Mall, NotificationItem, Session, SituationNote, Trip, User } from './types';
 import './styles.css';
 
 const SESSION_KEY = 'parkwise-session';
@@ -99,6 +99,13 @@ const demandCopy: Record<string, string> = {
 };
 const demandClass = (level?: DemandLevel) => `demand-chip ${String(level || 'low').replace('_', '-')}`;
 const parkingRate = (mall: Mall) => mall.parking_rate || mall.parking?.[0]?.rate_description || '';
+const usualId = (user?: User | null) => Number(user?.usualMallId) || 0;
+function minutesAgoLabel(note: SituationNote) {
+  const minutes = Number(note.minutesAgo);
+  if (Number.isFinite(minutes) && minutes <= 1) return 'just now';
+  if (Number.isFinite(minutes)) return `${minutes} min ago`;
+  return 'recently';
+}
 const confidenceLabel = (value?: string) => value === 'high' ? 'High confidence' : value === 'medium' ? 'Medium confidence' : 'Low confidence';
 const mallTone = (mall: Mall) => `tone-${(Number(mall.id) % 4) + 1}`;
 
@@ -127,9 +134,10 @@ function HeroArt() {
   );
 }
 
-function MallCard({ mall, saved, onToggleSaved, onOpen }: { mall: Mall; saved: boolean; onToggleSaved: (id: number) => void; onOpen: (id: number) => void }) {
+function MallCard({ mall, saved, usual, onToggleSaved, onOpen }: { mall: Mall; saved: boolean; usual?: boolean; onToggleSaved: (id: number) => void; onOpen: (id: number) => void }) {
+  const [expanded, setExpanded] = useState(false);
   return (
-    <article className="mall-card" style={{ ['--stagger' as string]: `${(Number(mall.id) % 9) * 55}ms` } as React.CSSProperties}>
+    <article className={`mall-card ${expanded ? 'expanded' : 'compact'}`} style={{ ['--stagger' as string]: `${(Number(mall.id) % 9) * 55}ms` } as React.CSSProperties}>
       <div className="card-top">
         <span className={demandClass(mall.demand.level)}><i/> {mall.demand.label}</span>
         <button className={`save-button ${saved ? 'saved' : ''}`} onClick={event => { event.stopPropagation(); onToggleSaved(mall.id); }} aria-label={saved ? `Remove ${mall.name} from saved malls` : `Save ${mall.name}`}>{icon('bookmark', 19)}</button>
@@ -140,20 +148,36 @@ function MallCard({ mall, saved, onToggleSaved, onOpen }: { mall: Mall; saved: b
         <div className="parking-sign">P</div>
         <span>{mall.city}</span>
         {mall.todayEvent && <em className="event-flag">Event today</em>}
+        {usual && <em className="usual-flag">Your usual</em>}
       </div>
       <div className="card-content">
         <h3>{mall.name}</h3>
-        <p className="location">{icon('pin', 16)} {mall.address}</p>
-        {parkingRate(mall) && <p className="card-rate"><span>Rate</span> {parkingRate(mall)}</p>}
+        <p className="location">{icon('pin', 16)} {expanded ? mall.address : mall.city}</p>
         <DemandMeter score={mall.demand.score} level={mall.demand.level} />
-        <div className="demand-detail">
+        <div className="demand-detail compact-score">
           <div><small>Crowding risk</small><b>{mall.demand.score}<small>/100</small></b></div>
-          <p>{mall.demand.decision?.text || demandCopy[mall.demand.level] || demandCopy.low}</p>
         </div>
-        {mall.demand.forecast && mall.demand.forecast.level !== mall.demand.level && (
-          <p className="forecast-hint">Usually {mall.demand.forecast.label.toLowerCase()} in about {mall.demand.forecast.horizonHours || 2} hours.</p>
+        {expanded && (
+          <div className="card-extra">
+            {parkingRate(mall) && <p className="card-rate"><span>Rate</span> {parkingRate(mall)}</p>}
+            {mall.situationNotes?.[0] && (
+              <p className="situation-note">{mall.situationNotes[0].label} · {minutesAgoLabel(mall.situationNotes[0])}. Community note, not crowding risk.</p>
+            )}
+            <p className="card-decision">{mall.demand.decision?.text || demandCopy[mall.demand.level] || demandCopy.low}</p>
+            {mall.demand.forecast && mall.demand.forecast.level !== mall.demand.level && (
+              <p className="forecast-hint">Usually {mall.demand.forecast.label.toLowerCase()} in about {mall.demand.forecast.horizonHours || 2} hours.</p>
+            )}
+            <button className="view-button" onClick={() => onOpen(mall.id)}>View parking info {icon('arrow', 17)}</button>
+          </div>
         )}
-        <button className="view-button" onClick={() => onOpen(mall.id)}>View parking info {icon('arrow', 17)}</button>
+        <button
+          type="button"
+          className="card-more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(open => !open)}
+        >
+          {expanded ? 'View less' : 'View more'}
+        </button>
       </div>
     </article>
   );
@@ -254,8 +278,63 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode
   );
 }
 
-function ProfilePage({ user, token, onUpdated, onNotice }: { user: User; token: string | null; onUpdated: (session: Session) => void; onNotice: (notice: string) => void }) {
+const SITUATION_OPTIONS: Array<{ id: string; label: string }> = [
+  { id: 'traffic', label: 'Slow traffic nearby' },
+  { id: 'entrance_queue', label: 'Queue at the entrance' },
+  { id: 'lot_closed', label: 'Part of the lot looks closed' },
+  { id: 'other', label: 'Something else' }
+];
+
+function SituationReportForm({ mallId, token, onReported }: { mallId: number; token: string | null; onReported: (note: SituationNote, message: string) => void }) {
+  const [kind, setKind] = useState('traffic');
+  const [detail, setDetail] = useState('');
+  const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    setKind('traffic');
+    setDetail('');
+    setError('');
+  }, [mallId]);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError('');
+    if (!token) return setError('Sign in to share a note.');
+    if (kind === 'other' && detail.trim().length < 8) return setError('Add a short note (at least 8 characters).');
+    setSending(true);
+    try {
+      const response = await apiFetch(`/malls/${mallId}/reports`, { method: 'POST', body: JSON.stringify({ kind, detail: detail.trim() }) }, token);
+      const data = await readJson<{ message?: string; report?: SituationNote }>(response);
+      if (!response.ok) throw new Error(data.message || 'Unable to send this note.');
+      if (data.report) onReported(data.report, data.message || 'Thanks. This note does not change crowding risk.');
+      setDetail('');
+      setKind('traffic');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <form className="situation-form" onSubmit={submit}>
+      <h3>What is it like there now?</h3>
+      <p>Optional. Other drivers see this for about 45 minutes. It does not change crowding risk.</p>
+      <label htmlFor="situation-kind">What did you notice?</label>
+      <select id="situation-kind" value={kind} onChange={event => setKind(event.target.value)}>
+        {SITUATION_OPTIONS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+      </select>
+      <label htmlFor="situation-detail">{kind === 'other' ? 'Short note' : 'Optional extra detail'}</label>
+      <input id="situation-detail" maxLength={180} value={detail} onChange={event => setDetail(event.target.value)} placeholder={kind === 'other' ? 'For example, ambulance queue on Jalan Lagoon Selatan' : 'Optional'} />
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      <button className="secondary-action" type="submit" disabled={sending}>{sending ? 'Sending…' : 'Share note'}</button>
+    </form>
+  );
+}
+
+function ProfilePage({ user, token, malls, onUpdated, onNotice }: { user: User; token: string | null; malls: Mall[]; onUpdated: (session: Session) => void; onNotice: (notice: string) => void }) {
   const [name, setName] = useState(user.name || '');
+  const [usualMallId, setUsualMallId] = useState(user.usualMallId ? String(user.usualMallId) : '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -264,7 +343,10 @@ function ProfilePage({ user, token, onUpdated, onNotice }: { user: User; token: 
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
 
-  useEffect(() => { setName(user.name || ''); }, [user.name]);
+  useEffect(() => {
+    setName(user.name || '');
+    setUsualMallId(user.usualMallId ? String(user.usualMallId) : '');
+  }, [user.name, user.usualMallId]);
 
   async function saveProfile(event: React.FormEvent) {
     event.preventDefault();
@@ -272,11 +354,11 @@ function ProfilePage({ user, token, onUpdated, onNotice }: { user: User; token: 
     if (!name.trim()) return setProfileError('Enter your name.');
     setSavingProfile(true);
     try {
-      const response = await apiFetch('/auth/profile', { method: 'PATCH', body: JSON.stringify({ name: name.trim() }) }, token);
+      const response = await apiFetch('/auth/profile', { method: 'PATCH', body: JSON.stringify({ name: name.trim(), usualMallId: usualMallId ? Number(usualMallId) : null }) }, token);
       const data = await readJson<{ message?: string; token?: string; user?: User }>(response);
       if (!response.ok) throw new Error(data.message || 'Unable to update your profile.');
       onUpdated({ token: data.token || token, user: data.user || user });
-      onNotice('Your profile was updated.');
+      onNotice(usualMallId ? 'Your usual car park was saved. It will show first in For you.' : 'Your profile was updated.');
     } catch (err) {
       setProfileError(errorMessage(err));
     } finally {
@@ -316,11 +398,17 @@ function ProfilePage({ user, token, onUpdated, onNotice }: { user: User; token: 
       <div className="settings-grid">
         <form className="settings-card auth-form" onSubmit={saveProfile}>
           <h3>Profile</h3>
-          <p className="settings-lead">Update the name shown on your account.</p>
+          <p className="settings-lead">Update the name shown on your account, and pin the car park you use most often so it shows first.</p>
           <label htmlFor="profile-name">Name</label>
           <input id="profile-name" value={name} onChange={event => setName(event.target.value)} autoComplete="name" />
           <label htmlFor="profile-email">Email</label>
           <input id="profile-email" value={user.email || ''} readOnly />
+          <label htmlFor="profile-usual">Usual car park</label>
+          <select id="profile-usual" value={usualMallId} onChange={event => setUsualMallId(event.target.value)}>
+            <option value="">No usual car park</option>
+            {malls.map(mall => <option key={mall.id} value={mall.id}>{mall.name}</option>)}
+          </select>
+          <p className="settings-lead">This pin is for ranking only. Crowding risk still comes from recent app use, not from this choice.</p>
           {profileError && <p className="auth-error" role="alert">{profileError}</p>}
           <button className="navigate-button" type="submit" disabled={savingProfile}>{savingProfile ? 'Saving…' : 'Save profile'} {icon('arrow', 18)}</button>
         </form>
@@ -597,12 +685,19 @@ function App() {
 
   const filteredMalls = useMemo(() => malls.filter(mall => `${mall.name} ${mall.city}`.toLowerCase().includes(query.toLowerCase())), [malls, query]);
   const searchingNow = Boolean(query.trim());
+  const pinnedUsualId = usualId(user);
   const exploreMalls = useMemo(() => {
-    if (searchingNow || showAllMalls) return filteredMalls;
+    const pinFirst = (list: Mall[]) => {
+      if (!pinnedUsualId) return list;
+      const usual = list.find(mall => mall.id === pinnedUsualId);
+      if (!usual) return list;
+      return [usual, ...list.filter(mall => mall.id !== pinnedUsualId)];
+    };
+    if (searchingNow || showAllMalls) return pinFirst(filteredMalls);
     const featured = FEATURED_MALL_NAMES.map(name => filteredMalls.find(mall => mall.name === name)).filter((mall): mall is Mall => Boolean(mall));
     const rest = filteredMalls.filter(mall => !featured.some(item => item.id === mall.id));
-    return [...featured, ...rest].slice(0, EXPLORE_PREVIEW);
-  }, [filteredMalls, searchingNow, showAllMalls]);
+    return pinFirst([...featured, ...rest].slice(0, EXPLORE_PREVIEW));
+  }, [filteredMalls, searchingNow, showAllMalls, pinnedUsualId]);
   const unreadCount = notifications.filter(isUnread).length;
   const previewAlerts = notifications.slice(0, 5);
   const personalPick = forYou.recommendations[0];
@@ -921,9 +1016,11 @@ function App() {
           <div>
             <p className="overline">{forYou.personalised ? 'RECOMMENDED FOR YOU' : 'DEMAND-BASED SUGGESTION'}</p>
             <h2>{bestChoice ? `${bestChoice.name} is the better choice for this trip.` : 'Find a quieter parking option.'}</h2>
-            <p>{forYou.personalised
-              ? `${bestChoice?.name || 'This mall'} is ranked from forecasted demand, your recent activity, and trip intention${bestChoice?.decisionScore != null ? ` (decision score ${bestChoice.decisionScore}/100)` : ''}.`
-              : 'Not enough personal history yet. This suggestion uses forecasted demand until you search, view, or save malls.'}</p>
+            <p>{pinnedUsualId && bestChoice && bestChoice.id === pinnedUsualId
+              ? `${bestChoice.name} is pinned as your usual car park, so it shows first. Crowding risk still comes from recent app use.`
+              : forYou.personalised
+                ? `${bestChoice?.name || 'This mall'} is ranked from forecasted demand, your recent activity, and trip intention${bestChoice?.decisionScore != null ? ` (decision score ${bestChoice.decisionScore}/100)` : ''}.`
+                : 'Not enough personal history yet. This suggestion uses forecasted demand until you search, view, or save malls.'}</p>
           </div>
           {bestChoice && <button className="secondary-action" onClick={() => openMall(bestChoice.id)}>View suggestion {icon('arrow', 17)}</button>}
         </section>
@@ -934,9 +1031,13 @@ function App() {
               {forYou.recommendations.map(mall => (
                 <article className="alt-card" key={mall.id}>
                   <span className={demandClass(mall.demand.level)}><i/> {mall.demand.label}</span>
+                  {mall.id === pinnedUsualId && <em className="usual-inline">Your usual</em>}
                   <h3>{mall.name}</h3>
                   <p>{mall.city} · now {mall.demand.score}/100{mall.demand.forecast ? ` · in 2h ${mall.demand.forecast.score}/100` : ''}</p>
                   {parkingRate(mall) && <p className="card-rate compact"><span>Rate</span> {parkingRate(mall)}</p>}
+                  {mall.situationNotes?.[0] && (
+                    <p className="situation-note">{mall.situationNotes[0].label} · {minutesAgoLabel(mall.situationNotes[0])}. Community note, not crowding risk.</p>
+                  )}
                   <DemandMeter score={mall.demand.score} level={mall.demand.level} />
                   <ul className="why-list">{(mall.reasons || []).map(reason => <li key={reason}>{reason}</li>)}</ul>
                   <button type="button" className="view-button" onClick={() => openMall(mall.id)}>View parking info {icon('arrow', 17)}</button>
@@ -968,7 +1069,7 @@ function App() {
               ? `${filteredMalls.length} car park${filteredMalls.length === 1 ? '' : 's'} found`
               : `Showing ${exploreMalls.length} of ${malls.length}`}</p>
           </div>
-          <div className="mall-grid">{exploreMalls.map(mall => <MallCard key={mall.id} mall={mall} saved={savedIds.includes(mall.id)} onToggleSaved={toggleSaved} onOpen={openMall} />)}</div>
+          <div className="mall-grid">{exploreMalls.map(mall => <MallCard key={mall.id} mall={mall} saved={savedIds.includes(mall.id)} usual={mall.id === pinnedUsualId} onToggleSaved={toggleSaved} onOpen={openMall} />)}</div>
           {!loading && !filteredMalls.length && <div className="empty-state">No car parks match “{query}”. Try Pyramid, Square, or Lagoon.</div>}
           {!loading && !searchingNow && malls.length > EXPLORE_PREVIEW && (
             <div className="explore-more">
@@ -992,7 +1093,7 @@ function App() {
         <section className="account-page page-view" key="saved">
           {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
           <div className="section-heading"><div><p className="overline">SAVED MALLS</p><h2>Places you want to revisit.</h2></div><p>{savedMalls.length} saved</p></div>
-          <div className="mall-grid">{savedMalls.map(mall => <MallCard key={mall.id} mall={mall} saved onToggleSaved={toggleSaved} onOpen={openMall} />)}</div>
+          <div className="mall-grid">{savedMalls.map(mall => <MallCard key={mall.id} mall={mall} saved usual={mall.id === pinnedUsualId} onToggleSaved={toggleSaved} onOpen={openMall} />)}</div>
           {!savedMalls.length && <div className="empty-state">No saved car parks yet. Tap the bookmark on a card to keep it here.</div>}
         </section>
       )}
@@ -1005,7 +1106,7 @@ function App() {
       {view === 'profile' && (
         <div className="page-view" key="profile">
           {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
-          <ProfilePage user={user} token={token} onUpdated={persistSession} onNotice={setNotice} />
+          <ProfilePage user={user} token={token} malls={malls} onUpdated={persistSession} onNotice={setNotice} />
         </div>
       )}
     </main>
@@ -1016,6 +1117,7 @@ function App() {
         <div className="detail-panel">
           <button className="dialog-close" onClick={() => setSelected(null)} aria-label="Close details">{icon('close', 20)}</button>
           <span className={demandClass(selected.demand.level)}><i/> {selected.demand.label}</span>
+          {selected.id === pinnedUsualId && <em className="usual-inline">Your usual car park</em>}
           <h2 id="mall-dialog-title">{selected.name}</h2>
           <p className="detail-address">{icon('pin', 17)} {selected.address}, {selected.city}</p>
           {selected.opening_hours && <p className="detail-address">{icon('clock', 17)} {selected.opening_hours}</p>}
@@ -1069,6 +1171,23 @@ function App() {
           {selected.parking?.some(lot => lot.rate_description) && (
             <p className="rate-footnote">Rates follow official operator pages as of September 2026 and may change on site.</p>
           )}
+          {selected.situationNotes?.length ? (
+            <div className="situation-list">
+              <h3>Drivers nearby</h3>
+              {selected.situationNotes.map(note => (
+                <p className="situation-note" key={note.id}>{note.label} · {minutesAgoLabel(note)}</p>
+              ))}
+            </div>
+          ) : null}
+          <SituationReportForm
+            mallId={selected.id}
+            token={token}
+            onReported={(note, message) => {
+              setSelected(current => current ? { ...current, situationNotes: [note, ...(current.situationNotes || []).filter(item => item.id !== note.id)].slice(0, 3) } : current);
+              setMalls(list => list.map(mall => mall.id === selected.id ? { ...mall, situationNotes: [note, ...(mall.situationNotes || [])].slice(0, 3) } : mall));
+              setNotice(message);
+            }}
+          />
           <AlternativeList alternatives={selected.alternatives} onOpen={openMall} />
           <div className="detail-actions">
             <button type="button" className={`save-button dialog-save ${savedIds.includes(selected.id) ? 'saved' : ''}`} onClick={() => toggleSaved(selected.id)}>

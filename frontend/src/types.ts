@@ -11,6 +11,8 @@ export interface User {
   name: string;
   email?: string;
   role?: UserRole;
+  usualMallId?: number | null;
+  usualMallName?: string | null;
 }
 
 export interface Session {
@@ -92,6 +94,18 @@ export interface Mall {
   decisionScore?: number;
   reasons?: string[];
   alternatives?: Mall[];
+  situationNotes?: SituationNote[];
+  isUsual?: boolean;
+}
+
+export interface SituationNote {
+  id: number;
+  mallId?: number;
+  kind: string;
+  label: string;
+  detail?: string | null;
+  createdAt?: string;
+  minutesAgo?: number;
 }
 
 export interface NotificationItem {
