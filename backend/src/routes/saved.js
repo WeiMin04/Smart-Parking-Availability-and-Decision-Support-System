@@ -10,7 +10,7 @@ router.use(requireAuth);
 router.get('/', async (req, res, next) => {
   try {
     const [malls] = await db.execute(`
-      SELECT m.id, m.name, m.address, m.city, m.opening_hours,
+      SELECT m.id, m.name, m.address, m.city, m.opening_hours, m.latitude, m.longitude,
         p.rate_description AS parking_rate, p.layout_description AS parking_layout
       FROM saved_malls s
       JOIN malls m ON m.id = s.mall_id

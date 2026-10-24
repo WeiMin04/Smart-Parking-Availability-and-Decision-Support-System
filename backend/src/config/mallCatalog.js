@@ -1,4 +1,4 @@
-/** Sunway City car parks. Parking rates are copied from official operator / destination pages (Sep 2026) and may change on site. */
+/** Klang Valley car parks. Sunway City rates are copied from official operator pages (Sep 2026). Other valley lots use the operator board until a published tariff is copied. */
 export const mallCatalog = [
   {
     name: 'Sunway Pyramid Indoor Parking',
@@ -9,7 +9,9 @@ export const mallCatalog = [
     parkingName: 'Pyramid indoor car park',
     totalBays: 2800,
     rate: 'Weekdays RM2 first hour, RM1 extra, max RM12. Weekends/PH RM3 first hour, RM1 extra, max RM15',
-    layout: 'Multi-level indoor'
+    layout: 'Multi-level indoor',
+    latitude: 3.07305,
+    longitude: 101.6077
   },
   {
     name: 'Sunway Pyramid Outdoor Parking',
@@ -20,7 +22,9 @@ export const mallCatalog = [
     parkingName: 'Pyramid outdoor car park',
     totalBays: 1200,
     rate: 'Same as mall: weekdays RM2 first hour, max RM12; weekends/PH RM3 first hour, max RM15. Valet/outside RM25–RM30/entry',
-    layout: 'Outdoor surface'
+    layout: 'Outdoor surface',
+    latitude: 3.0724,
+    longitude: 101.6068
   },
   {
     name: 'Sunway Lagoon Parking',
@@ -31,7 +35,9 @@ export const mallCatalog = [
     parkingName: 'Lagoon visitor car park',
     totalBays: 1800,
     rate: 'No Lagoon-only tariff published. Use Pyramid or Resort Hotel rates (Resort outdoor: RM3 first 2 hours, RM1 extra, max RM10)',
-    layout: 'Outdoor visitor lots'
+    layout: 'Outdoor visitor lots',
+    latitude: 3.0734,
+    longitude: 101.6055
   },
   {
     name: 'Sunway Geo Avenue Parking',
@@ -42,7 +48,9 @@ export const mallCatalog = [
     parkingName: 'Geo Avenue car park',
     totalBays: 900,
     rate: 'RM1 first 2 hours, then RM1/hour, max RM10. Premium: RM2 first 2 hours, then RM2/hour, max RM20',
-    layout: 'Multi-level (basement and podium)'
+    layout: 'Multi-level (basement and podium)',
+    latitude: 3.0669,
+    longitude: 101.6092
   },
   {
     name: 'Sunway Square Mall Parking',
@@ -53,7 +61,9 @@ export const mallCatalog = [
     parkingName: 'Sunway Square car park',
     totalBays: 1600,
     rate: 'Weekdays RM2 first 2 hours, RM1 extra, max RM10. Weekends/PH RM3 first 2 hours, RM2 extra, max RM20',
-    layout: 'Multi-level indoor'
+    layout: 'Multi-level indoor',
+    latitude: 3.0649,
+    longitude: 101.6085
   },
   {
     name: 'Sunway Medical Centre Parking',
@@ -64,7 +74,9 @@ export const mallCatalog = [
     parkingName: 'SunMed visitor car park',
     totalBays: 1100,
     rate: 'RM3 first 4 hours; RM1 for hours 4–6; RM3 from the 6th hour; max RM16/day',
-    layout: 'Multi-level basement'
+    layout: 'Multi-level basement',
+    latitude: 3.0658,
+    longitude: 101.6072
   },
   {
     name: 'Sunway University Parking',
@@ -75,7 +87,9 @@ export const mallCatalog = [
     parkingName: 'University campus car park',
     totalBays: 800,
     rate: 'Entrance A basement: RM2 first 2 hours, RM1 extra, max RM5/entry',
-    layout: 'Basement B1 and B2'
+    layout: 'Basement B1 and B2',
+    latitude: 3.0682,
+    longitude: 101.6038
   },
   {
     name: 'Monash University Parking',
@@ -86,7 +100,9 @@ export const mallCatalog = [
     parkingName: 'Monash campus car park',
     totalBays: 900,
     rate: 'No public campus tariff published. Nearby BRT Park & Ride: RM3 first 2 hours, RM1 extra, max RM7/day',
-    layout: 'Outdoor surface'
+    layout: 'Outdoor surface',
+    latitude: 3.0647,
+    longitude: 101.6015
   },
   {
     name: 'Sunway BRT Parking',
@@ -97,7 +113,9 @@ export const mallCatalog = [
     parkingName: 'BRT park-and-ride',
     totalBays: 1153,
     rate: 'SunU–Monash Park & Ride: RM3 first 2 hours, RM1 extra, max RM7/day. BRT fare is separate',
-    layout: 'Multi-level Park & Ride'
+    layout: 'Multi-level Park & Ride',
+    latitude: 3.065,
+    longitude: 101.6012
   },
   {
     name: 'Sunway Resort Hotel Parking',
@@ -108,7 +126,9 @@ export const mallCatalog = [
     parkingName: 'Resort hotel car park',
     totalBays: 700,
     rate: 'Hotel: RM3 first hour, RM1 extra, max RM15. Outdoor: RM3 first 2 hours, RM1 extra, max RM10',
-    layout: 'Multi-level hotel car park'
+    layout: 'Multi-level hotel car park',
+    latitude: 3.0726,
+    longitude: 101.605
   },
   {
     name: 'Menara Sunway Parking',
@@ -119,6 +139,164 @@ export const mallCatalog = [
     parkingName: 'Menara Sunway car park',
     totalBays: 600,
     rate: 'Weekdays RM2 first hour, RM1 extra, max RM12. Weekends/PH RM3 first hour, RM1 extra, max RM15',
-    layout: 'Basement and podium'
+    layout: 'Basement and podium',
+    latitude: 3.0713,
+    longitude: 101.6063
+  },
+  {
+    name: 'Suria KLCC Parking',
+    address: 'Kuala Lumpur City Centre, Jalan Ampang',
+    city: 'Kuala Lumpur',
+    openingHours: '10:00 AM - 10:00 PM',
+    description: 'Basement parking under Suria KLCC. A busy city-centre lot; Pavilion and Lot 10 are a short drive if crowding risk is high.',
+    parkingName: 'KLCC basement car park',
+    totalBays: 5400,
+    rate: 'Confirm the rate on the KLCC board. This catalog does not copy that tariff yet.',
+    layout: 'Multi-level basement',
+    latitude: 3.1578,
+    longitude: 101.7123
+  },
+  {
+    name: 'Pavilion Kuala Lumpur Parking',
+    address: '168 Jalan Bukit Bintang, Kuala Lumpur',
+    city: 'Kuala Lumpur',
+    openingHours: '10:00 AM - 10:00 PM',
+    description: 'Bukit Bintang mall parking. Nearby city-centre switch when KLCC or Lot 10 is tight.',
+    parkingName: 'Pavilion car park',
+    totalBays: 2300,
+    rate: 'Confirm the rate on the Pavilion board. This catalog does not copy that tariff yet.',
+    layout: 'Multi-level basement',
+    latitude: 3.149,
+    longitude: 101.7133
+  },
+  {
+    name: 'Lot 10 Bukit Bintang Parking',
+    address: '50 Jalan Sultan Ismail, Kuala Lumpur',
+    city: 'Kuala Lumpur',
+    openingHours: '10:00 AM - 10:00 PM',
+    description: 'Bukit Bintang parking beside Pavilion. Useful when the KLCC cluster is busy.',
+    parkingName: 'Lot 10 car park',
+    totalBays: 800,
+    rate: 'Confirm the rate on the Lot 10 board. This catalog does not copy that tariff yet.',
+    layout: 'Multi-level basement',
+    latitude: 3.1468,
+    longitude: 101.71
+  },
+  {
+    name: 'Mid Valley Megamall Parking',
+    address: 'Lingkaran Syed Putra, Kuala Lumpur',
+    city: 'Kuala Lumpur',
+    openingHours: '10:00 AM - 10:00 PM',
+    description: 'Large mall parking beside The Gardens and Mid Valley City. A Klang Valley alternative to the city centre.',
+    parkingName: 'Mid Valley car park',
+    totalBays: 7000,
+    rate: 'Confirm the rate on the Mid Valley board. This catalog does not copy that tariff yet.',
+    layout: 'Multi-level indoor',
+    latitude: 3.1177,
+    longitude: 101.6774
+  },
+  {
+    name: 'The Gardens Mall Parking',
+    address: 'Lingkaran Syed Putra, Kuala Lumpur',
+    city: 'Kuala Lumpur',
+    openingHours: '10:00 AM - 10:00 PM',
+    description: 'Parking linked to Mid Valley Megamall. A nearby switch when the Megamall decks are busy.',
+    parkingName: 'The Gardens car park',
+    totalBays: 1800,
+    rate: 'Confirm the rate on The Gardens board. This catalog does not copy that tariff yet.',
+    layout: 'Multi-level indoor',
+    latitude: 3.1188,
+    longitude: 101.6756
+  },
+  {
+    name: '1 Utama Parking',
+    address: '1 Lebuh Bandar Utama, Bandar Utama',
+    city: 'Petaling Jaya',
+    openingHours: '10:00 AM - 10:00 PM',
+    description: 'Bandar Utama mall parking in Petaling Jaya. A west-valley option, not a walk from KLCC.',
+    parkingName: '1 Utama car park',
+    totalBays: 10000,
+    rate: 'Confirm the rate on the 1 Utama board. This catalog does not copy that tariff yet.',
+    layout: 'Multi-level indoor',
+    latitude: 3.1502,
+    longitude: 101.6154
+  },
+  {
+    name: 'Sunway Velocity Parking',
+    address: 'Lingkaran Sunway Velocity, Cheras',
+    city: 'Kuala Lumpur',
+    openingHours: '10:00 AM - 10:00 PM',
+    description: 'Cheras mall parking on the Sunway Velocity site. A separate cluster from Bandar Sunway.',
+    parkingName: 'Sunway Velocity car park',
+    totalBays: 2500,
+    rate: 'Confirm the rate on the Velocity board. This catalog does not copy that tariff yet.',
+    layout: 'Multi-level indoor',
+    latitude: 3.127,
+    longitude: 101.7248
+  },
+  {
+    name: 'Paradigm Mall PJ Parking',
+    address: '1 Jalan SS 7/26A, Kelana Jaya',
+    city: 'Petaling Jaya',
+    openingHours: '10:00 AM - 10:00 PM',
+    description: 'Kelana Jaya mall parking. A Petaling Jaya option between Bandar Sunway and Bandar Utama.',
+    parkingName: 'Paradigm PJ car park',
+    totalBays: 2000,
+    rate: 'Confirm the rate on the Paradigm board. This catalog does not copy that tariff yet.',
+    layout: 'Multi-level indoor',
+    latitude: 3.1054,
+    longitude: 101.5962
+  },
+  {
+    name: 'IPC Shopping Centre Parking',
+    address: 'Mutiara Damansara, Petaling Jaya',
+    city: 'Petaling Jaya',
+    openingHours: '10:00 AM - 10:00 PM',
+    description: 'Mutiara Damansara parking beside The Curve. A north Petaling Jaya cluster.',
+    parkingName: 'IPC car park',
+    totalBays: 1500,
+    rate: 'Confirm the rate on the IPC board. This catalog does not copy that tariff yet.',
+    layout: 'Multi-level indoor',
+    latitude: 3.1576,
+    longitude: 101.6102
+  },
+  {
+    name: 'IOI Mall Puchong Parking',
+    address: 'Bandar Puchong Jaya, Puchong',
+    city: 'Puchong',
+    openingHours: '10:00 AM - 10:00 PM',
+    description: 'Puchong mall parking in the southern Klang Valley.',
+    parkingName: 'IOI Mall Puchong car park',
+    totalBays: 2200,
+    rate: 'Confirm the rate on the IOI board. This catalog does not copy that tariff yet.',
+    layout: 'Multi-level indoor',
+    latitude: 3.0465,
+    longitude: 101.6202
+  },
+  {
+    name: 'Setia City Mall Parking',
+    address: '7 Persiaran Setia Dagang, Setia Alam',
+    city: 'Shah Alam',
+    openingHours: '10:00 AM - 10:00 PM',
+    description: 'Setia Alam mall parking in Shah Alam.',
+    parkingName: 'Setia City Mall car park',
+    totalBays: 3000,
+    rate: 'Confirm the rate on the Setia City Mall board. This catalog does not copy that tariff yet.',
+    layout: 'Multi-level indoor',
+    latitude: 3.1098,
+    longitude: 101.4608
+  },
+  {
+    name: 'KL Sentral Parking',
+    address: 'Jalan Stesen Sentral, Kuala Lumpur',
+    city: 'Kuala Lumpur',
+    openingHours: '24 hours',
+    description: 'Station and NU Sentral parking at KL Sentral. Useful for a park-and-ride style city trip.',
+    parkingName: 'KL Sentral car park',
+    totalBays: 1800,
+    rate: 'Confirm the rate on the KL Sentral board. This catalog does not copy that tariff yet.',
+    layout: 'Multi-level indoor',
+    latitude: 3.1344,
+    longitude: 101.6865
   }
 ];

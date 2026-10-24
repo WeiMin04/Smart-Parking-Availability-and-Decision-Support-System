@@ -23,9 +23,46 @@ import {
 
 const router = Router();
 const MALL_LIST_SQL = `SELECT m.id, m.name, m.address, m.city, m.opening_hours,
+    m.latitude, m.longitude,
     p.rate_description AS parking_rate, p.layout_description AS parking_layout
   FROM malls m
   LEFT JOIN parking_facilities p ON p.mall_id = m.id`;
+
+function toCoord(mall) {
+  const lat = Number(mall.latitude);
+  const lng = Number(mall.longitude);
+  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+}
+
+function kmBetween(a, b) {
+  const earthKm = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const h = Math.sin(dLat / 2) ** 2
+    + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * earthKm * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function withDistance(mall, origin) {
+  const coord = toCoord(mall);
+  const distanceKm = origin && coord ? Math.round(kmBetween(origin, coord) * 10) / 10 : null;
+  return { ...mall, distanceKm };
+}
+
+async function withNearbyLots(matched, context, notes) {
+  const origin = matched[0] ? toCoord(matched[0]) : null;
+  const scored = matched.map((mall) => withDistance(mall, origin));
+  if (!origin) return attachSituationNotes(withDemand(scored, context), notes);
+  const [all] = await db.execute(`${MALL_LIST_SQL} ORDER BY m.name`);
+  const matchedIds = new Set(matched.map((mall) => Number(mall.id)));
+  const nearby = all
+    .map((mall) => withDistance(mall, origin))
+    .filter((mall) => !matchedIds.has(Number(mall.id)) && mall.distanceKm != null && mall.distanceKm <= 3)
+    .sort((a, b) => a.distanceKm - b.distanceKm)
+    .slice(0, 4)
+    .map((mall) => ({ ...mall, nearbyPlace: true }));
+  return attachSituationNotes(withDemand([...scored, ...nearby], context), notes);
+}
 
 async function logInteraction(userId, mallId, type) {
   await db.execute('INSERT INTO interaction_logs (user_id, mall_id, interaction_type) VALUES (?, ?, ?)', [userId || null, mallId, type]);
@@ -62,7 +99,7 @@ async function loadSituationNotes() {
 async function alternativesFor(userId, excludedMallId, currentDemand, plannedTrip = false, context, plannedMallId = null) {
   const demandContext = context || await loadDemandContext();
   const [malls] = await db.execute(
-    `SELECT m.id, m.name, m.city, p.rate_description AS parking_rate
+    `SELECT m.id, m.name, m.city, m.address, m.latitude, m.longitude, p.rate_description AS parking_rate
      FROM malls m LEFT JOIN parking_facilities p ON p.mall_id = m.id
      WHERE m.id <> ?`,
     [excludedMallId]
@@ -73,7 +110,16 @@ async function alternativesFor(userId, excludedMallId, currentDemand, plannedTri
     plannedMallId,
     currentDemand
   });
-  return ranked.slice(0, 2).map((mall) => ({
+  const [originRows] = await db.execute('SELECT latitude, longitude FROM malls WHERE id = ?', [excludedMallId]);
+  const origin = toCoord(originRows[0] || {});
+  const nearbyRanked = origin
+    ? ranked.filter((mall) => {
+      const coord = toCoord(mall);
+      return coord && kmBetween(origin, coord) <= 8;
+    })
+    : [];
+  const chosen = nearbyRanked.length ? nearbyRanked : ranked;
+  return chosen.slice(0, 2).map((mall) => ({
     ...mall,
     reasons: alternativeReasons({ currentDemand, alternative: mall, hasHistory, plannedTrip })
   }));
@@ -91,7 +137,7 @@ async function createDecisionNotification(userId, mallId, previous, current) {
   const message = forecastRose && !demandRose
     ? `Your planned trip may be affected. ${name} is usually ${current.forecast.label.toUpperCase()} around your arrival window, based on recent application patterns.`
     : plannedHere
-      ? `Your planned trip may be affected. ${name} crowding risk has increased to ${current.label.toUpperCase()} based on recent application activity. Consider a nearby Sunway City car park.`
+      ? `Your planned trip may be affected. ${name} crowding risk has increased to ${current.label.toUpperCase()} based on recent application activity. Consider a nearby Klang Valley car park.`
       : `${name} has moved to ${current.label.toLowerCase()} based on recent app activity.`;
   const [result] = await db.execute('INSERT INTO notifications (user_id, mall_id, message) VALUES (?, ?, ?)', [userId, mallId, message]);
   return { id: result.insertId, mallId: Number(mallId), message, isRead: false };
@@ -116,7 +162,7 @@ router.post('/search', attachOptionalUser, async (req, res, next) => {
     await Promise.all(malls.map((mall) => logInteraction(req.user?.id, mall.id, 'search')));
     const context = await loadDemandContext();
     const notes = await loadSituationNotes();
-    res.json(attachSituationNotes(withDemand(malls, context), notes));
+    res.json(await withNearbyLots(malls, context, notes));
   } catch (error) { next(error); }
 });
 
@@ -169,7 +215,7 @@ router.get('/for-you', requireAuth, async (req, res, next) => {
 
 router.get('/:id', attachOptionalUser, async (req, res, next) => {
   try {
-    const [malls] = await db.execute('SELECT id, name, address, city, opening_hours, description FROM malls WHERE id = ?', [req.params.id]);
+    const [malls] = await db.execute('SELECT id, name, address, city, opening_hours, description, latitude, longitude FROM malls WHERE id = ?', [req.params.id]);
     if (!malls[0]) return res.status(404).json({ message: 'Mall not found.' });
     const [parking] = await db.execute('SELECT id, name, total_bays, rate_description, operating_hours, layout_description FROM parking_facilities WHERE mall_id = ?', [req.params.id]);
     const context = await loadDemandContext();

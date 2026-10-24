@@ -206,7 +206,7 @@ export function leaveHomeDecision(demand, forecast) {
   return {
     action: 'try_another',
     label: 'Try another car park',
-    text: 'Crowding risk is high. Another Sunway City car park nearby may reduce the chance of finding no parking.'
+    text: 'Crowding risk is high. Another Klang Valley car park nearby may reduce the chance of finding no parking.'
   };
 }
 

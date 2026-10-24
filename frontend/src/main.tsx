@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AdminApp } from './admin';
 import { apiFetch, errorMessage, readJson } from './api';
+import { mapsAreaEmbedSrc, mapsDirectionsUrl, mapsEmbedSrc, mapsGoogleTrafficUrl, mapsNearbyParkingUrl, mapsPlaceUrl, openMaps } from './maps';
 import type { AuthMode, AppView, DemandLevel, IconName, Mall, NotificationItem, Session, SituationNote, Trip, User } from './types';
 import './styles.css';
 
@@ -59,9 +60,13 @@ const FEATURED_MALL_NAMES = [
   'Sunway Lagoon Parking',
   'Sunway Geo Avenue Parking',
   'Sunway Square Mall Parking',
-  'Sunway Medical Centre Parking'
+  'Sunway Medical Centre Parking',
+  'Suria KLCC Parking',
+  'Pavilion Kuala Lumpur Parking',
+  'Mid Valley Megamall Parking',
+  '1 Utama Parking'
 ];
-const EXPLORE_PREVIEW = 11;
+const EXPLORE_PREVIEW = 3;
 const sampleMalls: Mall[] = [
   { id: 1, name: 'Sunway Pyramid Indoor Parking', city: 'Bandar Sunway', address: '3 Jalan PJS 11/15, Bandar Sunway', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 28, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 46, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } },
   { id: 2, name: 'Sunway Pyramid Outdoor Parking', city: 'Bandar Sunway', address: 'Persiaran Lagoon, Bandar Sunway', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 16, level: 'low', label: 'Low crowding risk', forecast: { score: 22, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } },
@@ -152,6 +157,7 @@ function MallCard({ mall, saved, usual, onToggleSaved, onOpen }: { mall: Mall; s
       </div>
       <div className="card-content">
         <h3>{mall.name}</h3>
+        {mall.nearbyPlace && <em className="nearby-flag">Nearby this search{mall.distanceKm != null ? ` · ${mall.distanceKm} km` : ''}</em>}
         <p className="location">{icon('pin', 16)} {expanded ? mall.address : mall.city}</p>
         <DemandMeter score={mall.demand.score} level={mall.demand.level} />
         <div className="demand-detail compact-score">
@@ -168,6 +174,7 @@ function MallCard({ mall, saved, usual, onToggleSaved, onOpen }: { mall: Mall; s
               <p className="forecast-hint">Usually {mall.demand.forecast.label.toLowerCase()} in about {mall.demand.forecast.horizonHours || 2} hours.</p>
             )}
             <button className="view-button" onClick={() => onOpen(mall.id)}>View parking info {icon('arrow', 17)}</button>
+            <button type="button" className="maps-link" onClick={() => openMaps(mapsDirectionsUrl(mall))}>Navigate in Google Maps {icon('arrow', 17)}</button>
           </div>
         )}
         <button
@@ -530,9 +537,55 @@ function AlternativeList({ alternatives = [], onOpen }: { alternatives?: Mall[];
             {(mall.reasons || []).map(reason => <li key={reason}>{reason}</li>)}
           </ul>
           <button type="button" className="text-link" onClick={() => onOpen(mall.id)}>View this car park {icon('arrow', 16)}</button>
+          <button type="button" className="text-link" onClick={() => openMaps(mapsDirectionsUrl(mall))}>Navigate in Google Maps</button>
         </article>
       ))}
     </div>
+  );
+}
+
+function NearbyParkingMap({ lots, term, onChoose }: { lots: Mall[]; term: string; onChoose: (id: number) => void }) {
+  const [showAll, setShowAll] = useState(false);
+  const focus = term ? lots.find(mall => Number.isFinite(Number(mall.latitude)) && Number.isFinite(Number(mall.longitude))) : undefined;
+  const embed = mapsAreaEmbedSrc(focus);
+  const visible = term || showAll ? lots : lots.slice(0, EXPLORE_PREVIEW);
+
+  return (
+    <section className="parking-map" id="parking-map" aria-label="Nearby parking map">
+      <div className="section-heading">
+        <div>
+          <p className="overline">LIVE TRAFFIC</p>
+          <h2>{term ? `Roads near “${term}”` : 'Klang Valley traffic'}</h2>
+        </div>
+        <p>{term ? 'Use the road colours, then choose a Parkwise lot on the right.' : 'Search a place and the map moves there.'}</p>
+      </div>
+      <ul className="traffic-legend" aria-label="Traffic colours">
+        <li><i className="traffic-green" /> Green, moving</li>
+        <li><i className="traffic-orange" /> Orange, slow</li>
+        <li><i className="traffic-red" /> Red, heavy</li>
+        <li><i className="traffic-dark" /> Dark red, stopped</li>
+      </ul>
+      <p className="traffic-note">These colours are the latest road speed. Crowding risk on the cards still comes from recent app use. The location button on the map follows where you are. <button type="button" className="text-link" onClick={() => openMaps(mapsGoogleTrafficUrl(focus, focus ? 15 : 12))}>Open Google Maps traffic</button></p>
+      <div className="parking-map-layout">
+        <div className="parking-map-frame">
+          <iframe key={embed} title={term ? `Live traffic near ${term}` : 'Live traffic in Klang Valley'} src={embed} loading="lazy" allow="geolocation" referrerPolicy="no-referrer-when-downgrade" />
+        </div>
+        <div className="parking-map-list">
+          {visible.length ? visible.map(mall => (
+            <button type="button" className="map-choice" key={mall.id} onClick={() => onChoose(mall.id)}>
+              <span className={demandClass(mall.demand.level)}><i/> {mall.demand.score}/100</span>
+              <b>{mall.name}</b>
+              <small>{mall.nearbyPlace ? 'Nearby this search' : mall.city}{mall.distanceKm != null ? ` · ${mall.distanceKm} km` : ''}</small>
+            </button>
+          )) : <p className="empty-state">No catalog car parks match this search. Try KLCC, Pavilion, Mid Valley, or Pyramid.</p>}
+          {!term && lots.length > EXPLORE_PREVIEW && (
+            <button type="button" className="text-link map-choice-more" onClick={() => setShowAll(open => !open)}>
+              {showAll ? 'Show fewer car parks' : `Show all ${lots.length} car parks`}
+            </button>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -566,7 +619,9 @@ function CurrentTripPanel({ trip, onView, onNavigate, onArrive, onCancel }: { tr
 
 function App() {
   const [malls, setMalls] = useState<Mall[]>(sampleMalls);
+  const [searchHits, setSearchHits] = useState<Mall[] | null>(null);
   const [query, setQuery] = useState('');
+  const [mapTerm, setMapTerm] = useState('');
   const [showAllMalls, setShowAllMalls] = useState(false);
   const [selected, setSelected] = useState<Mall | null>(null);
   const [loading, setLoading] = useState(true);
@@ -683,7 +738,10 @@ function App() {
     return () => { cancelled = true; clearInterval(timer); };
   }, [token]);
 
-  const filteredMalls = useMemo(() => malls.filter(mall => `${mall.name} ${mall.city}`.toLowerCase().includes(query.toLowerCase())), [malls, query]);
+  const filteredMalls = useMemo(() => {
+    if (searchHits) return searchHits;
+    return malls.filter(mall => `${mall.name} ${mall.city}`.toLowerCase().includes(query.toLowerCase()));
+  }, [malls, query, searchHits]);
   const searchingNow = Boolean(query.trim());
   const pinnedUsualId = usualId(user);
   const exploreMalls = useMemo(() => {
@@ -705,11 +763,11 @@ function App() {
   async function runSearch(term = query) {
     const value = String(term || '').trim();
     setQuery(value);
-    document.querySelector<HTMLElement>('#mall-results')?.scrollIntoView({ behavior: 'smooth' });
+    setMapTerm(value);
+    document.querySelector<HTMLElement>('#parking-map')?.scrollIntoView({ behavior: 'smooth' });
     if (!value) {
+      setSearchHits(null);
       setShowAllMalls(false);
-      setLoading(true);
-      apiFetch('/malls', {}, token).then(r => r.ok ? r.json() as Promise<Mall[]> : Promise.reject()).then(setMalls).catch(() => {}).finally(() => setLoading(false));
       return;
     }
     setSearching(true);
@@ -717,8 +775,8 @@ function App() {
       const response = await apiFetch('/malls/search', { method: 'POST', body: JSON.stringify({ query: value }) }, token);
       const data = await readJson<Mall[] & { message?: string }>(response);
       if (!response.ok) throw new Error(data.message || 'Search could not be completed.');
-      setMalls(Array.isArray(data) ? data : []);
-      setNotice(`Search recorded for “${value}”. Matching car parks now contribute to crowding risk.`);
+      setSearchHits(Array.isArray(data) ? data : []);
+      setNotice(`Search recorded for “${value}”. Matching lots and nearby Klang Valley car parks are listed. Crowding risk is still from app use, not Google Maps occupancy.`);
       apiFetch('/malls/for-you', {}, token).then(r => r.ok ? r.json() : null).then(next => { if (next?.recommendations) setForYou(next); }).catch(() => {});
     } catch (err) {
       setNotice(errorMessage(err, 'Search could not be completed.'));
@@ -810,7 +868,9 @@ function App() {
       const response = await apiFetch(`/trips/${trip.id}/navigate`, { method: 'POST' }, token);
       const data = await readJson<{ message?: string; trip?: Trip; notification?: NotificationItem; demand?: Mall['demand'] }>(response);
       if (!response.ok) throw new Error(data.message || 'Unable to start navigation.');
-      applyTrip(data.trip, 'Navigation started. This is travel intention, not confirmed arrival.');
+      applyTrip(data.trip, 'Navigation started in Parkwise. Google Maps opens for turn-by-turn directions.');
+      const place = selected?.id === trip.mallId ? selected : malls.find(mall => mall.id === trip.mallId) || savedMalls.find(mall => mall.id === trip.mallId) || { name: trip.mallName };
+      openMaps(mapsDirectionsUrl(place));
       if (data.notification) {
         setNotifications(items => [data.notification!, ...items.filter(item => item.id !== data.notification!.id)]);
         setAlertsOpen(true);
@@ -958,14 +1018,14 @@ function App() {
           <div className="hero-copy">
             <p className="overline">SMART PARKING DECISION SUPPORT</p>
             <h1>See crowding risk first.<em> Then decide.</em></h1>
-            <p className="hero-description">Parkwise helps drivers choose whether to leave now, wait, or try another Sunway City car park nearby. Sign in to search car parks and get leave-home guidance. This is estimated demand, not empty bays.</p>
+            <p className="hero-description">Parkwise helps drivers choose whether to leave now, wait, or try another Klang Valley car park nearby. Sign in to search car parks and get leave-home guidance. This is estimated demand, not empty bays.</p>
             <div className="hero-actions">
               <button type="button" className="primary-action" onClick={() => setAuthMode('login')}>Sign in {icon('arrow', 18)}</button>
               <button type="button" className="ghost-action" onClick={() => setAuthMode('register')}>Create a free account</button>
             </div>
             <p className="data-note">{icon('spark', 15)} Crowding risk from recent app use, not live sensor occupancy.</p>
             <div className="hero-stats">
-              <div><b>9</b><small>Sunway City car parks</small></div>
+              <div><b>23</b><small>Klang Valley car parks</small></div>
               <div><b>1 hour</b><small>Leave-now window</small></div>
               <div><b>Go / Wait / Other</b><small>Decision, not empty bays</small></div>
             </div>
@@ -994,7 +1054,7 @@ function App() {
           <div className="hero-copy">
             <p className="overline">PARKING, MADE LESS UNCERTAIN</p>
             <h1>Choose a better time <em>to park.</em></h1>
-            <p className="hero-description">See crowding risk before you leave. We turn unique recent app activity into Go now, Wait, or Try another nearby car park. This is not a live bay count.</p>
+            <p className="hero-description">See crowding risk before you leave. We turn unique recent app activity into Go now, Wait, or Try another nearby Klang Valley car park. This is not a live bay count.</p>
             <button type="button" className="primary-action" onClick={() => document.querySelector<HTMLElement>('#explore')?.scrollIntoView({ behavior: 'smooth' })}>Find a car park {icon('arrow', 18)}</button>
             <p className="data-note">{icon('spark', 15)} Crowding risk from recent unique app use, not live sensor occupancy.</p>
           </div>
@@ -1005,10 +1065,15 @@ function App() {
           <form className="search-box" onSubmit={event => { event.preventDefault(); runSearch(); }}>
             <label className="sr-only" htmlFor="mall-search">Search malls</label>
             {icon('search', 19)}
-            <input id="mall-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Try “Pyramid”, “Square”, or “Lagoon”"/>
+            <input id="mall-search" value={query} onChange={event => { setQuery(event.target.value); setSearchHits(null); }} placeholder="Try “KLCC”, “Pavilion”, “Mid Valley”, or “Pyramid”"/>
             <button type="submit" disabled={searching}>{searching ? 'Searching…' : 'Search'}</button>
           </form>
-          <div className="quick-links"><span>Popular:</span>{['Pyramid', 'Square', 'Lagoon', 'Geo', 'Monash', 'BRT', 'University', 'Menara'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
+          <div className="quick-links"><span>Popular:</span>{['KLCC', 'Pavilion', 'Mid Valley', '1 Utama', 'Pyramid', 'Puchong', 'Shah Alam', 'Sentral'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
+          {query.trim() && (
+            <button type="button" className="maps-nearby" onClick={() => openMaps(mapsNearbyParkingUrl(query.trim()))}>
+              Find parking near “{query.trim()}” on Google Maps {icon('arrow', 16)}
+            </button>
+          )}
         </section>
         {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
         <CurrentTripPanel trip={activeTrip} onView={openMall} onNavigate={navigateTrip} onArrive={arriveTrip} onCancel={cancelTrip} />
@@ -1024,6 +1089,7 @@ function App() {
           </div>
           {bestChoice && <button className="secondary-action" onClick={() => openMall(bestChoice.id)}>View suggestion {icon('arrow', 17)}</button>}
         </section>
+        <NearbyParkingMap lots={searchingNow ? filteredMalls : malls} term={mapTerm} onChoose={openMall} />
         {forYou.recommendations.length > 0 && (
           <section className="for-you-section" id="recommendations">
             <div className="section-heading"><div><p className="overline">DECISION SUPPORT</p><h2>Why these car parks?</h2></div></div>
@@ -1062,15 +1128,15 @@ function App() {
         <section className="explore-section" id="explore">
           <div className="section-heading">
             <div>
-              <p className="overline">EXPLORE SUNWAY CITY</p>
-              <h2 id="mall-results">Nearby car parks, not the whole valley.</h2>
+              <p className="overline">EXPLORE KLANG VALLEY</p>
+              <h2 id="mall-results">Car parks across the valley, starting with the ones you use.</h2>
             </div>
             <p>{loading ? 'Updating crowding-risk estimates…' : searchingNow
               ? `${filteredMalls.length} car park${filteredMalls.length === 1 ? '' : 's'} found`
               : `Showing ${exploreMalls.length} of ${malls.length}`}</p>
           </div>
           <div className="mall-grid">{exploreMalls.map(mall => <MallCard key={mall.id} mall={mall} saved={savedIds.includes(mall.id)} usual={mall.id === pinnedUsualId} onToggleSaved={toggleSaved} onOpen={openMall} />)}</div>
-          {!loading && !filteredMalls.length && <div className="empty-state">No car parks match “{query}”. Try Pyramid, Square, or Lagoon.</div>}
+          {!loading && !filteredMalls.length && <div className="empty-state">No car parks match “{query}”. Try KLCC, Pavilion, Mid Valley, or Pyramid.</div>}
           {!loading && !searchingNow && malls.length > EXPLORE_PREVIEW && (
             <div className="explore-more">
               <p>The rest of the directory stays behind search so this page stays easy to scan.</p>
@@ -1120,6 +1186,13 @@ function App() {
           {selected.id === pinnedUsualId && <em className="usual-inline">Your usual car park</em>}
           <h2 id="mall-dialog-title">{selected.name}</h2>
           <p className="detail-address">{icon('pin', 17)} {selected.address}, {selected.city}</p>
+          <div className="lot-map">
+            <iframe title={`Map of ${selected.name}`} src={mapsEmbedSrc(selected)} loading="lazy" allow="geolocation" referrerPolicy="no-referrer-when-downgrade" />
+            <div className="lot-map-actions">
+              <button type="button" className="secondary-action" onClick={() => openMaps(mapsPlaceUrl(selected))}>Open in Google Maps</button>
+              <button type="button" className="navigate-button" onClick={() => openMaps(mapsDirectionsUrl(selected))}>Navigate there {icon('arrow', 18)}</button>
+            </div>
+          </div>
           {selected.opening_hours && <p className="detail-address">{icon('clock', 17)} {selected.opening_hours}</p>}
           {selected.description && <p className="mall-description">{selected.description}</p>}
           {selected.todayEvent && (

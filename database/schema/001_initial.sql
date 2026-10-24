@@ -19,6 +19,8 @@ CREATE TABLE malls (
   city VARCHAR(100) NOT NULL,
   opening_hours VARCHAR(100) NULL,
   description TEXT NULL,
+  latitude DECIMAL(10,7) NULL,
+  longitude DECIMAL(10,7) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

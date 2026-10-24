@@ -586,7 +586,7 @@ function MallsPage({ token, onOpenMall, onNotice }: { token: string | null; onOp
       <header className="admin-heading">
         <div>
           <p className="overline">CAR PARK DIRECTORY</p>
-          <h2>Sunway City lots, not occupancy</h2>
+          <h2>Klang Valley lots, not occupancy</h2>
         </div>
         <button type="button" className="navigate-button" onClick={() => { setCreating(true); setEditing(null); }}>Add mall</button>
       </header>

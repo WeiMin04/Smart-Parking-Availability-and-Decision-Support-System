@@ -1,8 +1,8 @@
 # Smart Parking Availability and Decision Support System
 
-> Computer Science Capstone Project 2 · academic web prototype · Sunway City car parks
+> Computer Science Capstone Project 2 · academic web prototype · Klang Valley car parks
 
-Parkwise is a **decision-support** web application for drivers in **Sunway City**. It helps you decide *whether now is a sensible time to leave for a car park*, based on how much interest other app users are showing **today**. The catalog is not malls only: it includes shopping malls, a theme park, a hospital, university campuses, an office tower, a hotel, and BRT park-and-ride.
+Parkwise is a **decision-support** web application for drivers in the **Klang Valley**, with a detailed Sunway City cluster plus major lots in Kuala Lumpur, Petaling Jaya, Puchong, and Shah Alam. It helps you decide *whether now is a sensible time to leave for a car park*, based on how much interest other app users are showing **today**. The catalog is not malls only: it includes shopping malls, a theme park, a hospital, university campuses, an office tower, a hotel, and BRT park-and-ride.
 
 It is **not** a live parking-lot occupancy system. There are no sensors, cameras, RFID readers, or barrier feeds. The number you see is a **crowding-risk score** (Parking Demand Index, or PDI), not a count of empty bays.
 
@@ -84,7 +84,7 @@ End-to-end, the prototype is a loop of **observe → estimate → advise → (op
 
 ### 1. Information layer
 
-The database stores **facts about car parks** that do not come from sensors: name, address, hours, description, approximate bay count, a **parking rate** copied from official operator pages (September 2026), and a short **layout** line. The catalog is a **Sunway City case study** with **11 nearby car parks**: Pyramid indoor/outdoor, Lagoon, Geo Avenue, Sunway Square Mall, Sunway Medical Centre, Sunway University, Monash University, BRT Park & Ride (SunU–Monash), Resort Hotel, and Menara Sunway. Bay counts are still approximate. Rates may change on site. If indoor Pyramid looks busy, the app can suggest Square, Lagoon, Geo, a campus lot, or BRT instead of sending the driver across Klang Valley.
+The database stores **facts about car parks** that do not come from sensors: name, address, hours, description, approximate bay count, a **parking rate** copied from official operator pages (September 2026), and a short **layout** line. The catalog covers the **Klang Valley**. The detailed Sunway City cluster still has **11 lots**: Pyramid indoor/outdoor, Lagoon, Geo Avenue, Sunway Square Mall, Sunway Medical Centre, Sunway University, Monash University, BRT Park & Ride (SunU–Monash), Resort Hotel, and Menara Sunway. Bay counts are still approximate. Rates may change on site. If indoor Pyramid looks busy, the app suggests a nearby lot in the same district (Square, Lagoon, Geo, a campus lot, or BRT), not a car park on the other side of the valley. Searching KLCC, Pavilion, Mid Valley, 1 Utama, Puchong, or Shah Alam uses those clusters the same way. Klang Valley rates outside Sunway City are not copied yet: the card says to confirm the board on site.
 
 Sources used for rates: [Sunway Pyramid FAQ](https://www.sunwaypyramid.com/faq) and [Getting Here](https://www.sunwaypyramid.com/getting-here); [Sunway Square FAQ](https://www.sunwaysquare.com/mall/faq); [Parking in Sunway City KL](https://www.sunway.city/kualalumpur/parking-in-sunway-city-kl/) (Geo, Menara, Resort, SunMed, University, BRT); [Sunway University getting here](https://sunwayuniversity.edu.my/SAFE2026/getting-sunway-city); [Sunway Lagoon FAQ](https://sunwaylagoon.com/frequently-asked-questions/) (no own tariff; directs to Pyramid and Resort). Monash Malaysia does not publish a public campus visitor tariff.
 

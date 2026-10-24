@@ -80,6 +80,10 @@ export interface Mall {
   name: string;
   city: string;
   address: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  distanceKm?: number | null;
+  nearbyPlace?: boolean;
   opening_hours?: string;
   description?: string;
   todayEvent?: string | null;

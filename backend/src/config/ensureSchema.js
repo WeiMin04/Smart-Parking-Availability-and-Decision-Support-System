@@ -26,14 +26,14 @@ export async function ensureMallCatalog() {
     let mallId = existing[0]?.id;
     if (!mallId) {
       const [result] = await db.execute(
-        'INSERT INTO malls (name, address, city, opening_hours, description) VALUES (?, ?, ?, ?, ?)',
-        [mall.name, mall.address, mall.city, mall.openingHours, mall.description]
+        'INSERT INTO malls (name, address, city, opening_hours, description, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [mall.name, mall.address, mall.city, mall.openingHours, mall.description, mall.latitude, mall.longitude]
       );
       mallId = result.insertId;
     } else {
       await db.execute(
-        'UPDATE malls SET address = ?, city = ?, opening_hours = ?, description = ? WHERE id = ?',
-        [mall.address, mall.city, mall.openingHours, mall.description, mallId]
+        'UPDATE malls SET address = ?, city = ?, opening_hours = ?, description = ?, latitude = ?, longitude = ? WHERE id = ?',
+        [mall.address, mall.city, mall.openingHours, mall.description, mall.latitude, mall.longitude, mallId]
       );
     }
     const [parking] = await db.execute('SELECT id FROM parking_facilities WHERE mall_id = ? LIMIT 1', [mallId]);
@@ -107,6 +107,8 @@ export async function ensureAppTables() {
   )`);
   await db.execute('ALTER TABLE parking_facilities ADD COLUMN layout_description VARCHAR(180) NULL').catch(() => {});
   await db.execute('ALTER TABLE users ADD COLUMN usual_mall_id BIGINT UNSIGNED NULL').catch(() => {});
+  await db.execute('ALTER TABLE malls ADD COLUMN latitude DECIMAL(10,7) NULL').catch(() => {});
+  await db.execute('ALTER TABLE malls ADD COLUMN longitude DECIMAL(10,7) NULL').catch(() => {});
   await db.execute(`CREATE TABLE IF NOT EXISTS situation_reports (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
