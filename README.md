@@ -2,7 +2,7 @@
 
 > Computer Science Capstone Project 2 · academic web prototype · Klang Valley car parks
 
-Parkwise is a **decision-support** web application for drivers in the **Klang Valley**, with a detailed Sunway City cluster plus major lots in Kuala Lumpur, Petaling Jaya, Puchong, and Shah Alam. It helps you decide *whether now is a sensible time to leave for a car park*, based on how much interest other app users are showing **today**. The catalog is not malls only: it includes shopping malls, a theme park, a hospital, university campuses, an office tower, a hotel, and BRT park-and-ride.
+Parkwise is a **decision-support** web application for drivers in the **Klang Valley**, with a detailed Sunway City cluster plus major lots in Kuala Lumpur, Petaling Jaya, Puchong, and Shah Alam. It helps you decide *whether now is a sensible time to leave for a car park*, based on how much interest other app users have shown in the **last hour**. The catalog is not malls only: it includes shopping malls, a theme park, a hospital, university campuses, an office tower, a hotel, and BRT park-and-ride.
 
 It is **not** a live parking-lot occupancy system. There are no sensors, cameras, RFID readers, or barrier feeds. The number you see is a **crowding-risk score** (Parking Demand Index, or PDI), not a count of empty bays.
 
@@ -30,16 +30,17 @@ It is **not** a live parking-lot occupancy system. There are no sensors, cameras
 
 ## Why this project exists
 
-Finding parking in **Sunway City** is often uncertain: malls, campuses, offices, the hospital, and park-and-ride all compete for the same short drive. Many “smart parking” products try to solve this with hardware: bay sensors, cameras, or IoT counters. Those approaches are expensive to install and maintain, and they are outside the realistic scope of a capstone prototype.
+Finding parking in the **Klang Valley** is often uncertain: malls, campuses, offices, the hospital, and park-and-ride can all be busy on the same short drive. Many “smart parking” products try to solve this with hardware: bay sensors, cameras, or IoT counters. Those approaches are expensive to install and maintain, and they are outside the realistic scope of a capstone prototype.
 
 This project takes a different route that is still useful for **decision support**:
 
-- Publish car-park *information* (address, hours, layout, bay counts, published rates).
+- Publish car-park *information* (address, hours, layout, bay counts, and rates where an official tariff is copied).
 - Record *behaviour* in the application (search, view, save, navigate).
 - Convert today’s collective behaviour into a simple crowding-risk band (low → very high).
-- Recommend quieter **nearby Sunway City lots** and warn you if estimated demand jumps while you still have a planned trip.
+- Recommend quieter **nearby lots in the same district** and warn you if estimated demand jumps while you still have a planned trip.
+- Show **Google live traffic** and a **Google nearby-parking list** for the place you searched, without treating either as occupancy or as a published fee.
 
-The goal is not to promise an empty space. The goal is to give drivers a **transparent, explainable estimate of interest** so they can choose a better time or **another nearby Sunway City car park**.
+The goal is not to promise an empty space. The goal is to give drivers a **transparent, explainable estimate of interest** so they can choose a better time or **another nearby Klang Valley car park**. Road colour is a separate cue from Google; it does not change the crowding-risk score.
 
 ---
 
@@ -67,10 +68,11 @@ End-to-end, the prototype is a loop of **observe → estimate → advise → (op
            v
   Express API
            |  writes interaction_logs, trip_plans, saved_malls, notifications
+           |  optional: Google Places nearby parking + Maps JavaScript traffic
            v
   MySQL  smart_parking
            |
-           +-- today's searches, views, navigation, favourites
+           +-- last-hour searches, views, navigation, favourites
            |         |
            |         v
            |      PDI score 0–100  +  band (low / moderate / high / very high)
@@ -84,7 +86,13 @@ End-to-end, the prototype is a loop of **observe → estimate → advise → (op
 
 ### 1. Information layer
 
-The database stores **facts about car parks** that do not come from sensors: name, address, hours, description, approximate bay count, a **parking rate** copied from official operator pages (September 2026), and a short **layout** line. The catalog covers the **Klang Valley**. The detailed Sunway City cluster still has **11 lots**: Pyramid indoor/outdoor, Lagoon, Geo Avenue, Sunway Square Mall, Sunway Medical Centre, Sunway University, Monash University, BRT Park & Ride (SunU–Monash), Resort Hotel, and Menara Sunway. Bay counts are still approximate. Rates may change on site. If indoor Pyramid looks busy, the app suggests a nearby lot in the same district (Square, Lagoon, Geo, a campus lot, or BRT), not a car park on the other side of the valley. Searching KLCC, Pavilion, Mid Valley, 1 Utama, Puchong, or Shah Alam uses those clusters the same way. Klang Valley rates outside Sunway City are not copied yet: the card says to confirm the board on site.
+The database stores **facts about car parks** that do not come from sensors: name, address, hours, description, approximate bay count, a **parking rate** where one is copied from official operator pages (September 2026), and a short **layout** line. The catalog is **23 lots** across the **Klang Valley**.
+
+The detailed Sunway City cluster has **11 lots**: Pyramid indoor/outdoor, Lagoon, Geo Avenue, Sunway Square Mall, Sunway Medical Centre, Sunway University, Monash University, BRT Park & Ride (SunU–Monash), Resort Hotel, and Menara Sunway. Those cards use the published Sunway tariffs below.
+
+The other **12 lots** are Suria KLCC, Pavilion Kuala Lumpur, Lot 10 Bukit Bintang, Mid Valley Megamall, The Gardens Mall, 1 Utama, Sunway Velocity, Paradigm Mall PJ, IPC Shopping Centre, IOI Mall Puchong, Setia City Mall, and KL Sentral. Their coordinates are approximate. Their rate text tells the driver to confirm the board on site. This catalog does not invent an hourly or daily fee.
+
+Bay counts are still approximate. Rates may change on site. Alternatives stay in the same district: about **8 km** of the lot you opened. If none are that close, the ranked list is used instead. A search also adds other catalog lots within **3 km** of a match, so looking up KLCC can surface nearby Parkwise lots without listing car parks on the other side of the valley. Explore shows **3 catalog cards** first; **Show all** opens the rest. A search is not capped at 3.
 
 Sources used for rates: [Sunway Pyramid FAQ](https://www.sunwaypyramid.com/faq) and [Getting Here](https://www.sunwaypyramid.com/getting-here); [Sunway Square FAQ](https://www.sunwaysquare.com/mall/faq); [Parking in Sunway City KL](https://www.sunway.city/kualalumpur/parking-in-sunway-city-kl/) (Geo, Menara, Resort, SunMed, University, BRT); [Sunway University getting here](https://sunwayuniversity.edu.my/SAFE2026/getting-sunway-city); [Sunway Lagoon FAQ](https://sunwaylagoon.com/frequently-asked-questions/) (no own tariff; directs to Pyramid and Resort). Monash Malaysia does not publish a public campus visitor tariff.
 
@@ -99,13 +107,24 @@ For each car park, the API counts **unique users** in the last hour, applies tim
 ### 4. Decision-support layer
 
 - **Recommendation text** matches the band (for example, high demand suggests waiting or trying another nearby lot).
-- **Alternatives** are other Sunway City car parks ranked by your preference and their current PDI.
+- **Alternatives** are other Klang Valley catalog car parks, preferring lots within about 8 km, ranked by your preference and their current PDI.
 - **For you** on the home page uses the same ranking, and can switch to *trip alternatives* if your planned lot is already high / very high.
 - **Usual car park** (Profile) pins one lot so it shows first for that driver. The pin is ranking only; it does **not** change PDI.
 - **Situation notes** (“What is it like there now?”) are optional driver reports (traffic, entrance queue, closed area, or a short other note). They last about 45 minutes, have a 15-minute cooldown per lot, and are shown beside crowding risk — they never enter the PDI formula.
 - **Notifications** fire when an interaction causes that car park’s band to rise into high or very high.
 
 You remain responsible for the final parking decision.
+
+### 5. Map layer (Google, not PDI)
+
+Search does two separate things.
+
+1. **Parkwise catalog.** `POST /api/malls/search` finds catalog lots and logs search interest. That interest can move crowding risk. Explore, Saved, suggestions, and the lot dialog use this catalog.
+2. **Google, for the place you typed.** `POST /api/places/nearby` geocodes the query in the Klang Valley (Places API Text Search, biased to a 50 km circle around Kuala Lumpur), then lists up to **12** places of type `parking` within **1.5 km**, ranked by distance. Each row shows the Google name, address, and distance. Google does not publish an hourly or daily parking fee, so the row says **Google does not publish this fee.** Choosing a row moves the map pin. It does not open a Parkwise lot, create a trip, or change PDI.
+
+The on-page map is the **Maps JavaScript API** with a **TrafficLayer** (green / orange / red / dark red). The browser loads the script with the key from `GET /api/places/map-config`. That key must have **Maps JavaScript API** and **Places API (New)** enabled. Live road colour is Google’s latest traffic. It is not a Parkwise crowding-risk score and it is not a count of empty bays.
+
+Turn-by-turn directions still open in Google Maps (`mapsDirectionsUrl` / place links). There is no in-app booking.
 
 ---
 
@@ -256,15 +275,16 @@ After sign-in, the UI is organised around Explore, Saved, and Alerts.
 
 **Explore**
 
-- Search by car-park name or city (this **logs a search** on every matching lot)
-- Popular chips (Pyramid, Square, Lagoon, Geo, Monash, BRT, University, Menara)
-- Car-park cards with today’s demand chip, crowding-risk score, and parking rate
-- Lot dialog: hours, layout, **rate**, parking facilities, PDI breakdown, nearby alternatives, trip actions
+- Search by place, car-park name, or area (KLCC, Pavilion, Mid Valley, 1 Utama, Pyramid, Puchong, Shah Alam, Sentral). Catalog matches **log a search** and can include lots within 3 km. The same query asks Google for nearby parking beside the map.
+- Live traffic map for the searched place, plus the Google parking list (name, address, distance; no invented fee)
+- Catalog cards with today’s demand chip, crowding-risk score, and parking rate. Three cards show first until **Show all**
+- Lot dialog: hours, layout, **rate** (or “confirm the board”), Google traffic map, parking facilities, PDI breakdown, nearby alternatives, situation note, trip actions
 - Bookmark / unbookmark (favourite is logged when saving)
+- **Find parking near … on Google Maps** opens Google’s own parking search for that text
 
 **Saved**
 
-- List of bookmarked Sunway City car parks with current crowding risk
+- List of bookmarked car parks with current crowding risk
 
 **Alerts**
 
@@ -293,7 +313,7 @@ Signed-in **administrators** (`role: admin`) open the Parkwise Admin dashboard i
 |  /api/auth  /api/malls    |
 |  /api/saved /api/trips    |
 |  /api/notifications       |
-|  /api/admin               |
+|  /api/admin /api/places   |
 +-------------+-------------+
               |
 +-------------v-------------+
@@ -308,15 +328,17 @@ Signed-in **administrators** (`role: admin`) open the Parkwise Admin dashboard i
 
 | Table | Role |
 | --- | --- |
-| `users` | Driver and administrator accounts; bcrypt password hashes |
-| `malls` | Car-park directory (table name is historical; rows are Sunway City lots, not malls only) |
-| `parking_facilities` | Parking notes attached to a lot: bay count, published rates, hours, and layout (levels / indoor vs outdoor) |
+| `users` | Driver and administrator accounts; bcrypt password hashes; optional `usual_mall_id` |
+| `malls` | Car-park directory (table name is historical; rows are Klang Valley lots, not malls only) |
+| `parking_facilities` | Parking notes attached to a lot: bay count, rate text, hours, and layout (levels / indoor vs outdoor) |
 | `interaction_logs` | Behaviour used for PDI and preference |
 | `saved_malls` | Favourites |
 | `trip_plans` | Plan / navigate / arrive / cancel |
 | `notifications` | Demand-change messages |
+| `situation_reports` | Optional driver notes (traffic, entrance queue, closed area, other). About 45 minutes, not used in PDI |
+| `mall_events` | Operator events that can warn drivers a lot may be tighter that day |
 
-On API startup the server also ensures `saved_malls` and `trip_plans` exist, extends interaction types for trip events, and inserts any missing car parks from `backend/src/config/mallCatalog.js`.
+On API startup the server ensures those tables (including `usual_mall_id`), extends interaction types for trip events, upserts the catalog from `backend/src/config/mallCatalog.js`, removes obsolete catalog rows, and ensures the admin account. Google parking places are **not** stored in MySQL.
 
 ---
 
@@ -329,6 +351,7 @@ On API startup the server also ensures `saved_malls` and `trip_plans` exist, ext
 | Database | MySQL |
 | Auth | JWT (`jsonwebtoken`), bcrypt |
 | Demand logic | Deterministic weighted index in `backend/src/services/demand.js` |
+| Maps | Google Maps JavaScript API traffic layer; Places API (New) for nearby parking. Key stays in `backend/.env` |
 | Version control | Git and GitHub |
 
 There is **no** separate machine-learning service and **no** `ml/` training pipeline in this repository.
@@ -346,8 +369,10 @@ Base URL (local): `http://localhost:4000/api`
 | POST | `/auth/reset-password` | Forgot-password reset by email (no mailbox) |
 | GET | `/auth/me` | Current user |
 | PATCH | `/auth/profile`, `/auth/password` | Account updates (profile can set `usualMallId`) |
-| GET | `/malls` | List / filter Sunway City car parks with last-hour crowding risk |
-| POST | `/malls/search` | Search **and** log search interest |
+| GET | `/malls` | List / filter Klang Valley catalog car parks with last-hour crowding risk |
+| POST | `/malls/search` | Search **and** log search interest (catalog only) |
+| GET | `/places/map-config` | Browser Maps JavaScript API key, or 503 if unset |
+| POST | `/places/nearby` | Geocode a place and list nearby Google parking (name, address, distance; `rate` is null) |
 | GET | `/malls/for-you` | Personalised (or trip-aware) suggestions |
 | GET | `/malls/:id` | Details, parking, PDI, nearby alternatives, recent situation notes |
 | POST | `/malls/:id/reports` | Optional driver situation note (not used in PDI) |
@@ -375,10 +400,11 @@ The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_UR
 
 - Driver web UI (React + TypeScript) and the APIs above
 - Administrator dashboard for signed-in `admin` accounts (demand, interactions, trips, car parks, parking, events, users)
-- Sunway City car-park directory and parking information (seeded / catalog)
+- Klang Valley car-park directory (23 lots: Sunway City tariffs plus valley lots that say to confirm the board)
+- Google Maps live traffic and a Google nearby-parking list for a searched place (not occupancy, not a tariff)
 - Interaction logging, 1-hour unique PDI with decay and trip pressure, explainable breakdown
 - Personalised ranking, usual-lot pin, situation notes (not in PDI), alternatives, trip flow, demand-change alerts
-- Unit tests for the PDI formula
+- Unit tests for the PDI formula and for Google place mapping / distance
 
 **Out of scope (not built as product features)**
 
@@ -386,6 +412,8 @@ The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_UR
 - GPS-verified arrival
 - Machine-learning models or notebooks
 - Guaranteeing a parking space
+- Copying a parking tariff from Google (Places does not provide that fee)
+- Scraping Google Maps HTML
 
 **Inherent limits of the method**
 
@@ -418,9 +446,11 @@ mysql -u root -p < database/schema/001_initial.sql
 mysql -u root -p < database/seed/001_malls.sql
 ```
 
-Copy `.env.example` to `.env` in the **repository root**. Set `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and a long `JWT_SECRET`. On macOS, prefer `DB_HOST=127.0.0.1` if `localhost` cannot connect (Unix socket vs TCP).
+Copy the repository `.env.example` to **`backend/.env`**. The API reads that file (`backend/src/server.js`). Set `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and a long `JWT_SECRET`. On macOS, prefer `DB_HOST=127.0.0.1` if `localhost` cannot connect (Unix socket vs TCP).
 
-Do not commit `.env` files or passwords.
+For the live-traffic map and the nearby-parking list, set `GOOGLE_MAPS_API_KEY`. On that Cloud key, enable **Maps JavaScript API** and **Places API (New)**. If the key is restricted by HTTP referrer, allow the frontend origin (usually `http://localhost:5173/*`). Without the key, catalog search and crowding risk still work; the map and Google list return a configuration message. Optional `ADMIN_EMAIL` and `ADMIN_PASSWORD` override the admin account created on startup.
+
+Do not commit `.env` files, passwords, or the Maps key.
 
 ### Backend
 
@@ -432,6 +462,8 @@ npm start
 
 - API: `http://localhost:4000`
 - Health: `GET http://localhost:4000/api/health`
+- Startup also ensures the admin account. Unless `ADMIN_EMAIL` / `ADMIN_PASSWORD` are set, the demo login is `admin@parkwise.local` / `ParkwiseAdmin1`. Sign in with email. An admin opens the dashboard instead of the driver planner.
+- If port 4000 is already in use, another API is still running. Stop that process before starting a second one.
 
 ### Frontend
 
@@ -457,14 +489,14 @@ npm run build       # typecheck, then production bundle
 ## Using the prototype
 
 1. Open the frontend URL and create an account (or sign in).
-2. On Explore, search a car park or city (for example Pyramid, Monash, BRT, Menara). Matching lots receive a **search** log and crowding risk can move.
-3. Open **View parking info** to see hours, layout, published rate, the score, and **Why this crowding-risk score?** (`counts × weights`). This logs a **view**.
-4. Optionally save the lot (favourite), **Plan this trip**, then **Start navigation** (this is the PDI navigation signal), then **I’ve arrived**.
-5. Compare nearby Sunway City alternatives on the dialog and the “for you” / decision-support section.
-6. In **Profile**, pin a **Usual car park** (for example Sunway University) so it shows first. Open a lot and optionally send **What is it like there now?** — that note is shown to other drivers for about 45 minutes and does not change crowding risk.
+2. Search a place (for example **Suria KLCC**, Pavilion, Mid Valley, or Pyramid). Matching Parkwise lots receive a **search** log and crowding risk can move. The map shows Google live traffic at that place, and the list beside it is nearby Google parking (name, address, distance). The fee line stays “Google does not publish this fee.”
+3. Explore below the map is the Parkwise catalog (3 cards until **Show all**). Open **View parking info** for hours, layout, rate or “confirm the board”, the Google traffic map, the score, and **Why this crowding-risk score?** (`counts × weights`). This logs a **view**.
+4. Optionally save the lot (favourite), **Plan this trip**, then **Start navigation** (this is the PDI navigation signal; Google Maps opens for directions), then **I’ve arrived**.
+5. Compare nearby alternatives on the dialog and the “for you” / decision-support section. They stay in the same district when a lot within about 8 km exists.
+6. In **Profile**, pin a **Usual car park** so it shows first. Open a lot and optionally send **What is it like there now?** — that note is shown to other drivers for about 45 minutes and does not change crowding risk.
 7. Check Alerts if demand at a car park you use crosses into high or very high.
 
-If the API is down, the UI may show a small sample list only. Start the backend for the Sunway City car-park catalog and live scores.
+If the API is down, the UI may show a small sample list only. Start the backend for the Klang Valley catalog, live scores, and the Google map. The short chip **KLCC** can geocode away from the towers; **Suria KLCC** pins the Petronas Twin Towers area.
 
 ---
 
@@ -475,7 +507,7 @@ cd backend
 npm test
 ```
 
-These tests check classification, unique-user capping, time decay, trip cancel/dwell pressure, leave-home decisions, the score-76 high-risk example, the 1-hour window, and the 100 cap.
+These tests check classification, unique-user capping, time decay, trip cancel/dwell pressure, leave-home decisions, the score-76 high-risk example, the 1-hour window, the 100 cap, and Google place mapping (including distance). They do not call Google.
 
 Frontend TypeScript:
 
@@ -498,13 +530,17 @@ When a design file disagrees with the running software, **this README and the co
 ├── frontend/                 # Driver + admin UI (React 18 + TypeScript + Vite)
 │   ├── src/main.tsx          # Driver app entry
 │   ├── src/admin.tsx         # Administrator dashboard
+│   ├── src/googleMap.tsx     # Maps JavaScript API + traffic layer
+│   ├── src/maps.ts           # Directions and place links
 │   ├── src/api.ts            # API helpers
 │   ├── src/types.ts          # Shared TypeScript types
 │   └── tsconfig.json
-├── backend/                  # Express API, PDI, trips, auth (JavaScript)
-│   └── src/services/demand.js
+├── backend/                  # Express API, PDI, trips, auth, Places (JavaScript)
+│   ├── src/services/demand.js
+│   ├── src/services/places.js
+│   └── src/config/mallCatalog.js
 ├── database/schema/          # SQL table definitions
-├── database/seed/            # Sunway City car-park seed
+├── database/seed/            # Initial car-park seed (startup catalog replaces obsolete rows)
 ├── docs/
 ├── .env.example
 └── README.md
