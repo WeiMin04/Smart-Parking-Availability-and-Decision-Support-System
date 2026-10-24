@@ -134,4 +134,17 @@ export interface ForYouPayload {
   recommendations: Mall[];
 }
 
+export interface MapPlace {
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface NearbyParkingPlace extends MapPlace {
+  id: string;
+  distanceKm: number | null;
+  rate: string | null;
+}
+
 export type JsonMap = Record<string, unknown>;

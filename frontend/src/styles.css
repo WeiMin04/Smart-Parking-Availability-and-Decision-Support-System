@@ -359,11 +359,13 @@ a { color: inherit; }
   line-height: 1.45;
 }
 .traffic-note .text-link { margin-left: 6px; }
-.parking-map-frame iframe {
-  display: block;
-  width: 100%;
-  height: 360px;
-  border: 0;
+.google-traffic-map { position: relative; height: 100%; min-height: 360px; }
+.google-traffic-map > div { width: 100%; height: 360px; }
+.google-traffic-map .empty-state {
+  position: absolute;
+  inset: 12px auto auto 12px;
+  max-width: calc(100% - 24px);
+  margin: 0;
 }
 .parking-map-list {
   display: flex;
@@ -383,8 +385,9 @@ a { color: inherit; }
   color: var(--ink);
 }
 .map-choice b { font-size: .82rem; }
-.map-choice small { color: var(--muted); font-size: .72rem; }
-.map-choice:hover { border-color: #e7b89a; }
+.map-choice small, .map-choice em { color: var(--muted); font-size: .72rem; font-style: normal; line-height: 1.35; }
+.map-choice:hover, .map-choice.selected { border-color: #e7b89a; }
+.map-choice.selected { background: #fff6ef; }
 .map-choice-more {
   align-self: flex-start;
   padding: 6px 2px;
@@ -678,12 +681,8 @@ a { color: inherit; }
   border-radius: 14px;
   background: #f4eee8;
 }
-.lot-map iframe {
-  display: block;
-  width: 100%;
-  height: 420px;
-  border: 0;
-}
+.lot-map .google-traffic-map,
+.lot-map .google-traffic-map > div { min-height: 420px; height: 420px; }
 .lot-map-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;

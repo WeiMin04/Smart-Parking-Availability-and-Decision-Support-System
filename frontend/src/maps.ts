@@ -27,9 +27,10 @@ function trafficPoint(place?: { latitude?: number | null; longitude?: number | n
 }
 
 /** Live road colours. Google’s iframe embed does not include this layer, so the page uses Waze. */
-export function mapsTrafficEmbedSrc(place?: { latitude?: number | null; longitude?: number | null } | null, zoom = 14) {
+export function mapsTrafficEmbedSrc(place?: { latitude?: number | null; longitude?: number | null } | null, zoom = 14, pin = false) {
   const point = trafficPoint(place, zoom);
-  return `https://embed.waze.com/iframe?zoom=${point.zoom}&lat=${point.lat}&lon=${point.lng}&ct=livemap`;
+  const marker = pin ? '&pin=1' : '';
+  return `https://embed.waze.com/iframe?zoom=${point.zoom}&lat=${point.lat}&lon=${point.lng}${marker}&ct=livemap`;
 }
 
 export function mapsGoogleTrafficUrl(place?: { latitude?: number | null; longitude?: number | null } | null, zoom = 14) {
@@ -40,12 +41,12 @@ export function mapsGoogleTrafficUrl(place?: { latitude?: number | null; longitu
 export function mapsEmbedSrc(place: Parameters<typeof mapsQuery>[0]) {
   const lat = Number(place.latitude);
   const lng = Number(place.longitude);
-  if (Number.isFinite(lat) && Number.isFinite(lng)) return mapsTrafficEmbedSrc(place, 16);
+  if (Number.isFinite(lat) && Number.isFinite(lng)) return mapsTrafficEmbedSrc(place, 16, true);
   return `https://maps.google.com/maps?q=${encodeURIComponent(mapsQuery(place))}&z=16&output=embed`;
 }
 
 export function mapsAreaEmbedSrc(place?: { latitude?: number | null; longitude?: number | null } | null) {
-  return mapsTrafficEmbedSrc(place, place ? 15 : 12);
+  return mapsTrafficEmbedSrc(place, place ? 16 : 12, Boolean(place));
 }
 
 export function openMaps(url: string) {

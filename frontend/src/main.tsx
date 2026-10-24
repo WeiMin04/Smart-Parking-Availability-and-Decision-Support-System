@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AdminApp } from './admin';
 import { apiFetch, errorMessage, readJson } from './api';
-import { mapsAreaEmbedSrc, mapsDirectionsUrl, mapsEmbedSrc, mapsGoogleTrafficUrl, mapsNearbyParkingUrl, mapsPlaceUrl, openMaps } from './maps';
-import type { AuthMode, AppView, DemandLevel, IconName, Mall, NotificationItem, Session, SituationNote, Trip, User } from './types';
+import { GoogleTrafficMap } from './googleMap';
+import { mapsDirectionsUrl, mapsNearbyParkingUrl, mapsPlaceUrl, openMaps } from './maps';
+import type { AuthMode, AppView, DemandLevel, IconName, Mall, MapPlace, NearbyParkingPlace, NotificationItem, Session, SituationNote, Trip, User } from './types';
 import './styles.css';
 
 const SESSION_KEY = 'parkwise-session';
@@ -544,12 +545,19 @@ function AlternativeList({ alternatives = [], onOpen }: { alternatives?: Mall[];
   );
 }
 
-function NearbyParkingMap({ lots, term, onChoose }: { lots: Mall[]; term: string; onChoose: (id: number) => void }) {
-  const [showAll, setShowAll] = useState(false);
-  const focus = term ? lots.find(mall => Number.isFinite(Number(mall.latitude)) && Number.isFinite(Number(mall.longitude))) : undefined;
-  const embed = mapsAreaEmbedSrc(focus);
-  const visible = term || showAll ? lots : lots.slice(0, EXPLORE_PREVIEW);
-
+function NearbyParkingMap({ term, place, parking, loading, message, chosenId, onChoose }: {
+  term: string;
+  place: MapPlace | null;
+  parking: NearbyParkingPlace[];
+  loading: boolean;
+  message: string;
+  chosenId: string | null;
+  onChoose: (place: NearbyParkingPlace) => void;
+}) {
+  const pin = parking.find(item => item.id === chosenId) || place;
+  const latitude = Number(pin?.latitude);
+  const longitude = Number(pin?.longitude);
+  const hasPin = Number.isFinite(latitude) && Number.isFinite(longitude);
   return (
     <section className="parking-map" id="parking-map" aria-label="Nearby parking map">
       <div className="section-heading">
@@ -557,7 +565,7 @@ function NearbyParkingMap({ lots, term, onChoose }: { lots: Mall[]; term: string
           <p className="overline">LIVE TRAFFIC</p>
           <h2>{term ? `Roads near “${term}”` : 'Klang Valley traffic'}</h2>
         </div>
-        <p>{term ? 'Use the road colours, then choose a Parkwise lot on the right.' : 'Search a place and the map moves there.'}</p>
+        <p>{term ? 'Google Maps shows that place with live traffic. The list is nearby parking.' : 'Search a place to see nearby parking beside the map.'}</p>
       </div>
       <ul className="traffic-legend" aria-label="Traffic colours">
         <li><i className="traffic-green" /> Green, moving</li>
@@ -565,24 +573,23 @@ function NearbyParkingMap({ lots, term, onChoose }: { lots: Mall[]; term: string
         <li><i className="traffic-red" /> Red, heavy</li>
         <li><i className="traffic-dark" /> Dark red, stopped</li>
       </ul>
-      <p className="traffic-note">These colours are the latest road speed. Crowding risk on the cards still comes from recent app use. The location button on the map follows where you are. <button type="button" className="text-link" onClick={() => openMaps(mapsGoogleTrafficUrl(focus, focus ? 15 : 12))}>Open Google Maps traffic</button></p>
+      <p className="traffic-note">Road colours are Google’s latest traffic. Crowding risk on the cards still comes from recent app use.</p>
       <div className="parking-map-layout">
         <div className="parking-map-frame">
-          <iframe key={embed} title={term ? `Live traffic near ${term}` : 'Live traffic in Klang Valley'} src={embed} loading="lazy" allow="geolocation" referrerPolicy="no-referrer-when-downgrade" />
+          <GoogleTrafficMap latitude={hasPin ? latitude : 3.139} longitude={hasPin ? longitude : 101.6869} zoom={hasPin ? 15 : 12} showMarker={hasPin} title={term ? `Live traffic near ${term}` : 'Live traffic in Klang Valley'} />
         </div>
         <div className="parking-map-list">
-          {visible.length ? visible.map(mall => (
-            <button type="button" className="map-choice" key={mall.id} onClick={() => onChoose(mall.id)}>
-              <span className={demandClass(mall.demand.level)}><i/> {mall.demand.score}/100</span>
-              <b>{mall.name}</b>
-              <small>{mall.nearbyPlace ? 'Nearby this search' : mall.city}{mall.distanceKm != null ? ` · ${mall.distanceKm} km` : ''}</small>
+          {loading && <p className="empty-state">Finding nearby parking…</p>}
+          {!loading && message && <p className="empty-state">{message}</p>}
+          {!loading && !message && term && !parking.length && <p className="empty-state">Google found no parking within 1.5 km of that place.</p>}
+          {!loading && !term && <p className="empty-state">Search a place such as Suria KLCC. Nearby parking from Google will be listed here.</p>}
+          {!loading && parking.map(item => (
+            <button type="button" className={`map-choice ${item.id === chosenId ? 'selected' : ''}`} key={item.id} onClick={() => onChoose(item)}>
+              <b>{item.name}</b>
+              <small>{item.address}{item.distanceKm != null ? ` · ${item.distanceKm} km` : ''}</small>
+              <em>{item.rate || 'Google does not publish this fee.'}</em>
             </button>
-          )) : <p className="empty-state">No catalog car parks match this search. Try KLCC, Pavilion, Mid Valley, or Pyramid.</p>}
-          {!term && lots.length > EXPLORE_PREVIEW && (
-            <button type="button" className="text-link map-choice-more" onClick={() => setShowAll(open => !open)}>
-              {showAll ? 'Show fewer car parks' : `Show all ${lots.length} car parks`}
-            </button>
-          )}
+          ))}
         </div>
       </div>
     </section>
@@ -620,6 +627,11 @@ function CurrentTripPanel({ trip, onView, onNavigate, onArrive, onCancel }: { tr
 function App() {
   const [malls, setMalls] = useState<Mall[]>(sampleMalls);
   const [searchHits, setSearchHits] = useState<Mall[] | null>(null);
+  const [searchedPlace, setSearchedPlace] = useState<MapPlace | null>(null);
+  const [googleParking, setGoogleParking] = useState<NearbyParkingPlace[]>([]);
+  const [parkingMessage, setParkingMessage] = useState('');
+  const [parkingLoading, setParkingLoading] = useState(false);
+  const [chosenParkingId, setChosenParkingId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [mapTerm, setMapTerm] = useState('');
   const [showAllMalls, setShowAllMalls] = useState(false);
@@ -765,24 +777,39 @@ function App() {
     setQuery(value);
     setMapTerm(value);
     document.querySelector<HTMLElement>('#parking-map')?.scrollIntoView({ behavior: 'smooth' });
+    setSearchedPlace(null);
+    setGoogleParking([]);
+    setChosenParkingId(null);
+    setParkingMessage('');
     if (!value) {
       setSearchHits(null);
       setShowAllMalls(false);
       return;
     }
     setSearching(true);
+    setParkingLoading(true);
+    const parkingRequest = apiFetch('/places/nearby', { method: 'POST', body: JSON.stringify({ query: value }) }, token)
+      .then(response => readJson<{ place?: MapPlace; parking?: NearbyParkingPlace[]; message?: string }>(response).then(data => ({ response, data })))
+      .then(({ response, data }) => {
+        if (!response.ok) throw new Error(data.message || 'Nearby parking could not be loaded.');
+        setSearchedPlace(data.place || null);
+        setGoogleParking(Array.isArray(data.parking) ? data.parking : []);
+      })
+      .catch(err => setParkingMessage(errorMessage(err, 'Nearby parking could not be loaded.')))
+      .finally(() => setParkingLoading(false));
     try {
       const response = await apiFetch('/malls/search', { method: 'POST', body: JSON.stringify({ query: value }) }, token);
       const data = await readJson<Mall[] & { message?: string }>(response);
       if (!response.ok) throw new Error(data.message || 'Search could not be completed.');
       setSearchHits(Array.isArray(data) ? data : []);
-      setNotice(`Search recorded for “${value}”. Matching lots and nearby Klang Valley car parks are listed. Crowding risk is still from app use, not Google Maps occupancy.`);
+      setNotice(`Search recorded for “${value}”. Nearby parking beside the map comes from Google. Crowding risk still comes from app use.`);
       apiFetch('/malls/for-you', {}, token).then(r => r.ok ? r.json() : null).then(next => { if (next?.recommendations) setForYou(next); }).catch(() => {});
     } catch (err) {
       setNotice(errorMessage(err, 'Search could not be completed.'));
     } finally {
       setSearching(false);
     }
+    await parkingRequest;
   }
 
   async function openMall(id: number) {
@@ -1089,7 +1116,7 @@ function App() {
           </div>
           {bestChoice && <button className="secondary-action" onClick={() => openMall(bestChoice.id)}>View suggestion {icon('arrow', 17)}</button>}
         </section>
-        <NearbyParkingMap lots={searchingNow ? filteredMalls : malls} term={mapTerm} onChoose={openMall} />
+        <NearbyParkingMap term={mapTerm} place={searchedPlace} parking={googleParking} loading={parkingLoading} message={parkingMessage} chosenId={chosenParkingId} onChoose={place => setChosenParkingId(place.id)} />
         {forYou.recommendations.length > 0 && (
           <section className="for-you-section" id="recommendations">
             <div className="section-heading"><div><p className="overline">DECISION SUPPORT</p><h2>Why these car parks?</h2></div></div>
@@ -1187,7 +1214,7 @@ function App() {
           <h2 id="mall-dialog-title">{selected.name}</h2>
           <p className="detail-address">{icon('pin', 17)} {selected.address}, {selected.city}</p>
           <div className="lot-map">
-            <iframe title={`Map of ${selected.name}`} src={mapsEmbedSrc(selected)} loading="lazy" allow="geolocation" referrerPolicy="no-referrer-when-downgrade" />
+            <GoogleTrafficMap latitude={Number(selected.latitude) || 3.139} longitude={Number(selected.longitude) || 101.6869} zoom={16} showMarker={Number.isFinite(Number(selected.latitude)) && Number.isFinite(Number(selected.longitude))} title={`Map of ${selected.name}`} />
             <div className="lot-map-actions">
               <button type="button" className="secondary-action" onClick={() => openMaps(mapsPlaceUrl(selected))}>Open in Google Maps</button>
               <button type="button" className="navigate-button" onClick={() => openMaps(mapsDirectionsUrl(selected))}>Navigate there {icon('arrow', 18)}</button>
