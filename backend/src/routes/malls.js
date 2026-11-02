@@ -23,10 +23,11 @@ import {
 
 const router = Router();
 const MALL_LIST_SQL = `SELECT m.id, m.name, m.address, m.city, m.opening_hours,
-    m.latitude, m.longitude,
+    m.latitude, m.longitude, m.status,
     p.rate_description AS parking_rate, p.layout_description AS parking_layout
   FROM malls m
-  LEFT JOIN parking_facilities p ON p.mall_id = m.id`;
+  LEFT JOIN parking_facilities p ON p.mall_id = m.id AND p.status = 'active'`;
+const ACTIVE_MALL = "m.status = 'active'";
 
 function toCoord(mall) {
   const lat = Number(mall.latitude);
@@ -53,7 +54,7 @@ async function withNearbyLots(matched, context, notes) {
   const origin = matched[0] ? toCoord(matched[0]) : null;
   const scored = matched.map((mall) => withDistance(mall, origin));
   if (!origin) return attachSituationNotes(withDemand(scored, context), notes);
-  const [all] = await db.execute(`${MALL_LIST_SQL} ORDER BY m.name`);
+  const [all] = await db.execute(`${MALL_LIST_SQL} WHERE ${ACTIVE_MALL} ORDER BY m.name`);
   const matchedIds = new Set(matched.map((mall) => Number(mall.id)));
   const nearby = all
     .map((mall) => withDistance(mall, origin))
@@ -100,8 +101,8 @@ async function alternativesFor(userId, excludedMallId, currentDemand, plannedTri
   const demandContext = context || await loadDemandContext();
   const [malls] = await db.execute(
     `SELECT m.id, m.name, m.city, m.address, m.latitude, m.longitude, p.rate_description AS parking_rate
-     FROM malls m LEFT JOIN parking_facilities p ON p.mall_id = m.id
-     WHERE m.id <> ?`,
+     FROM malls m LEFT JOIN parking_facilities p ON p.mall_id = m.id AND p.status = 'active'
+     WHERE m.id <> ? AND m.status = 'active'`,
     [excludedMallId]
   );
   const { map, hasHistory } = await preferenceMap(userId);
@@ -146,7 +147,7 @@ async function createDecisionNotification(userId, mallId, previous, current) {
 router.get('/', attachOptionalUser, async (req, res, next) => {
   try {
     const query = `%${req.query.q || ''}%`;
-    const [malls] = await db.execute(`${MALL_LIST_SQL} WHERE m.name LIKE ? OR m.city LIKE ? ORDER BY m.name`, [query, query]);
+    const [malls] = await db.execute(`${MALL_LIST_SQL} WHERE ${ACTIVE_MALL} AND (m.name LIKE ? OR m.city LIKE ?) ORDER BY m.name`, [query, query]);
     const context = await loadDemandContext();
     const notes = await loadSituationNotes();
     res.json(attachSituationNotes(withDemand(malls, context), notes));
@@ -158,7 +159,7 @@ router.post('/search', attachOptionalUser, async (req, res, next) => {
     const term = String(req.body.query || '').trim();
     if (!term) return res.status(400).json({ message: 'Enter a mall or city to search.' });
     const query = `%${term}%`;
-    const [malls] = await db.execute(`${MALL_LIST_SQL} WHERE m.name LIKE ? OR m.city LIKE ? ORDER BY m.name`, [query, query]);
+    const [malls] = await db.execute(`${MALL_LIST_SQL} WHERE ${ACTIVE_MALL} AND (m.name LIKE ? OR m.city LIKE ?) ORDER BY m.name`, [query, query]);
     await Promise.all(malls.map((mall) => logInteraction(req.user?.id, mall.id, 'search')));
     const context = await loadDemandContext();
     const notes = await loadSituationNotes();
@@ -168,7 +169,7 @@ router.post('/search', attachOptionalUser, async (req, res, next) => {
 
 router.get('/for-you', requireAuth, async (req, res, next) => {
   try {
-    const [malls] = await db.execute(`${MALL_LIST_SQL} ORDER BY m.name`);
+    const [malls] = await db.execute(`${MALL_LIST_SQL} WHERE ${ACTIVE_MALL} ORDER BY m.name`);
     const { map, hasHistory } = await preferenceMap(req.user.id);
     const context = await loadDemandContext();
     const withScores = withDemand(malls, context);
@@ -215,9 +216,9 @@ router.get('/for-you', requireAuth, async (req, res, next) => {
 
 router.get('/:id', attachOptionalUser, async (req, res, next) => {
   try {
-    const [malls] = await db.execute('SELECT id, name, address, city, opening_hours, description, latitude, longitude FROM malls WHERE id = ?', [req.params.id]);
+    const [malls] = await db.execute("SELECT id, name, address, city, opening_hours, description, latitude, longitude, status FROM malls WHERE id = ? AND status = 'active'", [req.params.id]);
     if (!malls[0]) return res.status(404).json({ message: 'Mall not found.' });
-    const [parking] = await db.execute('SELECT id, name, total_bays, rate_description, operating_hours, layout_description FROM parking_facilities WHERE mall_id = ?', [req.params.id]);
+    const [parking] = await db.execute("SELECT id, name, total_bays, rate_description, operating_hours, layout_description, status FROM parking_facilities WHERE mall_id = ? AND status = 'active'", [req.params.id]);
     const context = await loadDemandContext();
     const demand = snapshotForMall(context, req.params.id, 1);
     const forecasts = forecastsForMall(context, req.params.id, demand);
@@ -258,7 +259,7 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
 router.post('/:id/reports', requireAuth, async (req, res, next) => {
   try {
     const mallId = Number(req.params.id);
-    const [malls] = await db.execute('SELECT id, name FROM malls WHERE id = ?', [mallId]);
+    const [malls] = await db.execute("SELECT id, name FROM malls WHERE id = ? AND status = 'active'", [mallId]);
     if (!malls[0]) return res.status(404).json({ message: 'Car park not found.' });
     const kind = String(req.body.kind || '').trim();
     if (!SITUATION_KINDS[kind]) return res.status(400).json({ message: 'Choose traffic, entrance queue, a closed area, or other.' });

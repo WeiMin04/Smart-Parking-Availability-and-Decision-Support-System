@@ -40,6 +40,11 @@ export function normalizeRole(role) {
   return value === 'admin' || value === 'driver' ? value : null;
 }
 
+export function normalizeStatus(status) {
+  const value = String(status || '').trim().toLowerCase();
+  return value === 'active' || value === 'inactive' ? value : null;
+}
+
 export function validateMallBody(body = {}, { partial = false } = {}) {
   const name = body.name != null ? String(body.name).trim() : undefined;
   const address = body.address != null ? String(body.address).trim() : undefined;
@@ -48,6 +53,9 @@ export function validateMallBody(body = {}, { partial = false } = {}) {
     ? String(body.openingHours ?? body.opening_hours).trim()
     : undefined;
   const description = body.description != null ? String(body.description).trim() : undefined;
+  const statusProvided = Object.prototype.hasOwnProperty.call(body, 'status');
+  const status = statusProvided ? normalizeStatus(body.status) : undefined;
+  if (statusProvided && !status) return { error: 'Status must be active or inactive.' };
   if (!partial) {
     if (!name) return { error: 'Enter a mall name.' };
     if (!address) return { error: 'Enter a mall address.' };
@@ -62,7 +70,8 @@ export function validateMallBody(body = {}, { partial = false } = {}) {
       address,
       city,
       openingHours: openingHours === undefined ? undefined : openingHours || null,
-      description: description === undefined ? undefined : description || null
+      description: description === undefined ? undefined : description || null,
+      status: statusProvided ? status : undefined
     }
   };
 }
@@ -86,6 +95,9 @@ export function validateParkingBody(body = {}, { partial = false } = {}) {
   } else if (totalBays === '') {
     totalBays = null;
   }
+  const statusProvided = Object.prototype.hasOwnProperty.call(body, 'status');
+  const status = statusProvided ? normalizeStatus(body.status) : undefined;
+  if (statusProvided && !status) return { error: 'Status must be active or inactive.' };
   if (!partial) {
     if (!mallId) return { error: 'Choose a mall for this parking facility.' };
     if (!name) return { error: 'Enter a parking facility name.' };
@@ -99,7 +111,8 @@ export function validateParkingBody(body = {}, { partial = false } = {}) {
       totalBays: totalBays === undefined ? undefined : totalBays ?? null,
       rateDescription: rateDescription === undefined ? undefined : rateDescription || null,
       operatingHours: operatingHours === undefined ? undefined : operatingHours || null,
-      layoutDescription: layoutDescription === undefined ? undefined : layoutDescription || null
+      layoutDescription: layoutDescription === undefined ? undefined : layoutDescription || null,
+      status: statusProvided ? status : undefined
     }
   };
 }

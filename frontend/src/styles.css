@@ -1489,6 +1489,36 @@ footer span:last-child { font-size: .7rem; }
 .admin-signout { margin-top: auto; color: var(--copper); font-weight: 600; }
 .admin-main { padding: 28px 32px 64px; min-width: 0; }
 .admin-page { max-width: 1180px; }
+.admin-card-note { margin: -4px 0 12px; color: var(--muted); font-size: .8rem; line-height: 1.4; }
+.admin-row-actions { display: flex; gap: 12px; align-items: center; }
+.trip-history-list { display: grid; gap: 12px; margin-top: 18px; }
+.trip-history-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+.trip-history-card h3 { margin: 6px 0 4px; font-size: 1.05rem; }
+.trip-history-card p, .trip-history-card small { margin: 0; color: var(--muted); }
+.trip-status {
+  display: inline-block;
+  font-style: normal;
+  font-size: .72rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--accent-strong, #8a4b2a);
+}
+.trip-filter select {
+  min-width: 150px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
 .admin-heading {
   display: flex;
   align-items: flex-end;

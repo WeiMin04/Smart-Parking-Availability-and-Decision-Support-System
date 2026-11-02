@@ -20,48 +20,35 @@ export async function ensureAdminUser() {
 }
 
 export async function ensureMallCatalog() {
-  const catalogNames = mallCatalog.map((mall) => mall.name);
   for (const mall of mallCatalog) {
     const [existing] = await db.execute('SELECT id FROM malls WHERE name = ?', [mall.name]);
     let mallId = existing[0]?.id;
     if (!mallId) {
       const [result] = await db.execute(
-        'INSERT INTO malls (name, address, city, opening_hours, description, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [mall.name, mall.address, mall.city, mall.openingHours, mall.description, mall.latitude, mall.longitude]
+        'INSERT INTO malls (name, address, city, opening_hours, description, latitude, longitude, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [mall.name, mall.address, mall.city, mall.openingHours, mall.description, mall.latitude, mall.longitude, 'active']
       );
       mallId = result.insertId;
     } else {
       await db.execute(
-        'UPDATE malls SET address = ?, city = ?, opening_hours = ?, description = ?, latitude = ?, longitude = ? WHERE id = ?',
-        [mall.address, mall.city, mall.openingHours, mall.description, mall.latitude, mall.longitude, mallId]
+        'UPDATE malls SET address = ?, city = ?, opening_hours = ?, description = ?, latitude = ?, longitude = ?, status = COALESCE(status, ?) WHERE id = ?',
+        [mall.address, mall.city, mall.openingHours, mall.description, mall.latitude, mall.longitude, 'active', mallId]
       );
     }
     const [parking] = await db.execute('SELECT id FROM parking_facilities WHERE mall_id = ? LIMIT 1', [mallId]);
     if (!parking.length) {
       await db.execute(
-        'INSERT INTO parking_facilities (mall_id, name, total_bays, rate_description, operating_hours, layout_description) VALUES (?, ?, ?, ?, ?, ?)',
-        [mallId, mall.parkingName, mall.totalBays, mall.rate, mall.openingHours, mall.layout]
+        'INSERT INTO parking_facilities (mall_id, name, total_bays, rate_description, operating_hours, layout_description, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [mallId, mall.parkingName, mall.totalBays, mall.rate, mall.openingHours, mall.layout, 'active']
       );
     } else {
       await db.execute(
-        'UPDATE parking_facilities SET name = ?, total_bays = ?, rate_description = ?, operating_hours = ?, layout_description = ? WHERE id = ?',
-        [mall.parkingName, mall.totalBays, mall.rate, mall.openingHours, mall.layout, parking[0].id]
+        'UPDATE parking_facilities SET name = ?, total_bays = ?, rate_description = ?, operating_hours = ?, layout_description = ?, status = COALESCE(status, ?) WHERE id = ?',
+        [mall.parkingName, mall.totalBays, mall.rate, mall.openingHours, mall.layout, 'active', parking[0].id]
       );
     }
   }
-  if (!catalogNames.length) return;
-  const placeholders = catalogNames.map(() => '?').join(', ');
-  const [obsolete] = await db.execute(`SELECT id FROM malls WHERE name NOT IN (${placeholders})`, catalogNames);
-  for (const row of obsolete) {
-    await db.execute('DELETE FROM situation_reports WHERE mall_id = ?', [row.id]).catch(() => {});
-    await db.execute('DELETE FROM mall_events WHERE mall_id = ?', [row.id]).catch(() => {});
-    await db.execute('DELETE FROM saved_malls WHERE mall_id = ?', [row.id]).catch(() => {});
-    await db.execute('DELETE FROM trip_plans WHERE mall_id = ?', [row.id]).catch(() => {});
-    await db.execute('DELETE FROM notifications WHERE mall_id = ?', [row.id]).catch(() => {});
-    await db.execute('DELETE FROM parking_facilities WHERE mall_id = ?', [row.id]).catch(() => {});
-    await db.execute('DELETE FROM interaction_logs WHERE mall_id = ?', [row.id]).catch(() => {});
-    await db.execute('DELETE FROM malls WHERE id = ?', [row.id]);
-  }
+  // Admin-created lots and retired names are kept. Use status = inactive instead of deleting history.
 }
 
 export async function ensureTodayEvents() {
@@ -106,9 +93,11 @@ export async function ensureAppTables() {
     UNIQUE KEY uniq_mall_event_day (mall_id, title, event_date)
   )`);
   await db.execute('ALTER TABLE parking_facilities ADD COLUMN layout_description VARCHAR(180) NULL').catch(() => {});
+  await db.execute("ALTER TABLE parking_facilities ADD COLUMN status ENUM('active', 'inactive') NOT NULL DEFAULT 'active'").catch(() => {});
   await db.execute('ALTER TABLE users ADD COLUMN usual_mall_id BIGINT UNSIGNED NULL').catch(() => {});
   await db.execute('ALTER TABLE malls ADD COLUMN latitude DECIMAL(10,7) NULL').catch(() => {});
   await db.execute('ALTER TABLE malls ADD COLUMN longitude DECIMAL(10,7) NULL').catch(() => {});
+  await db.execute("ALTER TABLE malls ADD COLUMN status ENUM('active', 'inactive') NOT NULL DEFAULT 'active'").catch(() => {});
   await db.execute(`CREATE TABLE IF NOT EXISTS situation_reports (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,

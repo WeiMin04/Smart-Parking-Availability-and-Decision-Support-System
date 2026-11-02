@@ -241,7 +241,22 @@ function DemandPage({ token, onOpenMall }: { token: string | null; onOpenMall: (
       <p className="admin-disclaimer">{data?.disclaimer || 'Crowding-risk estimate from unique app users, time decay, and trip pressure. Not live occupancy or empty bays.'}</p>
       {error && <p className="auth-error" role="alert">{error}</p>}
       {data && <>
-        <div className="admin-filters">
+        <div className="admin-grid two">
+          <article className="admin-card">
+            <h3>PDI interest trend · last 24 hours</h3>
+            <p className="admin-card-note">Weighted search/view/nav/favourite signals across active lots. Not empty bays.</p>
+            <LineChart points={asList(data.pdiTrend24h)} />
+          </article>
+          <article className="admin-card">
+            <h3>Average lot interest · last 7 days</h3>
+            <LineChart points={asList(data.pdiTrend7d)} />
+          </article>
+        </div>
+        <article className="admin-card" style={{ marginTop: 16 }}>
+          <h3>Highest crowding risk now</h3>
+          <BarList items={asList(data.topDemand)} labelKey="name" valueKey="score" />
+        </article>
+        <div className="admin-filters" style={{ marginTop: 18 }}>
           <label>City
             <select value={city} onChange={(event) => setCity(event.target.value)}>
               <option value="all">All cities</option>
@@ -265,6 +280,7 @@ function DemandPage({ token, onOpenMall }: { token: string | null; onOpenMall: (
             <thead>
               <tr>
                 <th>Mall</th>
+                <th>Status</th>
                 <th>City</th>
                 <th>Crowding risk</th>
                 <th>Forecast 1h</th>
@@ -283,6 +299,7 @@ function DemandPage({ token, onOpenMall }: { token: string | null; onOpenMall: (
               {visible.map((mall) => (
                 <tr key={mall.id}>
                   <td><button type="button" className="text-link" onClick={() => onOpenMall(mall.id)}>{mall.name}</button></td>
+                  <td>{mall.status || 'active'}</td>
                   <td>{mall.city}</td>
                   <td>{mall.demand?.label} · {mall.demand?.score}</td>
                   <td>{mall.forecast?.label} · {mall.forecast?.score}</td>
@@ -424,7 +441,7 @@ function MallInsightPage({ token, mallId, onBack }: { token: string | null; mall
       </header>
       {error && <p className="auth-error" role="alert">{error}</p>}
       {data && <>
-        <p className="admin-disclaimer">{mall.address}, {mall.city}{mall.openingHours ? ` · ${mall.openingHours}` : ''}</p>
+        <p className="admin-disclaimer">{mall.address}, {mall.city}{mall.openingHours ? ` · ${mall.openingHours}` : ''}{mall.status ? ` · ${mall.status}` : ''}</p>
         {mall.description && <p className="settings-lead">{mall.description}</p>}
         <div className="admin-kpis">
           <article><small>Crowding risk now</small><b>{data.demand?.score}</b><em className={demandClass(data.demand?.level)}>{data.demand?.label}</em></article>
@@ -438,6 +455,11 @@ function MallInsightPage({ token, mallId, onBack }: { token: string | null; mall
             <p>{data.decision?.text || data.demand?.decision?.text}</p>
           </div>
         )}
+        <article className="admin-card" style={{ marginBottom: 16 }}>
+          <h3>PDI interest trend · last 24 hours</h3>
+          <p className="admin-card-note">Weighted interest for this lot only. Not a bay count.</p>
+          <LineChart points={asList(data.pdiTrend24h)} />
+        </article>
         <div className="admin-grid two">
           <article className="admin-card">
             <h3>Decayed unique interest (last 1 hour)</h3>
@@ -543,7 +565,8 @@ function MallForm({ mall, onCancel, onSave }: { mall?: LooseRecord | null; onCan
     address: mall?.address || '',
     city: mall?.city || '',
     openingHours: mall?.openingHours || '',
-    description: mall?.description || ''
+    description: mall?.description || '',
+    status: mall?.status || 'active'
   });
   const [error, setError] = useState('');
   const set = fieldSetter(setForm);
@@ -559,6 +582,12 @@ function MallForm({ mall, onCancel, onSave }: { mall?: LooseRecord | null; onCan
       <label>Address<input value={form.address} onChange={set('address')} required /></label>
       <label>City<input value={form.city} onChange={set('city')} required /></label>
       <label>Opening hours<input value={form.openingHours} onChange={set('openingHours')} /></label>
+      <label>Status
+        <select value={form.status} onChange={set('status')}>
+          <option value="active">active</option>
+          <option value="inactive">inactive</option>
+        </select>
+      </label>
       <label>Description<textarea value={form.description} onChange={set('description')} rows={3} /></label>
       {error && <p className="auth-error" role="alert">{error}</p>}
       <div className="admin-form-actions">
@@ -576,10 +605,20 @@ function MallsPage({ token, onOpenMall, onNotice }: { token: string | null; onOp
   async function save(body: LooseRecord) {
     if (editing) await adminRequest(`/admin/malls/${editing.id}`, token, { method: 'PATCH', body: JSON.stringify(body) });
     else await adminRequest('/admin/malls', token, { method: 'POST', body: JSON.stringify(body) });
-    onNotice(editing ? 'Mall updated.' : 'Mall added.');
+    onNotice(editing ? 'Mall updated.' : 'Mall added. Admin-created lots stay after restart; use inactive to hide them from drivers.');
     setEditing(null);
     setCreating(false);
     reload();
+  }
+  async function toggleStatus(mall: LooseRecord) {
+    const next = mall.status === 'inactive' ? 'active' : 'inactive';
+    try {
+      await adminRequest(`/admin/malls/${mall.id}`, token, { method: 'PATCH', body: JSON.stringify({ status: next }) });
+      onNotice(next === 'inactive' ? `${mall.name} deactivated for drivers.` : `${mall.name} activated again.`);
+      reload();
+    } catch (err) {
+      onNotice(errorMessage(err));
+    }
   }
   return (
     <section className="admin-page">
@@ -590,21 +629,28 @@ function MallsPage({ token, onOpenMall, onNotice }: { token: string | null; onOp
         </div>
         <button type="button" className="navigate-button" onClick={() => { setCreating(true); setEditing(null); }}>Add mall</button>
       </header>
+      <p className="admin-disclaimer">Inactive lots stay in the database and admin tables, but drivers no longer see them. Restart no longer deletes admin-created lots.</p>
       {error && <p className="auth-error" role="alert">{error}</p>}
       {(creating || editing) && <MallForm mall={editing} onCancel={() => { setCreating(false); setEditing(null); }} onSave={save} />}
       <div className="analytics-table-wrap">
         <table className="analytics-table">
           <thead>
-            <tr><th>Mall</th><th>City</th><th>Hours</th><th>Parking</th><th></th></tr>
+            <tr><th>Mall</th><th>Status</th><th>City</th><th>Hours</th><th>Parking</th><th></th></tr>
           </thead>
           <tbody>
             {asList(data?.malls).map((mall) => (
               <tr key={mall.id}>
                 <td><button type="button" className="text-link" onClick={() => onOpenMall(mall.id)}>{mall.name}</button></td>
+                <td>{mall.status || 'active'}</td>
                 <td>{mall.city}</td>
                 <td>{mall.openingHours || '—'}</td>
                 <td>{mall.parkingCount}</td>
-                <td><button type="button" className="text-link" onClick={() => { setEditing(mall); setCreating(false); }}>Edit</button></td>
+                <td className="admin-row-actions">
+                  <button type="button" className="text-link" onClick={() => { setEditing(mall); setCreating(false); }}>Edit</button>
+                  <button type="button" className="text-link" onClick={() => toggleStatus(mall)}>
+                    {mall.status === 'inactive' ? 'Activate' : 'Deactivate'}
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -621,7 +667,8 @@ function ParkingForm({ item, malls, onCancel, onSave }: { item?: LooseRecord | n
     totalBays: item?.totalBays ?? '',
     rateDescription: item?.rateDescription || '',
     operatingHours: item?.operatingHours || '',
-    layoutDescription: item?.layoutDescription || ''
+    layoutDescription: item?.layoutDescription || '',
+    status: item?.status || 'active'
   });
   const [error, setError] = useState('');
   const set = fieldSetter(setForm);
@@ -649,6 +696,12 @@ function ParkingForm({ item, malls, onCancel, onSave }: { item?: LooseRecord | n
       <label>Total bays<input type="number" min="0" value={form.totalBays} onChange={set('totalBays')} /></label>
       <label>Rate description<input value={form.rateDescription} onChange={set('rateDescription')} /></label>
       <label>Operating hours<input value={form.operatingHours} onChange={set('operatingHours')} /></label>
+      <label>Status
+        <select value={form.status} onChange={set('status')}>
+          <option value="active">active</option>
+          <option value="inactive">inactive</option>
+        </select>
+      </label>
       {error && <p className="auth-error" role="alert">{error}</p>}
       <div className="admin-form-actions">
         <button className="navigate-button" type="submit">Save</button>
@@ -674,6 +727,16 @@ function ParkingPage({ token, onNotice }: { token: string | null; onNotice: (not
     setCreating(false);
     reload();
   }
+  async function toggleStatus(item: LooseRecord) {
+    const next = item.status === 'inactive' ? 'active' : 'inactive';
+    try {
+      await adminRequest(`/admin/parking/${item.id}`, token, { method: 'PATCH', body: JSON.stringify({ status: next }) });
+      onNotice(next === 'inactive' ? `${item.name} deactivated.` : `${item.name} activated again.`);
+      reload();
+    } catch (err) {
+      onNotice(errorMessage(err));
+    }
+  }
   return (
     <section className="admin-page">
       <header className="admin-heading">
@@ -688,18 +751,24 @@ function ParkingPage({ token, onNotice }: { token: string | null; onNotice: (not
       <div className="analytics-table-wrap">
         <table className="analytics-table">
           <thead>
-            <tr><th>Mall</th><th>Facility</th><th>Layout</th><th>Bays</th><th>Rate</th><th>Hours</th><th></th></tr>
+            <tr><th>Mall</th><th>Facility</th><th>Status</th><th>Layout</th><th>Bays</th><th>Rate</th><th>Hours</th><th></th></tr>
           </thead>
           <tbody>
             {asList(data?.parking).map((item) => (
               <tr key={item.id}>
                 <td>{item.mallName}</td>
                 <td>{item.name}</td>
+                <td>{item.status || 'active'}</td>
                 <td>{item.layoutDescription || '—'}</td>
                 <td>{item.totalBays ?? '—'}</td>
                 <td>{item.rateDescription || '—'}</td>
                 <td>{item.operatingHours || '—'}</td>
-                <td><button type="button" className="text-link" onClick={() => { setEditing(item); setCreating(false); }}>Edit</button></td>
+                <td className="admin-row-actions">
+                  <button type="button" className="text-link" onClick={() => { setEditing(item); setCreating(false); }}>Edit</button>
+                  <button type="button" className="text-link" onClick={() => toggleStatus(item)}>
+                    {item.status === 'inactive' ? 'Activate' : 'Deactivate'}
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../config/db.js';
 import { requireAuth } from '../middleware/auth.js';
-import { cancelTripRecord, findActiveTrip, findTripForUser, logBehaviour } from '../services/trips.js';
+import { cancelTripRecord, findActiveTrip, findTripForUser, listTripsForUser, logBehaviour } from '../services/trips.js';
 import { eventTodayForMall, parkingRiskMessage } from '../services/events.js';
 import { demandFor, recommendationText, shouldNotifyForecastChange } from '../services/demand.js';
 
@@ -13,6 +13,18 @@ async function withDemand(trip) {
   const demand = await demandFor(trip.mallId);
   return { ...trip, demand, recommendation: recommendationText(demand, demand.forecast) };
 }
+
+router.get('/', async (req, res, next) => {
+  try {
+    const status = req.query.status ? String(req.query.status).toUpperCase() : null;
+    const allowed = ['PLANNING', 'NAVIGATING', 'ARRIVED', 'CANCELLED'];
+    if (status && !allowed.includes(status)) {
+      return res.status(400).json({ message: 'Use PLANNING, NAVIGATING, ARRIVED, or CANCELLED.' });
+    }
+    const trips = await listTripsForUser(req.user.id, { limit: req.query.limit, status });
+    res.json({ trips });
+  } catch (error) { next(error); }
+});
 
 async function notifyIfDemandRose(userId, mallId, previous, current) {
   if (!userId) return null;
@@ -42,13 +54,21 @@ router.get('/active', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.get('/:id', async (req, res, next) => {
+  try {
+    const trip = await findTripForUser(req.params.id, req.user.id);
+    if (!trip) return res.status(404).json({ message: 'Trip not found.' });
+    res.json({ trip: await withDemand(trip) });
+  } catch (error) { next(error); }
+});
+
 router.post('/', async (req, res, next) => {
   try {
     const mallId = Number(req.body.mallId);
     const replace = Boolean(req.body.replace);
     if (!mallId) return res.status(400).json({ message: 'Choose a mall to plan.' });
-    const [malls] = await db.execute('SELECT id, name FROM malls WHERE id = ?', [mallId]);
-    if (!malls[0]) return res.status(404).json({ message: 'Mall not found.' });
+    const [malls] = await db.execute("SELECT id, name FROM malls WHERE id = ? AND status = 'active'", [mallId]);
+    if (!malls[0]) return res.status(404).json({ message: 'Mall not found or inactive.' });
 
     const active = await findActiveTrip(req.user.id);
     if (active && Number(active.mallId) === mallId) {

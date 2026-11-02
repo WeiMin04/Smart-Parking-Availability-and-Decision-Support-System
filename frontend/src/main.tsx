@@ -32,6 +32,7 @@ function initials(name = '') {
 const VIEW_LOADING_COPY: Partial<Record<AppView, string>> = {
   home: 'Finding a better time to park…',
   saved: 'Opening your saved malls…',
+  trips: 'Opening your trip history…',
   notifications: 'Checking parking-risk alerts…',
   profile: 'Opening your settings…',
   analytics: 'Loading demand analytics…'
@@ -624,6 +625,76 @@ function CurrentTripPanel({ trip, onView, onNavigate, onArrive, onCancel }: { tr
   );
 }
 
+function tripWhen(trip: Trip) {
+  if (trip.status === 'ARRIVED' && trip.arrivedAt) return `Arrived ${new Date(trip.arrivedAt).toLocaleString()}`;
+  if (trip.status === 'CANCELLED' && trip.cancelledAt) return `Cancelled ${new Date(trip.cancelledAt).toLocaleString()}`;
+  if (trip.navigationAt) return `Navigation ${new Date(trip.navigationAt).toLocaleString()}`;
+  if (trip.plannedAt) return `Planned ${new Date(trip.plannedAt).toLocaleString()}`;
+  return trip.status;
+}
+
+function TripHistoryPage({ token, onOpen }: { token: string | null; onOpen: (id: number) => void }) {
+  const [trips, setTrips] = useState<Trip[]>([]);
+  const [filter, setFilter] = useState('all');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const query = filter === 'all' ? '' : `?status=${filter}`;
+    apiFetch(`/trips${query}`, {}, token)
+      .then(response => readJson<{ trips?: Trip[]; message?: string }>(response).then(data => ({ response, data })))
+      .then(({ response, data }) => {
+        if (cancelled) return;
+        if (!response.ok) throw new Error(data.message || 'Could not load trip history.');
+        setTrips(Array.isArray(data.trips) ? data.trips : []);
+        setError('');
+      })
+      .catch(err => {
+        if (!cancelled) setError(errorMessage(err, 'Could not load trip history.'));
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [token, filter]);
+  return (
+    <section className="account-page">
+      <div className="section-heading">
+        <div>
+          <p className="overline">TRIP HISTORY</p>
+          <h2>Plans you started, arrived, or cancelled.</h2>
+        </div>
+        <label className="trip-filter">
+          <span className="sr-only">Filter trips</span>
+          <select value={filter} onChange={event => setFilter(event.target.value)}>
+            <option value="all">All trips</option>
+            <option value="ARRIVED">Arrived</option>
+            <option value="CANCELLED">Cancelled</option>
+            <option value="PLANNING">Planning</option>
+            <option value="NAVIGATING">Navigating</option>
+          </select>
+        </label>
+      </div>
+      <p className="cold-start">History is your confirmed trip record. It is not GPS proof that you parked, and it does not change crowding risk by itself.</p>
+      {loading && <p className="empty-state">Loading trip history…</p>}
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      {!loading && !error && !trips.length && <p className="empty-state">No trips yet. Plan a trip from a car park to start a history.</p>}
+      <div className="trip-history-list">
+        {trips.map(trip => (
+          <article className="trip-history-card" key={trip.id}>
+            <div>
+              <em className={`trip-status ${String(trip.status).toLowerCase()}`}>{trip.status}</em>
+              <h3>{trip.mallName}</h3>
+              <p>{trip.city || trip.address || 'Klang Valley'}</p>
+              <small>{tripWhen(trip)}</small>
+            </div>
+            <button type="button" className="secondary-action" onClick={() => onOpen(trip.mallId)}>View car park</button>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function App() {
   const [malls, setMalls] = useState<Mall[]>(sampleMalls);
   const [searchHits, setSearchHits] = useState<Mall[] | null>(null);
@@ -992,6 +1063,7 @@ function App() {
           <>
             <button type="button" className={view === 'home' ? 'active' : ''} onClick={() => goTo('home')}>Explore</button>
             <button type="button" className={view === 'saved' ? 'active' : ''} onClick={() => goTo('saved')}>Saved</button>
+            <button type="button" className={view === 'trips' ? 'active' : ''} onClick={() => goTo('trips')}>Trips</button>
             <button type="button" className={view === 'notifications' ? 'active' : ''} onClick={() => goTo('notifications')}>Alerts</button>
           </>
         ) : <a href="#how-it-works">How it works</a>}
@@ -1022,6 +1094,7 @@ function App() {
                 <p><b>{user.name}</b><small>{user.email || user.role}</small></p>
                 <button type="button" onClick={() => goTo('profile')}>Profile and settings</button>
                 <button type="button" onClick={() => goTo('saved')}>Saved malls</button>
+                <button type="button" onClick={() => goTo('trips')}>Trip history</button>
                 <button type="button" onClick={() => goTo('notifications')}>Alerts</button>
                 <button type="button" onClick={signOut}>Sign out</button>
               </div>
@@ -1095,7 +1168,7 @@ function App() {
             <input id="mall-search" value={query} onChange={event => { setQuery(event.target.value); setSearchHits(null); }} placeholder="Try “KLCC”, “Pavilion”, “Mid Valley”, or “Pyramid”"/>
             <button type="submit" disabled={searching}>{searching ? 'Searching…' : 'Search'}</button>
           </form>
-          <div className="quick-links"><span>Popular:</span>{['KLCC', 'Pavilion', 'Mid Valley', '1 Utama', 'Pyramid', 'Puchong', 'Shah Alam', 'Sentral'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
+          <div className="quick-links"><span>Popular:</span>{['Suria KLCC', 'Pavilion', 'Mid Valley', '1 Utama', 'Pyramid', 'Puchong', 'Shah Alam', 'Sentral'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
           {query.trim() && (
             <button type="button" className="maps-nearby" onClick={() => openMaps(mapsNearbyParkingUrl(query.trim()))}>
               Find parking near “{query.trim()}” on Google Maps {icon('arrow', 16)}
@@ -1189,6 +1262,12 @@ function App() {
           <div className="mall-grid">{savedMalls.map(mall => <MallCard key={mall.id} mall={mall} saved usual={mall.id === pinnedUsualId} onToggleSaved={toggleSaved} onOpen={openMall} />)}</div>
           {!savedMalls.length && <div className="empty-state">No saved car parks yet. Tap the bookmark on a card to keep it here.</div>}
         </section>
+      )}
+      {view === 'trips' && (
+        <div className="page-view" key="trips">
+          {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
+          <TripHistoryPage token={token} onOpen={openMall} />
+        </div>
       )}
       {view === 'notifications' && (
         <div className="page-view" key="notifications">

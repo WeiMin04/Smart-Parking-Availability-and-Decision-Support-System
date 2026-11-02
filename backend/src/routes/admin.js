@@ -16,9 +16,9 @@ import {
 const router = Router();
 router.use(requireAuth, requireAdmin);
 
-const MALL_FIELDS = 'id, name, address, city, opening_hours AS openingHours, description, created_at AS createdAt';
-const PARKING_FIELDS = 'id, mall_id AS mallId, name, total_bays AS totalBays, rate_description AS rateDescription, operating_hours AS operatingHours, layout_description AS layoutDescription';
-const PARKING_JOIN_FIELDS = 'p.id, p.mall_id AS mallId, p.name, p.total_bays AS totalBays, p.rate_description AS rateDescription, p.operating_hours AS operatingHours, p.layout_description AS layoutDescription, m.name AS mallName';
+const MALL_FIELDS = 'id, name, address, city, opening_hours AS openingHours, description, status, created_at AS createdAt';
+const PARKING_FIELDS = 'id, mall_id AS mallId, name, total_bays AS totalBays, rate_description AS rateDescription, operating_hours AS operatingHours, layout_description AS layoutDescription, status';
+const PARKING_JOIN_FIELDS = 'p.id, p.mall_id AS mallId, p.name, p.total_bays AS totalBays, p.rate_description AS rateDescription, p.operating_hours AS operatingHours, p.layout_description AS layoutDescription, p.status, m.name AS mallName';
 const EVENT_FIELDS = 'e.id, e.mall_id AS mallId, e.title, e.event_date AS eventDate, e.created_at AS createdAt, m.name AS mallName';
 
 async function mallExists(id) {
@@ -100,7 +100,7 @@ router.get('/summary', async (_req, res, next) => {
 
 router.get('/analytics', async (_req, res, next) => {
   try {
-    const [malls] = await db.execute('SELECT id, name, city FROM malls ORDER BY name');
+    const [malls] = await db.execute('SELECT id, name, city, status FROM malls ORDER BY name');
     const [summary] = await db.execute(`SELECT m.id, COUNT(l.id) interactions,
       SUM(l.interaction_type = 'navigation') navigation_requests, MAX(l.created_at) last_activity
       FROM malls m LEFT JOIN interaction_logs l ON l.mall_id = m.id AND l.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
@@ -113,16 +113,53 @@ router.get('/analytics', async (_req, res, next) => {
       return {
         ...item,
         city: mall.city,
+        status: mall.status || 'active',
         interactions7d: Number(week.interactions) || 0,
         navigationRequests7d: Number(week.navigation_requests) || 0,
         lastActivity: isoStamp(week.last_activity)
       };
     }).sort((left, right) => (right.demand.score - left.demand.score) || (right.forecast.score - left.forecast.score));
+    const [hourly] = await db.execute(`SELECT DATE_FORMAT(created_at, '%Y-%m-%d %H:00') AS hourBucket,
+      LEAST(100, GREATEST(0, ROUND(
+        SUM(CASE interaction_type
+          WHEN 'search' THEN 2 WHEN 'view' THEN 3 WHEN 'navigation' THEN 7 WHEN 'favourite' THEN 1
+          ELSE 0 END)))) AS score
+      FROM interaction_logs
+      WHERE created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
+      GROUP BY hourBucket
+      ORDER BY hourBucket`);
+    const [daily] = await db.execute(`SELECT DATE(created_at) AS day,
+      LEAST(100, GREATEST(0, ROUND(
+        SUM(CASE interaction_type
+          WHEN 'search' THEN 2 WHEN 'view' THEN 3 WHEN 'navigation' THEN 7 WHEN 'favourite' THEN 1
+          ELSE 0 END) / GREATEST(1, COUNT(DISTINCT mall_id))))) AS score
+      FROM interaction_logs
+      WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+      GROUP BY DATE(created_at)
+      ORDER BY day`);
+    const topDemand = rows.filter((mall) => mall.status !== 'inactive').slice(0, 8).map((mall) => ({
+      id: mall.id,
+      name: mall.name,
+      score: mall.demand.score,
+      level: mall.demand.level,
+      label: mall.demand.label
+    }));
     res.json({
       window: '1 hour',
       forecastHorizon: '1 hour',
-      disclaimer: 'Crowding-risk estimate from unique app users, time decay, and trip pressure. Not live occupancy or empty bays.',
-      malls: rows
+      disclaimer: 'Crowding-risk estimate from unique app users, time decay, and trip pressure. Not live occupancy or empty bays. Charts use weighted interest signals (not a live bay count).',
+      malls: rows,
+      pdiTrend24h: hourly.map((row) => ({
+        day: row.hourBucket,
+        count: Number(row.score) || 0,
+        score: Number(row.score) || 0
+      })),
+      pdiTrend7d: daily.map((row) => ({
+        day: sqlDate(row.day),
+        count: Number(row.score) || 0,
+        score: Number(row.score) || 0
+      })),
+      topDemand
     });
   } catch (error) { next(error); }
 });
@@ -145,6 +182,15 @@ router.get('/analytics/:id', async (req, res, next) => {
       SUM(status = 'CANCELLED') cancelled,
       SUM(status IN ('PLANNING', 'NAVIGATING')) active
       FROM trip_plans WHERE mall_id = ?`, [req.params.id]);
+    const [pdiHours] = await db.execute(`SELECT DATE_FORMAT(created_at, '%Y-%m-%d %H:00') AS hourBucket,
+      LEAST(100, GREATEST(0, ROUND(
+        SUM(CASE interaction_type
+          WHEN 'search' THEN 2 WHEN 'view' THEN 3 WHEN 'navigation' THEN 7 WHEN 'favourite' THEN 1
+          ELSE 0 END)))) AS score
+      FROM interaction_logs
+      WHERE mall_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
+      GROUP BY hourBucket
+      ORDER BY hourBucket`, [req.params.id]);
     res.json({
       mall: { ...malls[0], createdAt: isoStamp(malls[0].createdAt) },
       parking,
@@ -161,7 +207,12 @@ router.get('/analytics/:id', async (req, res, next) => {
         arrived: Number(trips.arrived) || 0,
         cancelled: Number(trips.cancelled) || 0,
         active: Number(trips.active) || 0
-      }
+      },
+      pdiTrend24h: pdiHours.map((row) => ({
+        day: row.hourBucket,
+        count: Number(row.score) || 0,
+        score: Number(row.score) || 0
+      }))
     });
   } catch (error) { next(error); }
 });
@@ -294,10 +345,10 @@ router.patch('/users/:id', async (req, res, next) => {
 router.get('/malls', async (_req, res, next) => {
   try {
     const [rows] = await db.execute(`SELECT m.id, m.name, m.address, m.city, m.opening_hours AS openingHours,
-      m.description, m.created_at AS createdAt, COUNT(p.id) parkingCount
+      m.description, m.status, m.created_at AS createdAt, COUNT(p.id) parkingCount
       FROM malls m LEFT JOIN parking_facilities p ON p.mall_id = m.id
-      GROUP BY m.id ORDER BY m.name`);
-    res.json({ malls: rows.map((row) => ({ ...row, createdAt: isoStamp(row.createdAt), parkingCount: Number(row.parkingCount) || 0 })) });
+      GROUP BY m.id ORDER BY m.status ASC, m.name`);
+    res.json({ malls: rows.map((row) => ({ ...row, createdAt: isoStamp(row.createdAt), parkingCount: Number(row.parkingCount) || 0, status: row.status || 'active' })) });
   } catch (error) { next(error); }
 });
 
@@ -305,10 +356,10 @@ router.post('/malls', async (req, res, next) => {
   try {
     const parsed = validateMallBody(req.body);
     if (parsed.error) return res.status(400).json({ message: parsed.error });
-    const { name, address, city, openingHours, description } = parsed.value;
+    const { name, address, city, openingHours, description, status } = parsed.value;
     const [result] = await db.execute(
-      'INSERT INTO malls (name, address, city, opening_hours, description) VALUES (?, ?, ?, ?, ?)',
-      [name, address, city, openingHours, description]
+      'INSERT INTO malls (name, address, city, opening_hours, description, status) VALUES (?, ?, ?, ?, ?, ?)',
+      [name, address, city, openingHours, description, status || 'active']
     );
     const [rows] = await db.execute(`SELECT ${MALL_FIELDS} FROM malls WHERE id = ?`, [result.insertId]);
     res.status(201).json({ mall: { ...rows[0], createdAt: isoStamp(rows[0].createdAt) } });
@@ -323,13 +374,14 @@ router.patch('/malls/:id', async (req, res, next) => {
     const next = parsed.value;
     const [current] = await db.execute(`SELECT ${MALL_FIELDS} FROM malls WHERE id = ?`, [req.params.id]);
     await db.execute(
-      'UPDATE malls SET name = ?, address = ?, city = ?, opening_hours = ?, description = ? WHERE id = ?',
+      'UPDATE malls SET name = ?, address = ?, city = ?, opening_hours = ?, description = ?, status = ? WHERE id = ?',
       [
         next.name ?? current[0].name,
         next.address ?? current[0].address,
         next.city ?? current[0].city,
         next.openingHours !== undefined ? next.openingHours : current[0].openingHours,
         next.description !== undefined ? next.description : current[0].description,
+        next.status ?? current[0].status ?? 'active',
         req.params.id
       ]
     );
@@ -355,9 +407,10 @@ router.post('/parking', async (req, res, next) => {
     if (parsed.error) return res.status(400).json({ message: parsed.error });
     const { mallId, name, totalBays, rateDescription, operatingHours, layoutDescription } = parsed.value;
     if (!(await mallExists(mallId))) return res.status(404).json({ message: 'Mall not found.' });
+    const status = parsed.value.status || 'active';
     const [result] = await db.execute(
-      'INSERT INTO parking_facilities (mall_id, name, total_bays, rate_description, operating_hours, layout_description) VALUES (?, ?, ?, ?, ?, ?)',
-      [mallId, name, totalBays ?? null, rateDescription, operatingHours, layoutDescription]
+      'INSERT INTO parking_facilities (mall_id, name, total_bays, rate_description, operating_hours, layout_description, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [mallId, name, totalBays ?? null, rateDescription, operatingHours, layoutDescription, status]
     );
     const [rows] = await db.execute(
       `SELECT ${PARKING_JOIN_FIELDS} FROM parking_facilities p JOIN malls m ON m.id = p.mall_id WHERE p.id = ?`,
@@ -376,7 +429,7 @@ router.patch('/parking/:id', async (req, res, next) => {
     const next = parsed.value;
     if (next.mallId && !(await mallExists(next.mallId))) return res.status(404).json({ message: 'Mall not found.' });
     await db.execute(
-      'UPDATE parking_facilities SET mall_id = ?, name = ?, total_bays = ?, rate_description = ?, operating_hours = ?, layout_description = ? WHERE id = ?',
+      'UPDATE parking_facilities SET mall_id = ?, name = ?, total_bays = ?, rate_description = ?, operating_hours = ?, layout_description = ?, status = ? WHERE id = ?',
       [
         next.mallId ?? current[0].mallId,
         next.name ?? current[0].name,
@@ -384,6 +437,7 @@ router.patch('/parking/:id', async (req, res, next) => {
         next.rateDescription !== undefined ? next.rateDescription : current[0].rateDescription,
         next.operatingHours !== undefined ? next.operatingHours : current[0].operatingHours,
         next.layoutDescription !== undefined ? next.layoutDescription : current[0].layoutDescription,
+        next.status ?? current[0].status ?? 'active',
         req.params.id
       ]
     );

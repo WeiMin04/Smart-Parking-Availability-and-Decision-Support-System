@@ -20,8 +20,8 @@ The weighting is `search × 2`, `view × 3`, `navigation × 7`, and `favourite �
 | POST | `/api/malls/:id/interactions` | Record search, view, navigation, or favourite activity |
 | POST | `/api/auth/register` | Create a driver account |
 | POST | `/api/auth/login` | Start an authenticated session |
-| GET | `/api/admin/analytics` | Two-hour PDI, 2-hour forecast, and 7-day trip funnel (administrator only) |
+| GET | `/api/admin/analytics` | 1-hour PDI, 1-hour forecast, PDI interest charts, and 7-day trip funnel (administrator only) |
 | GET | `/api/malls/for-you` | Multi-criteria ranked recommendations |
 | GET | `/api/malls/:id/recommendation` | Current PDI, forecast, and ranked alternatives |
 
-Demand now uses a rolling two-hour window. A short-horizon forecast blends the current PDI with the same weekday/hour pattern from the last four weeks. Recommendations rank malls with a transparent DecisionScore: quieter forecast, user preference, funnel intention quality, and trip match. This still estimates behavioural demand, not physical occupancy.
+Demand uses a rolling **one-hour** window (unique users, time decay, trip pressure). A short-horizon forecast blends the current PDI with the same weekday/hour pattern from the last four weeks. Recommendations rank malls with a transparent DecisionScore: quieter forecast, user preference, funnel intention quality, and trip match. This still estimates behavioural demand, not physical occupancy. When this file disagrees with `README.md` or the code, follow the README and code.

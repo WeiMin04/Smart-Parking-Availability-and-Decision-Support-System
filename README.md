@@ -286,6 +286,11 @@ After sign-in, the UI is organised around Explore, Saved, and Alerts.
 
 - List of bookmarked car parks with current crowding risk
 
+**Trips**
+
+- Active CURRENT TRIP panel on Explore
+- Trip history page (plan / navigate / arrive / cancel records) with status filter
+
 **Alerts**
 
 - Demand-change notifications for car parks you interact with
@@ -329,8 +334,8 @@ Signed-in **administrators** (`role: admin`) open the Parkwise Admin dashboard i
 | Table | Role |
 | --- | --- |
 | `users` | Driver and administrator accounts; bcrypt password hashes; optional `usual_mall_id` |
-| `malls` | Car-park directory (table name is historical; rows are Klang Valley lots, not malls only) |
-| `parking_facilities` | Parking notes attached to a lot: bay count, rate text, hours, and layout (levels / indoor vs outdoor) |
+| `malls` | Car-park directory (table name is historical; rows are Klang Valley lots, not malls only). `status` is `active` or `inactive` |
+| `parking_facilities` | Parking notes attached to a lot: bay count, rate text, hours, layout, and `status` |
 | `interaction_logs` | Behaviour used for PDI and preference |
 | `saved_malls` | Favourites |
 | `trip_plans` | Plan / navigate / arrive / cancel |
@@ -338,7 +343,7 @@ Signed-in **administrators** (`role: admin`) open the Parkwise Admin dashboard i
 | `situation_reports` | Optional driver notes (traffic, entrance queue, closed area, other). About 45 minutes, not used in PDI |
 | `mall_events` | Operator events that can warn drivers a lot may be tighter that day |
 
-On API startup the server ensures those tables (including `usual_mall_id`), extends interaction types for trip events, upserts the catalog from `backend/src/config/mallCatalog.js`, removes obsolete catalog rows, and ensures the admin account. Google parking places are **not** stored in MySQL.
+On API startup the server ensures those tables (including `usual_mall_id` and `status`), extends interaction types for trip events, upserts the catalog from `backend/src/config/mallCatalog.js`, and ensures the admin account. Admin-created lots are **kept** across restarts; deactivate them with `status = inactive` instead of deleting history. Google parking places are **not** stored in MySQL.
 
 ---
 
@@ -379,7 +384,9 @@ Base URL (local): `http://localhost:4000/api`
 | POST | `/malls/:id/interactions` | Log view / favourite / etc.; may create an alert |
 | GET | `/saved` | Saved car parks |
 | POST/DELETE | `/saved/:mallId` | Add or remove a favourite |
+| GET | `/trips` | Trip history for the signed-in driver (optional `?status=` / `?limit=`) |
 | GET | `/trips/active` | Current PLANNING / NAVIGATING trip |
+| GET | `/trips/:id` | One trip owned by the signed-in driver |
 | POST | `/trips` | Plan a trip (`replace` if one is already active) |
 | POST | `/trips/:id/navigate` | Start navigation (PDI navigation weight) |
 | POST | `/trips/:id/arrive` | Confirm arrival |
@@ -387,7 +394,8 @@ Base URL (local): `http://localhost:4000/api`
 | GET | `/notifications` | Alert inbox |
 | PATCH | `/notifications/:id/read`, `/notifications/read-all` | Mark alerts read |
 | GET | `/admin/summary`, `/admin/analytics`, `/admin/interactions`, `/admin/trips` | Operator overview (admin JWT) |
-| GET/POST/PATCH | `/admin/malls`, `/admin/parking`, `/admin/events` | Directory, parking facts, lot events |
+| GET/POST/PATCH | `/admin/malls`, `/admin/parking`, `/admin/events` | Directory, parking facts, lot events (`status` active/inactive to deactivate without deleting history) |
+| GET | `/admin/analytics` | Current crowding risk per lot plus PDI interest charts (24h / 7d) |
 | GET/PATCH | `/admin/users` | Account list and role changes |
 
 The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_URL` if needed.
@@ -403,8 +411,10 @@ The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_UR
 - Klang Valley car-park directory (23 lots: Sunway City tariffs plus valley lots that say to confirm the board)
 - Google Maps live traffic and a Google nearby-parking list for a searched place (not occupancy, not a tariff)
 - Interaction logging, 1-hour unique PDI with decay and trip pressure, explainable breakdown
-- Personalised ranking, usual-lot pin, situation notes (not in PDI), alternatives, trip flow, demand-change alerts
+- Personalised ranking, usual-lot pin, situation notes (not in PDI), alternatives, trip flow, trip history, demand-change alerts
+- Admin activate/deactivate for malls and parking facilities; Demand page PDI interest charts (24h / 7d)
 - Unit tests for the PDI formula and for Google place mapping / distance
+- Written functional and usability checklists under `docs/testing/`
 
 **Out of scope (not built as product features)**
 
@@ -494,9 +504,11 @@ npm run build       # typecheck, then production bundle
 4. Optionally save the lot (favourite), **Plan this trip**, then **Start navigation** (this is the PDI navigation signal; Google Maps opens for directions), then **I’ve arrived**.
 5. Compare nearby alternatives on the dialog and the “for you” / decision-support section. They stay in the same district when a lot within about 8 km exists.
 6. In **Profile**, pin a **Usual car park** so it shows first. Open a lot and optionally send **What is it like there now?** — that note is shown to other drivers for about 45 minutes and does not change crowding risk.
-7. Check Alerts if demand at a car park you use crosses into high or very high.
+7. Open **Trips** to review past ARRIVED / CANCELLED plans.
+8. Check Alerts if demand at a car park you use crosses into high or very high.
+9. As admin, use **Malls** / **Parking** to deactivate a lot without deleting history, and open **Demand** for PDI interest charts.
 
-If the API is down, the UI may show a small sample list only. Start the backend for the Klang Valley catalog, live scores, and the Google map. The short chip **KLCC** can geocode away from the towers; **Suria KLCC** pins the Petronas Twin Towers area.
+If the API is down, the UI may show a small sample list only. Start the backend for the Klang Valley catalog, live scores, and the Google map. The popular chip **Suria KLCC** (and a plain “KLCC” Places query) pins the Petronas Twin Towers area.
 
 ---
 
@@ -521,6 +533,8 @@ npm run typecheck
 | `docs/Smart_Parking_Implementation_Blueprint.md` | Broader design blueprint (may describe ideas beyond the running app) |
 | `docs/Smart_Parking_Behaviour_Data_Accuracy_Enhancement.md` | Behaviour-data and trip-plan discussion |
 | `docs/system-design/mvp.md` | Early MVP notes (keep README as the source of truth for the 1-hour unique-user PDI) |
+| `docs/testing/functional-test-checklist.md` | Blueprint-aligned Pass/Fail functional cases for Week 12 evidence |
+| `docs/testing/usability-evaluation.md` | Task script, timings, and rating sheet for usability sessions |
 
 When a design file disagrees with the running software, **this README and the code are the source of truth**.
 

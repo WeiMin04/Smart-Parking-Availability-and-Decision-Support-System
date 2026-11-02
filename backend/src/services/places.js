@@ -52,8 +52,14 @@ async function placesRequest(url, body) {
   return payload.places || [];
 }
 
-export async function nearbyParkingFor(query) {
+function resolveSearchTerm(query) {
   const term = String(query || '').trim();
+  if (/^klcc$/i.test(term)) return 'Suria KLCC, Kuala Lumpur City Centre';
+  return term;
+}
+
+export async function nearbyParkingFor(query) {
+  const term = resolveSearchTerm(query);
   const [targetPlace] = await placesRequest(TEXT_SEARCH_URL, {
     textQuery: `${term}, Klang Valley, Malaysia`,
     pageSize: 1,

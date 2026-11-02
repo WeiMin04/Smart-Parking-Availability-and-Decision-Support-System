@@ -14,8 +14,8 @@ router.get('/', async (req, res, next) => {
         p.rate_description AS parking_rate, p.layout_description AS parking_layout
       FROM saved_malls s
       JOIN malls m ON m.id = s.mall_id
-      LEFT JOIN parking_facilities p ON p.mall_id = m.id
-      WHERE s.user_id = ? ORDER BY s.created_at DESC`, [req.user.id]);
+      LEFT JOIN parking_facilities p ON p.mall_id = m.id AND p.status = 'active'
+      WHERE s.user_id = ? AND m.status = 'active' ORDER BY s.created_at DESC`, [req.user.id]);
     const context = await loadDemandContext();
     const [notes] = await db.execute(
       `SELECT id, mall_id AS mallId, kind, detail, created_at AS createdAt
@@ -32,7 +32,7 @@ router.get('/', async (req, res, next) => {
 router.post('/:mallId', async (req, res, next) => {
   try {
     const mallId = Number(req.params.mallId);
-    const [malls] = await db.execute('SELECT id FROM malls WHERE id = ?', [mallId]);
+    const [malls] = await db.execute("SELECT id FROM malls WHERE id = ? AND status = 'active'", [mallId]);
     if (!malls[0]) return res.status(404).json({ message: 'Mall not found.' });
     await db.execute('INSERT IGNORE INTO saved_malls (user_id, mall_id) VALUES (?, ?)', [req.user.id, mallId]);
     await db.execute('INSERT INTO interaction_logs (user_id, mall_id, interaction_type) VALUES (?, ?, ?)', [req.user.id, mallId, 'favourite']);

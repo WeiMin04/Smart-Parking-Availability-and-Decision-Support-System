@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   mixFromRows,
   normalizeRole,
+  normalizeStatus,
   rate,
   sqlDate,
   tripRates,
@@ -37,9 +38,13 @@ test('sqlDate keeps a calendar date without a time shift', () => {
 test('validates mall and parking bodies', () => {
   assert.equal(validateMallBody({ name: 'A', address: '', city: 'KL' }).error, 'Enter a mall address.');
   assert.equal(validateMallBody({ name: 'A', address: '1 Street', city: 'KL' }).value.city, 'KL');
+  assert.equal(validateMallBody({ name: 'A', address: '1 Street', city: 'KL', status: 'inactive' }).value.status, 'inactive');
+  assert.match(validateMallBody({ name: 'A', address: '1 Street', city: 'KL', status: 'gone' }).error, /active or inactive/);
+  assert.equal(normalizeStatus('Active'), 'active');
   assert.equal(validateParkingBody({ mallId: 1, name: 'P1', totalBays: -2 }).error, 'Total bays must be a whole number of 0 or more.');
   assert.equal(validateParkingBody({ mallId: 1, name: 'P1', totalBays: 200 }).value.totalBays, 200);
   assert.equal(validateParkingBody({ mallId: 1, name: 'P1', layoutDescription: 'Basement B1 and B2' }).value.layoutDescription, 'Basement B1 and B2');
+  assert.equal(validateParkingBody({ mallId: 1, name: 'P1', status: 'inactive' }, { partial: true }).value.status, 'inactive');
 });
 
 test('validates event dates and trip funnel rates', () => {

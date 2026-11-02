@@ -21,6 +21,7 @@ CREATE TABLE malls (
   description TEXT NULL,
   latitude DECIMAL(10,7) NULL,
   longitude DECIMAL(10,7) NULL,
+  status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -32,6 +33,7 @@ CREATE TABLE parking_facilities (
   rate_description VARCHAR(255) NULL,
   operating_hours VARCHAR(100) NULL,
   layout_description VARCHAR(180) NULL,
+  status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
   CONSTRAINT fk_parking_mall FOREIGN KEY (mall_id) REFERENCES malls(id) ON DELETE CASCADE
 );
 

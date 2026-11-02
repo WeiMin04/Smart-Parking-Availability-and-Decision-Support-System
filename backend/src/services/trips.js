@@ -18,6 +18,22 @@ export async function findTripForUser(tripId, userId) {
   return rows[0] || null;
 }
 
+export async function listTripsForUser(userId, { limit = 20, status = null } = {}) {
+  const size = Math.min(50, Math.max(1, Number(limit) || 20));
+  if (status) {
+    const [rows] = await db.execute(
+      `${TRIP_SELECT} WHERE t.user_id = ? AND t.status = ? ORDER BY t.planned_at DESC LIMIT ${size}`,
+      [userId, status]
+    );
+    return rows;
+  }
+  const [rows] = await db.execute(
+    `${TRIP_SELECT} WHERE t.user_id = ? ORDER BY t.planned_at DESC LIMIT ${size}`,
+    [userId]
+  );
+  return rows;
+}
+
 export async function logBehaviour(userId, mallId, type) {
   await db.execute('INSERT INTO interaction_logs (user_id, mall_id, interaction_type) VALUES (?, ?, ?)', [userId || null, mallId, type]);
 }
