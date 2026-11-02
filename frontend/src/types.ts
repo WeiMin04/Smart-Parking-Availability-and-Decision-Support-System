@@ -151,6 +151,8 @@ export interface NearbyParkingPlace extends MapPlace {
   id: string;
   distanceKm: number | null;
   rate: string | null;
+  matchedMall?: string | null;
+  isPrimary?: boolean;
 }
 
 export type JsonMap = Record<string, unknown>;

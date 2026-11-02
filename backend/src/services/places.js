@@ -1,8 +1,11 @@
+import { mallCatalog } from '../config/mallCatalog.js';
+
 const TEXT_SEARCH_URL = 'https://places.googleapis.com/v1/places:searchText';
 const NEARBY_SEARCH_URL = 'https://places.googleapis.com/v1/places:searchNearby';
 const FIELD_MASK = 'places.id,places.displayName,places.formattedAddress,places.location';
 const KLANG_VALLEY = { latitude: 3.139, longitude: 101.6869 };
 const PARKING_RADIUS_METRES = 1500;
+const CATALOG_MATCH_KM = 0.35;
 
 export function mapGooglePlace(place) {
   const latitude = Number(place?.location?.latitude);
@@ -25,6 +28,46 @@ export function distanceKm(from, to) {
   const lat2 = (to.latitude * Math.PI) / 180;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
   return Math.round(2 * earthKm * Math.asin(Math.min(1, Math.sqrt(h))) * 10) / 10;
+}
+
+function normalizeName(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+const GENERIC_NAME_TOKENS = new Set([
+  'parking', 'park', 'carpark', 'mall', 'centre', 'center', 'lot', 'plaza',
+  'shopping', 'sdn', 'bhd', 'management', 'public', 'street', 'jalan'
+]);
+
+function namesOverlap(left, right) {
+  const a = normalizeName(left);
+  const b = normalizeName(right);
+  if (!a || !b) return false;
+  if (a.includes(b) || b.includes(a)) return true;
+  const tokens = b.split(' ').filter((token) => token.length > 3 && !GENERIC_NAME_TOKENS.has(token));
+  return tokens.some((token) => a.includes(token));
+}
+
+/** Attach a Parkwise catalog tariff when a Google parking pin is near a named catalog lot. */
+export function matchCatalogRate(place) {
+  let best = null;
+  for (const mall of mallCatalog) {
+    const km = distanceKm(place, mall);
+    if (km == null || km > CATALOG_MATCH_KM) continue;
+    const nameHit = namesOverlap(place.name, mall.name) || namesOverlap(place.name, mall.parkingName);
+    // Require a name link so roadside / bicycle lots do not inherit a mall tariff.
+    if (!nameHit) continue;
+    if (!best || km < best.km) best = { km, mall };
+  }
+  if (!best) return null;
+  return {
+    rate: best.mall.rate,
+    matchedMall: best.mall.name,
+    matchKm: best.km
+  };
 }
 
 function googleApiKey() {
@@ -77,6 +120,29 @@ function resolveSearchTerm(query) {
   return term;
 }
 
+function isSameParkingOption(primary, item) {
+  if (primary?.id && item?.id && primary.id === item.id) return true;
+  const km = distanceKm(primary, item);
+  return km != null && km <= 0.08 && namesOverlap(primary.name, item.name);
+}
+
+/** Put the clicked / searched place first so drivers can navigate to the mall itself. */
+export function withPrimaryParkingOption(place, nearby = []) {
+  const match = matchCatalogRate(place);
+  const primary = {
+    ...place,
+    distanceKm: 0,
+    rate: match?.rate || null,
+    matchedMall: match?.matchedMall || null,
+    isPrimary: true
+  };
+  const others = nearby
+    .filter((item) => item?.id && Number.isFinite(item.latitude) && Number.isFinite(item.longitude))
+    .filter((item) => !isSameParkingOption(primary, item))
+    .sort((left, right) => (left.distanceKm ?? 99) - (right.distanceKm ?? 99));
+  return [primary, ...others];
+}
+
 export async function nearbyParkingAt(origin) {
   const latitude = Number(origin?.latitude);
   const longitude = Number(origin?.longitude);
@@ -101,18 +167,20 @@ export async function nearbyParkingAt(origin) {
       }
     }
   });
-  const parking = found
+  const nearby = found
     .map((item) => {
       const mapped = mapGooglePlace(item);
+      const match = matchCatalogRate(mapped);
       return {
         ...mapped,
         distanceKm: distanceKm(place, mapped),
-        rate: null
+        rate: match?.rate || null,
+        matchedMall: match?.matchedMall || null,
+        isPrimary: false
       };
     })
-    .filter((item) => item.id && Number.isFinite(item.latitude) && Number.isFinite(item.longitude))
-    .sort((left, right) => (left.distanceKm ?? 99) - (right.distanceKm ?? 99));
-  return { place, parking };
+    .filter((item) => item.id && Number.isFinite(item.latitude) && Number.isFinite(item.longitude));
+  return { place, parking: withPrimaryParkingOption(place, nearby) };
 }
 
 export async function nearbyParkingFor(query) {
