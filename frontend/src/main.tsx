@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AdminApp } from './admin';
 import { apiFetch, errorMessage, readJson } from './api';
-import { GoogleTrafficMap } from './googleMap';
+import { GoogleTrafficMap, type MapPlacePick } from './googleMap';
 import { mapsDirectionsUrl, mapsNearbyParkingUrl, mapsPlaceUrl, openMaps } from './maps';
 import type { AuthMode, AppView, DemandLevel, IconName, Mall, MapPlace, NearbyParkingPlace, NotificationItem, Session, SituationNote, Trip, User } from './types';
 import './styles.css';
@@ -546,7 +546,7 @@ function AlternativeList({ alternatives = [], onOpen }: { alternatives?: Mall[];
   );
 }
 
-function NearbyParkingMap({ term, place, parking, loading, message, chosenId, onChoose }: {
+function NearbyParkingMap({ term, place, parking, loading, message, chosenId, onChoose, onMapPlaceSelect }: {
   term: string;
   place: MapPlace | null;
   parking: NearbyParkingPlace[];
@@ -554,6 +554,7 @@ function NearbyParkingMap({ term, place, parking, loading, message, chosenId, on
   message: string;
   chosenId: string | null;
   onChoose: (place: NearbyParkingPlace) => void;
+  onMapPlaceSelect: (place: MapPlacePick) => void;
 }) {
   const pin = parking.find(item => item.id === chosenId) || place;
   const latitude = Number(pin?.latitude);
@@ -566,7 +567,9 @@ function NearbyParkingMap({ term, place, parking, loading, message, chosenId, on
           <p className="overline">LIVE TRAFFIC</p>
           <h2>{term ? `Roads near “${term}”` : 'Klang Valley traffic'}</h2>
         </div>
-        <p>{term ? 'Google Maps shows that place with live traffic. The list is nearby parking.' : 'Search a place to see nearby parking beside the map.'}</p>
+        <p>{term
+          ? 'Google Maps shows that place with live traffic. The list is nearby parking within 1.5 km.'
+          : 'Search a place, or click a mall / place icon on the map, to list nearby parking.'}</p>
       </div>
       <ul className="traffic-legend" aria-label="Traffic colours">
         <li><i className="traffic-green" /> Green, moving</li>
@@ -574,16 +577,23 @@ function NearbyParkingMap({ term, place, parking, loading, message, chosenId, on
         <li><i className="traffic-red" /> Red, heavy</li>
         <li><i className="traffic-dark" /> Dark red, stopped</li>
       </ul>
-      <p className="traffic-note">Road colours are Google’s latest traffic. Crowding risk on the cards still comes from recent app use.</p>
+      <p className="traffic-note">Click a shopping-mall or place icon on the map to pin it and refresh nearby parking. Road colours are Google’s latest traffic. Crowding risk on the cards still comes from recent app use.</p>
       <div className="parking-map-layout">
         <div className="parking-map-frame">
-          <GoogleTrafficMap latitude={hasPin ? latitude : 3.139} longitude={hasPin ? longitude : 101.6869} zoom={hasPin ? 15 : 12} showMarker={hasPin} title={term ? `Live traffic near ${term}` : 'Live traffic in Klang Valley'} />
+          <GoogleTrafficMap
+            latitude={hasPin ? latitude : 3.139}
+            longitude={hasPin ? longitude : 101.6869}
+            zoom={hasPin ? 15 : 12}
+            showMarker={hasPin}
+            title={term ? `Live traffic near ${term}` : 'Live traffic in Klang Valley'}
+            onPlaceSelect={onMapPlaceSelect}
+          />
         </div>
         <div className="parking-map-list">
           {loading && <p className="empty-state">Finding nearby parking…</p>}
           {!loading && message && <p className="empty-state">{message}</p>}
           {!loading && !message && term && !parking.length && <p className="empty-state">Google found no parking within 1.5 km of that place.</p>}
-          {!loading && !term && <p className="empty-state">Search a place such as Suria KLCC. Nearby parking from Google will be listed here.</p>}
+          {!loading && !term && <p className="empty-state">Search a place such as Suria KLCC, or click a mall icon on the map. Nearby parking from Google will be listed here.</p>}
           {!loading && parking.map(item => (
             <button type="button" className={`map-choice ${item.id === chosenId ? 'selected' : ''}`} key={item.id} onClick={() => onChoose(item)}>
               <b>{item.name}</b>
@@ -843,6 +853,52 @@ function App() {
   const previewAlerts = notifications.slice(0, 5);
   const personalPick = forYou.recommendations[0];
 
+  async function loadNearbyParking(body: { query?: string; latitude?: number; longitude?: number; name?: string; address?: string; placeId?: string }, label: string) {
+    setParkingLoading(true);
+    setParkingMessage('');
+    setGoogleParking([]);
+    setChosenParkingId(null);
+    try {
+      const response = await apiFetch('/places/nearby', { method: 'POST', body: JSON.stringify(body) }, token);
+      const data = await readJson<{ place?: MapPlace; parking?: NearbyParkingPlace[]; message?: string }>(response);
+      if (!response.ok) throw new Error(data.message || 'Nearby parking could not be loaded.');
+      const nextPlace = data.place || null;
+      setSearchedPlace(nextPlace);
+      setGoogleParking(Array.isArray(data.parking) ? data.parking : []);
+      const term = nextPlace?.name || label;
+      setMapTerm(term);
+      setQuery(term);
+      return nextPlace;
+    } catch (err) {
+      setParkingMessage(errorMessage(err, 'Nearby parking could not be loaded.'));
+      return null;
+    } finally {
+      setParkingLoading(false);
+    }
+  }
+
+  async function recordCatalogSearch(value: string, noticeText: string) {
+    const term = String(value || '').trim();
+    if (!term) {
+      setSearchHits(null);
+      setShowAllMalls(false);
+      return;
+    }
+    setSearching(true);
+    try {
+      const response = await apiFetch('/malls/search', { method: 'POST', body: JSON.stringify({ query: term }) }, token);
+      const data = await readJson<Mall[] & { message?: string }>(response);
+      if (!response.ok) throw new Error(data.message || 'Search could not be completed.');
+      setSearchHits(Array.isArray(data) ? data : []);
+      setNotice(noticeText);
+      apiFetch('/malls/for-you', {}, token).then(r => r.ok ? r.json() : null).then(next => { if (next?.recommendations) setForYou(next); }).catch(() => {});
+    } catch (err) {
+      setNotice(errorMessage(err, 'Search could not be completed.'));
+    } finally {
+      setSearching(false);
+    }
+  }
+
   async function runSearch(term = query) {
     const value = String(term || '').trim();
     setQuery(value);
@@ -857,30 +913,32 @@ function App() {
       setShowAllMalls(false);
       return;
     }
-    setSearching(true);
-    setParkingLoading(true);
-    const parkingRequest = apiFetch('/places/nearby', { method: 'POST', body: JSON.stringify({ query: value }) }, token)
-      .then(response => readJson<{ place?: MapPlace; parking?: NearbyParkingPlace[]; message?: string }>(response).then(data => ({ response, data })))
-      .then(({ response, data }) => {
-        if (!response.ok) throw new Error(data.message || 'Nearby parking could not be loaded.');
-        setSearchedPlace(data.place || null);
-        setGoogleParking(Array.isArray(data.parking) ? data.parking : []);
-      })
-      .catch(err => setParkingMessage(errorMessage(err, 'Nearby parking could not be loaded.')))
-      .finally(() => setParkingLoading(false));
-    try {
-      const response = await apiFetch('/malls/search', { method: 'POST', body: JSON.stringify({ query: value }) }, token);
-      const data = await readJson<Mall[] & { message?: string }>(response);
-      if (!response.ok) throw new Error(data.message || 'Search could not be completed.');
-      setSearchHits(Array.isArray(data) ? data : []);
-      setNotice(`Search recorded for “${value}”. Nearby parking beside the map comes from Google. Crowding risk still comes from app use.`);
-      apiFetch('/malls/for-you', {}, token).then(r => r.ok ? r.json() : null).then(next => { if (next?.recommendations) setForYou(next); }).catch(() => {});
-    } catch (err) {
-      setNotice(errorMessage(err, 'Search could not be completed.'));
-    } finally {
-      setSearching(false);
-    }
+    const parkingRequest = loadNearbyParking({ query: value }, value);
+    await recordCatalogSearch(
+      value,
+      `Search recorded for “${value}”. Nearby parking beside the map comes from Google. Crowding risk still comes from app use.`
+    );
     await parkingRequest;
+  }
+
+  async function selectMapPlace(place: MapPlacePick) {
+    document.querySelector<HTMLElement>('#parking-map')?.scrollIntoView({ behavior: 'smooth' });
+    setSearchedPlace(place);
+    setMapTerm(place.name || 'Selected place');
+    setParkingMessage('');
+    const nextPlace = await loadNearbyParking({
+      latitude: place.latitude,
+      longitude: place.longitude,
+      name: place.name || 'Selected place',
+      address: place.address || '',
+      placeId: place.placeId,
+      query: place.name || ''
+    }, place.name || 'Selected place');
+    const label = nextPlace?.name || place.name || 'Selected place';
+    await recordCatalogSearch(
+      label,
+      `Pinned “${label}” on the map. Nearby parking is listed from Google. Crowding risk still comes from app use.`
+    );
   }
 
   async function openMall(id: number) {
@@ -1189,7 +1247,7 @@ function App() {
           </div>
           {bestChoice && <button className="secondary-action" onClick={() => openMall(bestChoice.id)}>View suggestion {icon('arrow', 17)}</button>}
         </section>
-        <NearbyParkingMap term={mapTerm} place={searchedPlace} parking={googleParking} loading={parkingLoading} message={parkingMessage} chosenId={chosenParkingId} onChoose={place => setChosenParkingId(place.id)} />
+        <NearbyParkingMap term={mapTerm} place={searchedPlace} parking={googleParking} loading={parkingLoading} message={parkingMessage} chosenId={chosenParkingId} onChoose={place => setChosenParkingId(place.id)} onMapPlaceSelect={selectMapPlace} />
         {forYou.recommendations.length > 0 && (
           <section className="for-you-section" id="recommendations">
             <div className="section-heading"><div><p className="overline">DECISION SUPPORT</p><h2>Why these car parks?</h2></div></div>

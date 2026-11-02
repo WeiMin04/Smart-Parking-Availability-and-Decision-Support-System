@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { nearbyParkingFor } from '../services/places.js';
+import { nearbyParkingAt, nearbyParkingFor, placeDetailsFor } from '../services/places.js';
 
 const router = Router();
 
@@ -11,9 +11,29 @@ router.get('/map-config', (_req, res) => {
 
 router.post('/nearby', async (req, res, next) => {
   try {
-    const query = String(req.body.query || '').trim();
-    if (!query) return res.status(400).json({ message: 'Enter a place to search.' });
-    const result = await nearbyParkingFor(query);
+    const query = String(req.body.query || req.body.name || '').trim();
+    const placeId = String(req.body.placeId || '').trim();
+    const latitude = Number(req.body.latitude);
+    const longitude = Number(req.body.longitude);
+    const hasCoords = Number.isFinite(latitude) && Number.isFinite(longitude);
+    if (!query && !hasCoords && !placeId) {
+      return res.status(400).json({ message: 'Enter a place to search, or click a place on the map.' });
+    }
+
+    let result;
+    if (placeId || hasCoords) {
+      const details = placeId ? await placeDetailsFor(placeId) : null;
+      result = await nearbyParkingAt({
+        latitude: details?.latitude ?? latitude,
+        longitude: details?.longitude ?? longitude,
+        name: details?.name || query || 'Selected place',
+        address: details?.address || req.body.address || '',
+        id: details?.id || placeId
+      });
+    } else {
+      result = await nearbyParkingFor(query);
+    }
+
     if (!result.place) return res.status(404).json({ message: 'Google could not find that place.' });
     res.json(result);
   } catch (error) {

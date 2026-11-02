@@ -1,15 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { apiFetch, errorMessage, readJson } from './api';
+import type { MapPlace } from './types';
+
+type LatLngLiteral = { lat: number; lng: number };
 
 type GoogleMapInstance = {
-  setCenter: (position: { lat: number; lng: number }) => void;
+  setCenter: (position: LatLngLiteral) => void;
   setZoom: (zoom: number) => void;
+  addListener: (eventName: string, handler: (event: GoogleMapClickEvent) => void) => { remove: () => void };
+};
+
+type GoogleMapClickEvent = {
+  placeId?: string;
+  stop?: () => void;
+  latLng?: { lat: () => number; lng: () => number };
 };
 
 type GoogleMarker = {
-  setPosition: (position: { lat: number; lng: number }) => void;
+  setPosition: (position: LatLngLiteral) => void;
   setMap: (map: GoogleMapInstance | null) => void;
 };
+
+export type MapPlacePick = MapPlace & { placeId?: string };
 
 declare global {
   interface Window {
@@ -17,7 +29,7 @@ declare global {
       maps: {
         Map: new (element: HTMLElement, options: Record<string, unknown>) => GoogleMapInstance;
         TrafficLayer: new () => { setMap: (map: GoogleMapInstance | null) => void };
-        Marker: new (options: { map: GoogleMapInstance; position: { lat: number; lng: number }; title?: string }) => GoogleMarker;
+        Marker: new (options: { map: GoogleMapInstance; position: LatLngLiteral; title?: string }) => GoogleMarker;
       };
     };
     gm_authFailure?: () => void;
@@ -45,17 +57,24 @@ function loadGoogleMaps(apiKey: string) {
   return mapsLoader;
 }
 
-export function GoogleTrafficMap({ latitude, longitude, zoom, showMarker, title }: {
+export function GoogleTrafficMap({ latitude, longitude, zoom, showMarker, title, onPlaceSelect }: {
   latitude: number;
   longitude: number;
   zoom: number;
   showMarker: boolean;
   title: string;
+  onPlaceSelect?: (place: MapPlacePick) => void;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const map = useRef<GoogleMapInstance | null>(null);
   const marker = useRef<GoogleMarker | null>(null);
+  const clickBound = useRef(false);
+  const onPlaceSelectRef = useRef(onPlaceSelect);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    onPlaceSelectRef.current = onPlaceSelect;
+  }, [onPlaceSelect]);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,13 +94,33 @@ export function GoogleTrafficMap({ latitude, longitude, zoom, showMarker, title 
             zoom,
             mapTypeControl: false,
             streetViewControl: false,
-            fullscreenControl: false
+            fullscreenControl: false,
+            clickableIcons: true
           });
           new window.google.maps.TrafficLayer().setMap(map.current);
         } else {
           map.current.setCenter(position);
           map.current.setZoom(zoom);
         }
+
+        if (!clickBound.current && map.current) {
+          clickBound.current = true;
+          map.current.addListener('click', (event) => {
+            if (!event.placeId || !onPlaceSelectRef.current) return;
+            event.stop?.();
+            const lat = Number(event.latLng?.lat());
+            const lng = Number(event.latLng?.lng());
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+            onPlaceSelectRef.current({
+              name: 'Selected place',
+              address: '',
+              latitude: lat,
+              longitude: lng,
+              placeId: event.placeId
+            });
+          });
+        }
+
         if (showMarker) {
           if (!marker.current) marker.current = new window.google.maps.Marker({ map: map.current, position, title });
           else marker.current.setPosition(position);
