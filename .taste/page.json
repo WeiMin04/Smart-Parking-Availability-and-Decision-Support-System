@@ -1,0 +1,1447 @@
+{
+  "version": 1,
+  "page": {
+    "title": "Find parking",
+    "route": "/#/find",
+    "description": "Parkwise driver app and admin, rebuilt on the achromatic ledger sheet with an open-plane sidebar. The default signed-in view is Find parking. It answers which Klang Valley car park to head for and whether to leave now, using the parking-sign-blue now-and-next risk rail as the product's face. Every other destination is its own hash view in the same shell, and the admin views share it under an Admin group."
+  },
+  "architecture": {
+    "contract": "This screen answers: which car park should I head for, and should I leave home now? Face: parking-sign blue (#1D5FBF) on the P mark and on the 'now' marker of each risk rail, with the forecast in grey on a pale concrete ground. Signature element: the now-and-next risk rail (0-100 scale, ticks at 25, 60 and 80 from backend/src/services/demand.js LEVELS).",
+    "mode": "operate_monitor",
+    "novelty": "medium",
+    "grid": "Desktop at 1440: sidebar 240px (its 1px #E6E6E6 hairline is on its right edge), canvas 1200px with a 24px pad each side, so content is 1152px. 12 columns: 12 x 85 + 11 x 12 = 1152. Spans used: 8 + 4 = 764 + 12 + 376 = 1152; 6 + 6 = 570 + 12 + 570 = 1152; 4 x 3 cols = 4 x 279 + 3 x 12 = 1152 (admin KPI strip columns). The page header, card titles, first table column and chart y-axes all start on the content's left edge at x 264. Mall detail sheet: 480px fixed to the right edge, 24px inner pad, so its content is 432px. Signed-out view: no sidebar, a 48px top bar over a centred 1100px column.",
+    "signatureRule": "No brand colour in the chrome. The primary action is near-black #141414. Parking-sign blue goes only on the P mark, the 'now' marker of each risk rail, the current hour or today in admin charts, the top-ranked bar and the focus ring. The forecast and comparisons are grey. Status pill pairs mark crowding-risk levels and trip states, always with words. Total coloured pixels stay under 1%.",
+    "rhythm": "Sparse: rows 44px (52px when a row carries a risk rail and a subline), controls 36px, nav on a 34px pitch, cards padded 20px, one 12px gap both ways, 24px canvas pad, 32px from the canvas top to the title. Type 24/500 title, 16/500 card titles, 30/500 lead figure, 14/400 body and cells, 12/400 labels."
+  },
+  "navigation": [
+    {
+      "label": "Find parking",
+      "target": "#/find"
+    },
+    {
+      "label": "Traffic",
+      "target": "#/traffic"
+    },
+    {
+      "label": "Trips",
+      "target": "#/trips"
+    },
+    {
+      "label": "Saved",
+      "target": "#/saved"
+    },
+    {
+      "label": "Alerts",
+      "target": "#/alerts"
+    },
+    {
+      "label": "Account",
+      "target": "#/account"
+    },
+    {
+      "label": "Overview",
+      "target": "#/admin"
+    },
+    {
+      "label": "Crowding risk",
+      "target": "#/admin/demand"
+    },
+    {
+      "label": "Interactions",
+      "target": "#/admin/interactions"
+    },
+    {
+      "label": "Trip records",
+      "target": "#/admin/trips"
+    },
+    {
+      "label": "Malls",
+      "target": "#/admin/malls"
+    },
+    {
+      "label": "Parking lots",
+      "target": "#/admin/parking"
+    },
+    {
+      "label": "Events",
+      "target": "#/admin/events"
+    },
+    {
+      "label": "Users",
+      "target": "#/admin/users"
+    }
+  ],
+  "navigationDesign": {
+    "layoutCase": "app-shell",
+    "layout": "Open plane. A 240px labelled sidebar sits on the #F3F4F5 ground with one 1px hairline to the canvas and no top bar. The top row has the 24px blue P plate (radius 6, white P), 'Parkwise' at 16/500, and 'Klang Valley' at 12px grey under it. Below it is a 'Drivers' group without a label: Find parking, Traffic, Trips, Saved, Alerts (with a count of unread alerts as a 18px negative-red badge, e.g. 'Alerts 3'), Account. The 'Admin' group appears only for role admin, under a 12px grey sentence-case label with 32px of air above: Overview, Crowding risk, Interactions, Trip records, Malls, Parking lots, Events, Users. The account row at the bottom shows initials 'AR' on a pale tint of their own hue, 'Aina Rahman' and a 'Sign out' text button. Rows are 32px on a 34px pitch with 16px outline icons at 1.5px stroke in #6B6B6B and 14/400 labels in ink. The active item is an #EEEEEE pill at radius 6, inset 8px.",
+    "behavior": [
+      "Each item routes to its own hash view and updates AppView/AdminView through the existing goTo(). The current view sets aria-current='page'.",
+      "The Alerts count comes from the unread notifications in the current list and is recomputed after 'Mark all as read'. It is hidden at 0.",
+      "The Admin group renders only when user.role === 'admin'. Admin users land on #/admin after sign-in, as the existing handleAuthSuccess does.",
+      "The existing profile dropdown and alert dropdown in the top bar are retired. Their destinations are the Account and Alerts nav items.",
+      "Signed-out visitors get no sidebar. A 48px top bar holds the P mark, 'Parkwise', and 'Sign in' (text) and 'Create account' (secondary) on the right.",
+      "Hover fills a row with #F7F7F7 in 120ms. Focus shows a 2px #1D5FBF ring offset 2px. The active pill moves with the route without animation."
+    ],
+    "transformation": {
+      "compact": "Below 641px the sidebar folds into a 48px top bar: a menu button on the left, the view's name at 16/500 in the centre, and one action on the right (a search icon button on Find parking that focuses the search field, nothing elsewhere). The menu opens a full-screen sheet with the product row, both nav groups, and the account row at the bottom. It closes on Escape, on a route change or with its close button, and focus returns to the menu button. Content runs full width with 16px margins.",
+      "medium": "Between 641 and 1100px the sidebar also folds to the 48px top bar with the full-screen nav sheet. Content uses the full width with a 24px pad. 8+4 rows stack once the 4-column side would be under 340px.",
+      "expanded": "Above 1100px the 240px sidebar is fixed and scrolls on its own if the admin group runs long. The canvas is fluid up to a 1152px content width and centred in the space beside the sidebar above 1440px."
+    }
+  },
+  "sections": [
+    {
+      "id": "shell",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "open-plane"
+      ],
+      "purpose": "Name the product and its scope, and route between driver and admin views.",
+      "userQuestion": "Where am I, and where else can I go?",
+      "stage": "orient",
+      "dependencies": [],
+      "evidence": [
+        "AppView and AdminView types in types.ts and admin.tsx",
+        "Existing goTo() navigation in main.tsx"
+      ],
+      "copy": {
+        "heading": "Parkwise",
+        "body": [
+          "Klang Valley",
+          "Find parking, Traffic, Trips, Saved, Alerts, Account",
+          "Admin: Overview, Crowding risk, Interactions, Trip records, Malls, Parking lots, Events, Users",
+          "Aina Rahman · Sign out"
+        ],
+        "callsToAction": [
+          {
+            "label": "Sign out",
+            "target": "action:logout"
+          }
+        ]
+      },
+      "layout": "240px sidebar, full viewport height, on the ground with a 1px right hairline. The product row is 56px tall. Nav groups follow on a 34px pitch, and the account row is pinned to the bottom with 16px padding. States: active (grey pill), hover, focus, and alert badge shown or hidden.",
+      "motion": {
+        "purpose": "feedback",
+        "trigger": "hover",
+        "behavior": "Row hover fill and press darken. The phone nav sheet slides down 8px and fades in.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "The sheet appears and disappears at once. Hover fills apply without a transition."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "48px top bar with the menu button, view name and at most one action. The full-screen nav sheet holds everything else.",
+        "medium": "Same 48px top bar and sheet as compact.",
+        "expanded": "Fixed 240px labelled sidebar."
+      }
+    },
+    {
+      "id": "page-loader",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Show the brand while a view loads, without a spectacle.",
+      "userQuestion": "Is Parkwise loading the view I asked for?",
+      "stage": "orient",
+      "dependencies": [
+        "shell"
+      ],
+      "evidence": [
+        "PageLoader in main.tsx (page-loader, page-loader-orb, page-loader-bar)"
+      ],
+      "copy": {
+        "heading": "Parkwise",
+        "body": [
+          "Opening Trips"
+        ],
+        "callsToAction": []
+      },
+      "layout": "Centred on the concrete ground: the 32px blue P plate, 'Parkwise' at 16/500, the destination name at 12px grey, and a 160px x 2px track in #E6E6E6 with an ink fill that advances. The orb and ring are removed. The loader is replaced by the view without a reveal.",
+      "motion": {
+        "purpose": "status",
+        "trigger": "state_change",
+        "behavior": "The 2px ink fill advances across the track while the view loads, then the loader is removed.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "The track shows a static half fill and the text 'Loading'."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Same, centred in the viewport.",
+        "medium": "Same.",
+        "expanded": "Same, centred in the canvas beside the sidebar."
+      }
+    },
+    {
+      "id": "signed-out-welcome",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Tell a signed-out driver what Parkwise decides and get them to sign in, using a real sample comparison instead of a hero illustration.",
+      "userQuestion": "What will Parkwise tell me before I leave home?",
+      "stage": "qualify",
+      "dependencies": [
+        "shell"
+      ],
+      "evidence": [
+        "Signed-out branch of App in main.tsx",
+        "Fallback malls list in main.tsx (Sunway car parks)"
+      ],
+      "copy": {
+        "heading": "See crowding risk first. Then decide.",
+        "body": [
+          "Go now, wait, or try another Klang Valley car park nearby. Crowding risk comes from recent app use, not live sensor occupancy or empty bays.",
+          "Sample data: Sunway Pyramid Outdoor Parking, Low crowding risk, 16 now, 22 in 1 hour, Go now. Sunway Pyramid Indoor Parking, Moderate crowding risk, 28 now, 46 in 1 hour. Sunway Geo Avenue Parking, Moderate crowding risk, 42 now, 61 in 1 hour.",
+          "How crowding risk works: We count unique interest. Searches, views and navigation from the last hour count once per person and fade as they age. Trips raise or lower it. People heading there add risk; cancelling, or arriving more than two hours ago, lets it fall. You get a leave-home decision. Go now, wait, or try another nearby car park. This is crowding risk, not a promise of an empty bay."
+        ],
+        "callsToAction": [
+          {
+            "label": "Sign in",
+            "target": "action:auth-login"
+          },
+          {
+            "label": "Create account",
+            "target": "action:auth-register"
+          }
+        ]
+      },
+      "layout": "No sidebar. 48px top bar, then a centred 1100px column 32px down. The h1 is 24/500 with the grey sentence under it, then a row with 'Sign in' (primary) and 'Create account' (secondary). Below that, an 8+4 split: left (728px) a white card titled 'Example: heading to Sunway Pyramid' with three 52px rows, each with the P plate, name, pill, risk rail and 'now 16 · in 1 hour 22'. Right (360px) a white card 'How crowding risk works' as a three-item definition list with 16/500 terms and 14px grey text, with no numbers and no tinted boxes. The stats strip and the HeroArt orbs are removed.",
+      "motion": {
+        "purpose": "feedback",
+        "trigger": "press",
+        "behavior": "Button press and hover only. Nothing enters.",
+        "durationMs": 120,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "No transitions."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "16px margins. The h1 is 22px. Buttons are full width and stacked, primary first. The example card comes before 'How crowding risk works', both full width. Rails stay full width under each name.",
+        "medium": "The two cards stack at full width inside a 24px pad.",
+        "expanded": "Centred 1100px column with the 8+4 split."
+      }
+    },
+    {
+      "id": "find-header",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Title the view, state the finding, and hold the most frequent job: searching a mall or area.",
+      "userQuestion": "Where am I heading, and is there a quick answer?",
+      "stage": "orient",
+      "dependencies": [
+        "shell"
+      ],
+      "evidence": [
+        "planner and search-box in main.tsx",
+        "runSearch(), quick-links, mapsNearbyParkingUrl"
+      ],
+      "copy": {
+        "heading": "Find parking",
+        "body": [
+          "Sample data: Pyramid Outdoor is calmer now, 16 against Indoor's 28.",
+          "Search field placeholder: Mall or area, e.g. Pavilion, Mid Valley, Pyramid",
+          "Popular: Suria KLCC, Pavilion, Mid Valley, 1 Utama, Pyramid, Puchong, Shah Alam, Sentral",
+          "Find parking near 'Pyramid' on Google Maps"
+        ],
+        "callsToAction": [
+          {
+            "label": "Search",
+            "target": "action:run-search"
+          },
+          {
+            "label": "Find parking near 'Pyramid' on Google Maps",
+            "target": "external:google-maps-nearby"
+          }
+        ]
+      },
+      "layout": "The title row puts the h1 at 24/500 with the finding sentence at 14px under it. The sentence is computed from the best choice and the next result for the current search, 12 words or fewer. Freshness stamp on the right: 'Updated 2:04 PM' at 12px grey. The 36px search row spans 12 columns: a field 764px wide with a 16px search icon, then the near-black 'Search' primary button. Under it a 28px row of popular places as borderless text chips and, when a term is entered, the Google Maps text link on the right. A single quiet notice (12px #92400E on #FFFBEB with a #FDE68A border) reads 'Sample data' only when the fallback dataset renders. States: searching ('Searching…', button disabled), no match (handled in the car parks block), and an error inside the notice line with Retry.",
+      "motion": {
+        "purpose": "feedback",
+        "trigger": "press",
+        "behavior": "Button press darken and field focus ring. A dismissible notice collapses its height on close.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "The notice is removed at once and the ring appears without a transition."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Title at 22px. The search field and button share one row, with the button as an icon-plus-label 44px target. The popular chips scroll sideways in their own row. The freshness stamp moves under the finding.",
+        "medium": "Same as expanded with the field filling the row.",
+        "expanded": "As described, on the 12-column grid."
+      }
+    },
+    {
+      "id": "best-choice",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Give the leave-home decision for the best car park and show why it beats the other recommended car parks, with the signature risk rail.",
+      "userQuestion": "Which of these car parks should I go to, and should I leave now?",
+      "stage": "evaluate",
+      "dependencies": [
+        "find-header"
+      ],
+      "evidence": [
+        "recommendation-strip and for-you-section in main.tsx",
+        "Demand.decision (go_now, wait, try_another), forecast.horizonHours, Mall.reasons, decisionScore"
+      ],
+      "copy": {
+        "heading": "Best choice for this trip",
+        "body": [
+          "Sample data: Sunway Pyramid Outdoor Parking. Go now. Low crowding risk, 16 now and about 22 in 1 hour. Your usual car park.",
+          "Why these car parks? Sunway Pyramid Outdoor Parking: Low, 16 now, 22 in 1 hour, RM 2.00 first hour. Sunway Pyramid Indoor Parking: Moderate, 28 now, 46 in 1 hour, Event today. Sunway Geo Avenue Parking: Moderate, 42 now, 61 in 1 hour, becomes high.",
+          "Ranked from forecast crowding risk, your recent activity and trip intention. Crowding risk, not a promise of an empty bay."
+        ],
+        "callsToAction": [
+          {
+            "label": "View parking info",
+            "target": "action:open-mall:2"
+          },
+          {
+            "label": "Navigate in Google Maps",
+            "target": "external:google-maps-directions:2"
+          }
+        ]
+      },
+      "layout": "8 columns (764px) beside today-alerts. White card, 20px pad. Top part: the best car park's name at 16/500 with its P plate, the decision word 'Go now' at 30/500 in ink as the screen's largest figure-like text, the risk rail at 360px wide with 'now 16' and 'in 1 hour 22' labels, and the Low pill. Then the two actions on the right: 'View parking info' (secondary) and 'Navigate in Google Maps' (text link). A 1px rule, then the subheading 'Why these car parks?' at 14/500, and a 3-row comparison on 52px rows. Columns: car park (name, city in grey), crowding risk (pill and rail 200px), now, in 1 hour (tabular, right-aligned, a red up-triangle only when the forecast crosses into high), rate first hour (700). The first row is the best choice. A 'Your usual' grey chip goes beside the pinned car park. Reasons appear on row hover and focus as a tooltip, and in the detail sheet. Height about 300px. States: loading (flat grey bars at the real sizes), not personalised (subline 'Not enough history yet, ranked by forecast crowding risk'), and empty ('Search a mall or area to compare car parks.' with the frame kept).",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "When a new search re-ranks the recommendations, rows that remain move to their new position. New rows fade in 120ms and removed rows fade out, and the blue now-marker slides to the new score.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "Rows and markers jump to their final positions."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Full width. The decision and rail come first, then the actions as a full-width secondary button and a text link. The comparison becomes two-line rows: name and pill on line 1, rail plus 'now 28 · in 1 hour 46 · RM 2.00' on line 2.",
+        "medium": "Full width above today-alerts. The comparison keeps all five columns.",
+        "expanded": "8 of 12 columns, top-aligned with today-alerts. Both end level at about 300px."
+      }
+    },
+    {
+      "id": "today-alerts",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Warn about events that may make parking harder today.",
+      "userQuestion": "Is anything happening today that makes parking harder?",
+      "stage": "de_risk",
+      "dependencies": [
+        "shell"
+      ],
+      "evidence": [
+        "home-alerts and previewAlerts in main.tsx",
+        "NotificationItem type"
+      ],
+      "copy": {
+        "heading": "Today",
+        "body": [
+          "Sample data: Sunway Pyramid Indoor Parking: Year-end sale preview from 6 pm. Parking may be harder to find. 1:12 PM.",
+          "Sunway Lagoon Parking: Lagoon night park, 7 pm to 11 pm. 11:40 AM.",
+          "Sunway Square Mall Parking: Concert stage setup closes level B2. 9:05 AM.",
+          "3 unread"
+        ],
+        "callsToAction": [
+          {
+            "label": "View all",
+            "target": "#/alerts"
+          }
+        ]
+      },
+      "layout": "4 columns (376px). White card, with the 16/500 title and 'View all' text link in the header. Three alert rows on a 64px pitch: an ink 6px dot when unread, the message at 14px with the car park name at 500, and the time at 12px grey. A row opens the mall detail. Capped at 3 rows. Empty state: 'No events at your car parks today.' in a 38px dashed box, with the frame kept. Error: 'Couldn't load alerts. Last updated 1:58 PM.' with a Retry text button.",
+      "motion": {
+        "purpose": "feedback",
+        "trigger": "hover",
+        "behavior": "Row hover fill. The dot fades out when an alert is opened and marked read.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "The dot disappears at once."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Collapses to a one-line summary row above the car parks list: '3 events today · View', which opens the Alerts view.",
+        "medium": "Full width under best-choice, 3 rows.",
+        "expanded": "4 of 12 columns beside best-choice, ending level with it."
+      }
+    },
+    {
+      "id": "car-parks",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "List every car park with its crowding risk so the driver can pick one, filter by level, and open or navigate.",
+      "userQuestion": "Which car parks are calm now, and which get busy in the next hour?",
+      "stage": "evaluate",
+      "dependencies": [
+        "find-header"
+      ],
+      "evidence": [
+        "explore-section, MallCard, filteredMalls, exploreMalls in main.tsx",
+        "Mall fields: name, city, address, distanceKm, nearbyPlace, todayEvent, isUsual, demand, parking_rate, situationNotes"
+      ],
+      "copy": {
+        "heading": "Car parks",
+        "body": [
+          "Sample data: 9 car parks in Bandar Sunway. Low 3, Moderate 5, High 1, Very high 0.",
+          "Rows: Sunway Pyramid Outdoor Parking (Your usual), Low, 16, in 1 hour 22. Sunway University Parking, Low, 12, in 1 hour 18. Monash University Parking, Low, 22, in 1 hour 34. Sunway Pyramid Indoor Parking (Event today), Moderate, 28, in 1 hour 46. Sunway BRT Parking, Moderate, 31, in 1 hour 44. Sunway Square Mall Parking, Moderate, 38, in 1 hour 55.",
+          "Expanded row: rate lines, the decision text, 'Usually high in about 1 hour', and the latest drivers' note, e.g. 'Queue at the entrance · 6 min ago. Community note, not crowding risk.'"
+        ],
+        "callsToAction": [
+          {
+            "label": "View",
+            "target": "action:open-mall"
+          },
+          {
+            "label": "Navigate",
+            "target": "external:google-maps-directions"
+          },
+          {
+            "label": "Show all 9",
+            "target": "action:show-all-malls"
+          }
+        ]
+      },
+      "layout": "8 columns (764px). White card. Header: '16/500 Car parks' with the count on the right ('9 car parks', or '2 found for \"Pyramid\"'). A 36px control row: segmented filter All 9 / Low 3 / Moderate 5 / High 1 (counts from the current list) and a 'Sort by' select (Your usual first, Crowding risk now, In 1 hour, Name). Table with no header band and no zebra, 52px rows. Columns: car park (P plate 20px, name at 14/500, city and flags such as 'Your usual', 'Event today' (warning pill) or 'Nearby · 1.2 km' at 12px grey on line 2), crowding risk (pill and 140px rail), now (right, tabular), in 1 hour (right, tabular, grey), and actions ('View' text button, 'Navigate' text button, and a chevron that expands the row). Capped at 6 rows with 'Show all 9'. States: loading ('Updating crowding-risk estimates…' at the count and grey bars in the rows), no match ('No car parks match \"Bangsar\". Try a mall name or area.' spanning the table, with the Google Maps nearby link), a filter with zero ('No high crowding risk car parks right now.' in one row), and error in-block with Retry. Rows: hover fill #F7F7F7, focus ring, selected (detail open) with an #EEEEEE fill, and expanded with aria-expanded.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Filter, sort and search keep row identity. Remaining rows move to their new positions, removed rows fade out 120ms and new rows fade in 120ms. Row expansion opens with height and opacity.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "The list re-renders in its final order with no movement, and expansion is instant."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Two-line rows: P plate, name and pill on line 1, then 'now 16 · in 1 hour 22 · Bandar Sunway' at 13px grey with the rail under it on line 2. 'View' is the trailing action, and Navigate moves into the expanded row. The filter row becomes scrolling chips plus a Sort button.",
+        "medium": "Full width. Columns stay, and flags remain on line 2.",
+        "expanded": "8 of 12 columns, beside the trip and how-it-works column."
+      }
+    },
+    {
+      "id": "current-trip",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Keep the trip in progress and its next action in reach.",
+      "userQuestion": "Where is my trip up to, and what do I do next?",
+      "stage": "act",
+      "dependencies": [
+        "shell"
+      ],
+      "evidence": [
+        "CurrentTripPanel in main.tsx",
+        "Trip statuses PLANNING, NAVIGATING, ARRIVED, CANCELLED"
+      ],
+      "copy": {
+        "heading": "Current trip",
+        "body": [
+          "Sample data: Sunway Pyramid Outdoor Parking. Low crowding risk. Planned 1:40 PM. Navigation started 1:52 PM. Arrival not confirmed.",
+          "After about 2 hours a trip stops adding crowding risk. It is not proof that a bay is taken."
+        ],
+        "callsToAction": [
+          {
+            "label": "I've arrived",
+            "target": "action:arrive-trip"
+          },
+          {
+            "label": "Open in Google Maps",
+            "target": "action:navigate-trip"
+          },
+          {
+            "label": "Cancel trip",
+            "target": "action:cancel-trip"
+          }
+        ]
+      },
+      "layout": "4 columns (376px), top of the right column beside car-parks. White card: the 16/500 title with the mall name at 14/500 and its pill, then a 3-step ledger (Trip planned 1:40 PM, Navigation started 1:52 PM, Arrival not confirmed). Done steps have an ink check and pending steps a grey circle, with times right-aligned and tabular. Actions: 'I've arrived' secondary (the view's one primary stays Search), 'Open in Google Maps' text, 'Cancel trip' text in negative red. Empty state keeps the frame: 'No trip in progress. Plan one from a car park's page.' Arrived state: 'Arrived 2:31 PM' with the Arrived pill.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "When a step completes, its marker changes to a check and its time appears.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "Immediate swap."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Moves up directly under the search row when a trip is active, since it carries the next action. It is hidden when no trip exists.",
+        "medium": "Full width above car-parks when active.",
+        "expanded": "4 of 12 columns, first in the right column."
+      }
+    },
+    {
+      "id": "how-risk-works",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Explain in three short items where crowding risk comes from, so the decision is trusted for the right reasons.",
+      "userQuestion": "Where does this crowding risk come from?",
+      "stage": "explain",
+      "dependencies": [
+        "car-parks"
+      ],
+      "evidence": [
+        "how-section step cards in main.tsx",
+        "PDI_WINDOW_HOURS = 1 and DWELL_HOURS = 2 in backend/src/services/demand.js"
+      ],
+      "copy": {
+        "heading": "How crowding risk works",
+        "body": [
+          "Unique interest: searches, views and navigation from the last hour count once per person and fade as they age.",
+          "Trips: people heading there add risk. Cancelling, or arriving more than two hours ago, lets it fall.",
+          "Your decision: go now, wait, or try another nearby car park. Crowding risk, not a promise of an empty bay."
+        ],
+        "callsToAction": []
+      },
+      "layout": "4 columns (376px), under current-trip in the right column, ending level with car-parks. The card is a plain definition list: a 14/500 term and a 14px grey sentence per item, separated by 1px rules. There are no numbers, no icons and no tinted boxes. Under it a 12px grey key for the rail: a blue dot for now, a hollow grey dot for in 1 hour, and ticks at 25, 60 and 80.",
+      "motion": {
+        "purpose": "none",
+        "trigger": "none",
+        "behavior": "Static reading region.",
+        "durationMs": 0,
+        "easing": "linear",
+        "reducedMotion": "Not applicable."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Collapsed behind a 'How crowding risk works' disclosure row under the car parks list.",
+        "medium": "Full width under car-parks.",
+        "expanded": "4 of 12 columns under current-trip."
+      }
+    },
+    {
+      "id": "traffic-view",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Show live road traffic around a searched place and list parking within 1.5 km to pin and navigate.",
+      "userQuestion": "How are the roads near where I'm going, and where can I park nearby?",
+      "stage": "evaluate",
+      "dependencies": [
+        "shell"
+      ],
+      "evidence": [
+        "NearbyParkingMap, GoogleTrafficMap, googleParking, chosenParkingId in main.tsx and googleMap.tsx"
+      ],
+      "copy": {
+        "heading": "Traffic",
+        "body": [
+          "Roads near 'Pyramid'",
+          "Traffic key: Green, moving. Orange, slow. Red, heavy. Dark red, stopped.",
+          "Sample data: Sunway Pyramid (this place) 0 km. Sunway Pyramid Outdoor Parking 0.2 km, RM 2.00 first hour. Sunway Lagoon Parking 0.5 km. Sunway Geo Avenue Parking 1.2 km.",
+          "Road colours are Google's latest traffic. Crowding risk on car parks still comes from recent app use."
+        ],
+        "callsToAction": [
+          {
+            "label": "Navigate",
+            "target": "external:google-maps-directions"
+          },
+          {
+            "label": "Search",
+            "target": "action:run-search"
+          }
+        ]
+      },
+      "layout": "Own view at #/traffic, using the existing map state (the NearbyParkingMap section moves here from the home view). Title row: h1 'Traffic' with the subline 'Roads near \"Pyramid\"' (or 'Klang Valley traffic' with no term), and a 36px search field with the primary 'Search' on the right. Under it, one 32px row with the traffic key as four 12px swatch-plus-label items. Then an 8+4 split: map card (764px x 520px, map full bleed in a 1px border at radius 8) and the 'Parking within 1.5 km' list card (376px), 44px rows with name, distance (tabular), rate, and a 'Navigate' text button. The chosen row is filled #EEEEEE and its pin is on the map. States: loading (list rows as grey bars, the map keeps its frame), no parking found ('No parking listed within 1.5 km of \"Bukit Tinggi\".'), no term ('Search a place, or pick a mall on the map, to list parking nearby.'), and map error ('Couldn't load the map. Check the Google Maps key.' with Retry).",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Choosing a row moves the selected fill and recentres the map pin. List rows update in place with stable identity.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "Selection and map recentre are immediate."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [
+        "google-map-embed"
+      ],
+      "transformation": {
+        "compact": "The map is full width at 280px tall, then the list as two-line rows with Navigate on the right. The traffic key becomes a 2-column grid.",
+        "medium": "The map is full width at 420px, with the list under it.",
+        "expanded": "8+4 split as described."
+      }
+    },
+    {
+      "id": "trips-view",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Show the active trip and the history of planned, arrived and cancelled trips.",
+      "userQuestion": "Which trips did I start, finish or cancel?",
+      "stage": "continue",
+      "dependencies": [
+        "shell"
+      ],
+      "evidence": [
+        "Trips history section with filter select in main.tsx",
+        "Trip type fields: id, mallName, city, status, plannedAt, navigationAt, arrivedAt, cancelledAt, demand"
+      ],
+      "copy": {
+        "heading": "Trips",
+        "body": [
+          "Sample data: 4 trips. Active 1, Arrived 2, Cancelled 1.",
+          "#1042 Sunway Pyramid Outdoor Parking · Planned 12 Nov, 1:40 PM · Navigating · Low at planning",
+          "#1038 Sunway Geo Avenue Parking · 10 Nov · Arrived 7:12 PM · Moderate at planning",
+          "#1031 Sunway Pyramid Indoor Parking · 8 Nov · Cancelled 3:05 PM · High at planning",
+          "#1027 Sunway University Parking · 6 Nov · Arrived 9:05 AM · Low at planning",
+          "No trips yet. Start one from a car park's page."
+        ],
+        "callsToAction": [
+          {
+            "label": "Find parking",
+            "target": "#/find"
+          },
+          {
+            "label": "View car park",
+            "target": "action:open-mall"
+          }
+        ]
+      },
+      "layout": "Own view at #/trips. Title row: h1 'Trips' with the subline 'Plans you started, arrived at or cancelled.', and the filter as underline tabs on a 1px rule: All 4 / Active 1 / Arrived 2 / Cancelled 1, with counts from the rows (replacing the select and keeping its filter values). When a trip is active, the current-trip card sits above the table at 8 columns. The history table is 8 columns (764px) with 44px rows. Columns: trip ID in Geist Mono 12px grey, car park (name, city on line 2), date and time (tabular), status pill (Navigating neutral, Arrived positive, Cancelled negative, Planned neutral), crowding risk at planning. The right 4 columns hold a 'This month' summary card: Trips 4, Arrived 2, Cancelled 1, as label-value rows that agree with the tabs. Empty state keeps the frame with a 'Find parking' text link. Error in-block with Retry.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "The tab underline slides to the selected tab, and rows filter with stable identity (fade out and in 120ms).",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "The underline and rows change at once."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Tabs scroll sideways. Rows become two-line: car park and pill on line 1, then '#1038 · 10 Nov, 7:12 PM · Moderate at planning' in 13px grey. The summary card moves above the list as three label-value rows.",
+        "medium": "Full-width table with the summary card above it.",
+        "expanded": "8+4 split."
+      }
+    },
+    {
+      "id": "trip-conflict-dialog",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Stop a second trip from starting while one is active, and let the driver choose.",
+      "userQuestion": "I already have a trip; do I keep it or switch?",
+      "stage": "de_risk",
+      "dependencies": [
+        "trips-view"
+      ],
+      "evidence": [
+        "trip-conflict-title dialog in main.tsx"
+      ],
+      "copy": {
+        "heading": "You already have an active trip",
+        "body": [
+          "Sample data: Sunway Pyramid Outdoor Parking, navigating since 1:52 PM. Starting a trip to Sunway Geo Avenue Parking cancels it."
+        ],
+        "callsToAction": [
+          {
+            "label": "Switch to this trip",
+            "target": "action:replace-trip"
+          },
+          {
+            "label": "Keep current trip",
+            "target": "action:dismiss-conflict"
+          }
+        ]
+      },
+      "layout": "Centred 440px dialog, white, 1px border, radius 8, with a floating shadow 0 8px 24px rgba(0,0,0,.08) over a rgba(10,10,10,.32) scrim. 16/500 title, one 14px sentence, then actions on the right: 'Keep current trip' secondary and 'Switch to this trip' primary. Focus starts on 'Keep current trip'. Escape keeps the trip and returns focus to the button that opened the dialog.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "The dialog rises 8px and fades in while the scrim fades.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "It appears at once."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "A bottom sheet at full width with stacked full-width buttons, primary first.",
+        "medium": "Centred dialog.",
+        "expanded": "Centred dialog."
+      }
+    },
+    {
+      "id": "saved-view",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Return to favourite car parks quickly with their current crowding risk.",
+      "userQuestion": "How are the car parks I saved looking right now?",
+      "stage": "continue",
+      "dependencies": [
+        "shell"
+      ],
+      "evidence": [
+        "Saved malls section, savedIds and toggleSaved in main.tsx"
+      ],
+      "copy": {
+        "heading": "Saved",
+        "body": [
+          "Sample data: 3 saved. Sunway Pyramid Outdoor Parking, Low, 16. Sunway Geo Avenue Parking, Moderate, 42. Sunway University Parking, Low, 12.",
+          "No saved car parks yet. Save one from its page to see it here."
+        ],
+        "callsToAction": [
+          {
+            "label": "View",
+            "target": "action:open-mall"
+          },
+          {
+            "label": "Remove",
+            "target": "action:toggle-saved"
+          }
+        ]
+      },
+      "layout": "Own view at #/saved. h1 'Saved' with '3 saved' on the right in 12px grey. The same row form as car-parks, at 8 columns, without the filter row. Each row has the pill, the rail, now and in 1 hour, plus 'View' and a 'Remove' text button. Empty state keeps the frame and links to Find parking.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "A removed row fades out and the rows below close the gap.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "The row is removed at once."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Two-line rows as in car-parks.",
+        "medium": "Full width.",
+        "expanded": "8 of 12 columns, left-aligned to the content edge."
+      }
+    },
+    {
+      "id": "alerts-view",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "List every parking-risk alert and let the driver clear them.",
+      "userQuestion": "Which events today might make parking harder at car parks I use?",
+      "stage": "de_risk",
+      "dependencies": [
+        "shell"
+      ],
+      "evidence": [
+        "notifications view, onMarkAll, openNotification in main.tsx"
+      ],
+      "copy": {
+        "heading": "Alerts",
+        "body": [
+          "Sample data: 3 unread today. Sunway Pyramid Indoor Parking: Year-end sale preview from 6 pm, 1:12 PM. Sunway Lagoon Parking: Lagoon night park, 7 pm to 11 pm, 11:40 AM. Sunway Square Mall Parking: Concert stage setup closes level B2, 9:05 AM.",
+          "Earlier: Sunway Geo Avenue Parking: Crowding risk rose to high for the next hour, 10 Nov, 6:20 PM.",
+          "No alerts yet. When a car park you use has an event today, we'll warn you that parking may be harder to find."
+        ],
+        "callsToAction": [
+          {
+            "label": "Mark all as read",
+            "target": "action:mark-all-read"
+          },
+          {
+            "label": "View car park",
+            "target": "action:open-mall"
+          }
+        ]
+      },
+      "layout": "Own view at #/alerts. h1 'Alerts' with 'Mark all as read' as a text button on the right, shown only when there are unread alerts. 8-column list grouped under 12px grey 'Today' and 'Earlier' labels, 64px rows: an ink unread dot, the message with the car park at 500, the time on the right (tabular). Rows open the mall detail. Empty and error states as in today-alerts.",
+      "motion": {
+        "purpose": "feedback",
+        "trigger": "state_change",
+        "behavior": "Unread dots fade out together when all are marked read, and the nav badge updates.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "Dots are removed at once."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Full width with the time on line 2 and 'Mark all as read' kept in the title row.",
+        "medium": "Full width.",
+        "expanded": "8 of 12 columns."
+      }
+    },
+    {
+      "id": "account-view",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "settings-two-column"
+      ],
+      "purpose": "Edit the display name, pin the usual car park, and change the password.",
+      "userQuestion": "Is my name, usual car park and password how I want them?",
+      "stage": "act",
+      "dependencies": [
+        "shell"
+      ],
+      "evidence": [
+        "account-page with Profile and Change password forms in main.tsx",
+        "User.usualMallId and usualMallName"
+      ],
+      "copy": {
+        "heading": "Account",
+        "body": [
+          "Profile: The name shown on your account. Sample data: Aina Rahman, aina.rahman@example.com.",
+          "Usual car park: Pinned first in your lists. Crowding risk still comes from recent app use, not from this choice. Currently Sunway Pyramid Outdoor Parking.",
+          "Password: Use at least 8 characters.",
+          "Saved"
+        ],
+        "callsToAction": [
+          {
+            "label": "Save profile",
+            "target": "action:save-profile"
+          },
+          {
+            "label": "Update password",
+            "target": "action:update-password"
+          }
+        ]
+      },
+      "layout": "Own view at #/account, using the settings-two-column pattern on the 1152 content width: a 450px label column (16/500 title, 14px grey description) beside a 690px panel (#FAFAFA fill, radius 8 to stay on the tight radius pair, 16px pad, no border). Gaps: 450 + 12 + 690 = 1152. Sections: Profile (Name field), Usual car park (select of car parks; the label column shows the current choice), Password (current, new and confirm fields). They are split by full-width 1px rules with 32px above and below. Fields: 14/500 labels, 36px white inputs with a 1px #D4D4D4 border at radius 6. One Save per panel at its bottom right. 'Save profile' is the view's primary and the password button is secondary. Errors sit under the field in negative red, and a quiet 'Saved' stamp appears after success.",
+      "motion": {
+        "purpose": "feedback",
+        "trigger": "press",
+        "behavior": "Button press, then the 'Saved' stamp fades in and stays.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "The stamp appears at once."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Each section stacks: title and description, then the panel at full width, with fields full width and the Save button full width.",
+        "medium": "Label column narrows to 280px beside the panel until the panel would drop under 340px, then stacks.",
+        "expanded": "450 + 12 + 690 rows as described."
+      }
+    },
+    {
+      "id": "mall-detail-sheet",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "tabbed-object-detail"
+      ],
+      "purpose": "Give everything about one car park: the decision, the risk now and next, the rate, the map, alternatives, notes from drivers, and the trip actions.",
+      "userQuestion": "Should I go to this car park, and how do I get there?",
+      "stage": "act",
+      "dependencies": [
+        "car-parks",
+        "best-choice"
+      ],
+      "evidence": [
+        "Mall detail modal in main.tsx: RateBlock, event-banner, leave-decision, estimate-card, lot-map, AlternativeList, detail-actions, situation notes, SituationReportForm, HorizonTabs, forecast-card"
+      ],
+      "copy": {
+        "heading": "Sunway Pyramid Outdoor Parking",
+        "body": [
+          "Breadcrumb: Find parking / Sunway Pyramid Outdoor Parking",
+          "Tabs: Overview, Forecast, Drivers nearby",
+          "Sample data: Go now. Low crowding risk 16 now, about 22 in 1 hour. Medium confidence.",
+          "Persiaran Lagoon, Bandar Sunway · 10:00 AM to 10:00 PM",
+          "Rate: RM 2.00 first hour · RM 1.00 each hour after",
+          "Nearby alternatives: Sunway Pyramid Indoor Parking 0.1 km, Moderate 28. Sunway Lagoon Parking 0.5 km, High 65.",
+          "Forecast: Typical for this hour 19, in 1 hour 22, in 2 hours 27, in 3 hours 31.",
+          "Drivers nearby: Queue at the entrance · 6 min ago. Community notes only. They do not change crowding risk.",
+          "What is it like there now?"
+        ],
+        "callsToAction": [
+          {
+            "label": "Plan this trip",
+            "target": "action:plan-trip"
+          },
+          {
+            "label": "Navigate there",
+            "target": "external:google-maps-directions"
+          },
+          {
+            "label": "Open in Google Maps",
+            "target": "external:google-maps-place"
+          },
+          {
+            "label": "Save",
+            "target": "action:toggle-saved"
+          },
+          {
+            "label": "Share note",
+            "target": "action:share-situation-note"
+          }
+        ]
+      },
+      "layout": "Right-side sheet, 480px wide and full height, white with a 1px left border and the floating shadow over the scrim. Header row: the breadcrumb 'Find parking /' in grey, then the car park name as the dialog's h2 at 16/500, a 'Your usual' chip, a 'Save' text toggle and a close button on the right. Tabs at 14px with a 2px ink underline on a full-width 1px rule. Overview tab: decision word at 24/500 with its sentence, then the risk rail at full width with now and in 1 hour labels, the level pill and a confidence chip. An 'Event today' notice strip if any. The rate block as a label-value list (money in 700). The map card 432 x 220. Actions row: 'Plan this trip' primary (or 'Start navigation' / 'I've arrived' / 'Cancel trip' by trip state, as the existing logic decides), 'Navigate there' secondary. Then nearby alternatives as 44px rows with pills. Forecast tab: the existing HorizonTabs as a segmented control (Typical, 1h, 2h, 3h), the forecast score with its rail, and the score breakdown (searches, views, navigation requests, favourites, trip pressure) as a label-value list. Drivers nearby tab: up to 3 notes with times, the footnote, then the SituationReportForm with 'Share note' secondary. States: loading keeps the header and shows grey bars, error in-sheet with Retry, and no notes ('No notes from drivers in the last hour.').",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "The sheet slides 16px in from the right and fades while the scrim fades. The tab underline slides between tabs. The horizon segment moves its fill, and the forecast marker slides on the fixed 0-100 scale. A live demand refresh slides the blue now-marker.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "The sheet, tabs and markers change state at once. Focus handling is unchanged."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [
+        "google-map-embed"
+      ],
+      "transformation": {
+        "compact": "Full-height sheet rising 16px from the bottom. The breadcrumb shortens to a back link and the name. Tabs scroll sideways. The primary action sticks to the sheet's bottom edge at full width. The map is 200px tall.",
+        "medium": "480px right sheet over the content.",
+        "expanded": "480px right sheet. Escape closes it and focus returns to the row or button that opened it."
+      }
+    },
+    {
+      "id": "auth-dialog",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Sign in, create an account, or reset a password.",
+      "userQuestion": "How do I get into my Parkwise account?",
+      "stage": "act",
+      "dependencies": [
+        "signed-out-welcome"
+      ],
+      "evidence": [
+        "AuthDialog in main.tsx with login, register and reset modes"
+      ],
+      "copy": {
+        "heading": "Sign in to Parkwise",
+        "body": [
+          "Tabs: Sign in, Create account",
+          "Email, Password, Forgot your password?",
+          "Create your account: Name, Email, Password (at least 8 characters)",
+          "Forgot your password? Enter your email and we'll send a reset link."
+        ],
+        "callsToAction": [
+          {
+            "label": "Sign in",
+            "target": "action:auth-submit"
+          },
+          {
+            "label": "Create account",
+            "target": "action:auth-register-submit"
+          },
+          {
+            "label": "Send reset link",
+            "target": "action:auth-reset-submit"
+          }
+        ]
+      },
+      "layout": "Centred 400px dialog, white with a 1px border, radius 8, floating shadow and scrim. The P plate (24px) and the 16/500 title replace the user icon in a circle and the all-caps overline. Underline tabs for Sign in and Create account (hidden in reset mode, where a 'Back to sign in' text link shows). Fields are 36px inputs with 14/500 labels above. Error and info lines appear under the form in negative or muted text with role alert or status. One full-width primary button. While submitting, the button reads 'Signing in…' and is disabled.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "The dialog rises 8px and fades in. The tab underline slides, and the form height eases between modes.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "All changes are immediate."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Full-screen sheet with 16px margins and 44px inputs and buttons.",
+        "medium": "Centred dialog.",
+        "expanded": "Centred dialog. Escape closes and returns focus to the button that opened it."
+      }
+    },
+    {
+      "id": "admin-overview-header",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Title the admin overview, state today's finding, and give the totals in one divided strip.",
+      "userQuestion": "Which car park is most at risk right now, and how active are drivers today?",
+      "stage": "orient",
+      "dependencies": [
+        "shell"
+      ],
+      "evidence": [
+        "DashboardPage in admin.tsx with kpis: totalUsers, totalMalls, interactionsToday, interactions1h, highDemandMalls, activeTrips, arrivedToday, unreadNotifications"
+      ],
+      "copy": {
+        "heading": "Overview",
+        "body": [
+          "Sample data: Sunway Lagoon Parking leads at 65, about 78 in 1 hour.",
+          "Interactions today 214 · Last hour 31 · Active trips 5 · Arrived today 6",
+          "Users 42 · Car parks 9 · High crowding risk 1 · Unread alerts 3",
+          "Crowding-risk estimate from unique app users, time decay and trip pressure. Not live occupancy."
+        ],
+        "callsToAction": [
+          {
+            "label": "Open crowding risk",
+            "target": "#/admin/demand"
+          }
+        ]
+      },
+      "layout": "Own view at #/admin. h1 'Overview' at 24/500 with the finding at 14px under it and 'Updated 2:04 PM' on the right. The disclaimer is one 12px grey line under the strip, not a banner. KPI strip: one white card split by 1px dividers into 4 equal columns over 2 rows (4 x 279 + 3 x 12 = 1152 sets the column lines). Row 1 is activity: Interactions today, Last hour, Active trips, Arrived today. Row 2 is base: Users, Car parks, High crowding risk, Unread alerts. Each cell has a 12px grey label over a 30/500 tabular value. A zero shows as '0' in grey. There are no icons, sparklines or tints. Loading uses grey bars at the value size, and an error appears in the strip with Retry.",
+      "motion": {
+        "purpose": "none",
+        "trigger": "none",
+        "behavior": "Values update in place on refresh with no count-up.",
+        "durationMs": 0,
+        "easing": "linear",
+        "reducedMotion": "Not applicable."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "The KPI strip becomes a 2-column grid of 8 cells.",
+        "medium": "4 columns x 2 rows.",
+        "expanded": "4 columns x 2 rows on the 1152 width."
+      }
+    },
+    {
+      "id": "admin-risk-ranking",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Rank car parks by crowding risk now with the evidence behind each score.",
+      "userQuestion": "Which car parks have the highest crowding risk now, and why?",
+      "stage": "evaluate",
+      "dependencies": [
+        "admin-overview-header"
+      ],
+      "evidence": [
+        "demandRanking list with interestScore, tripPressure.proxy, decision and forecast in admin.tsx"
+      ],
+      "copy": {
+        "heading": "Crowding risk now",
+        "body": [
+          "Sample data: Sunway Lagoon Parking 65 High, interest 41, trip pressure 24, Try another, 1h 78. Sunway Medical Centre Parking 54 Moderate, 1h 70. Sunway Geo Avenue Parking 42 Moderate, 1h 61. Sunway Square Mall Parking 38 Moderate, 1h 55. Sunway BRT Parking 31 Moderate, 1h 44. Sunway Pyramid Indoor Parking 28 Moderate, 1h 46."
+        ],
+        "callsToAction": [
+          {
+            "label": "Open crowding risk",
+            "target": "#/admin/demand"
+          },
+          {
+            "label": "Open car park",
+            "target": "action:admin-open-mall"
+          }
+        ]
+      },
+      "layout": "8 columns (764px). White card with the 16/500 title and the 'Open crowding risk' text link on the right. A sorted bar-list table on 44px rows. Columns: car park (name), pill, rail (200px, now marker blue, forecast hollow grey), now (right, tabular), in 1 hour (right, grey, red triangle if it crosses into high), interest and trip pressure as 12px grey line-2 text, and the decision chip (neutral). The top row's now marker is the screen's main data element. Capped at 6 rows with 'View all 9'. Empty: 'No car parks with recent interest.' Rows: hover, focus, opening the admin mall view.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "On data refresh rows re-rank with stable identity, and markers slide on the fixed scale.",
+        "durationMs": 200,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "Final order and positions shown at once."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Two-line rows: name, pill and now on line 1, then the rail with 'in 1 hour 78 · Try another' on line 2.",
+        "medium": "Full width.",
+        "expanded": "8 of 12 columns beside admin-events."
+      }
+    },
+    {
+      "id": "admin-events",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Show today's mall events that will push crowding risk.",
+      "userQuestion": "Which car parks have events today?",
+      "stage": "de_risk",
+      "dependencies": [
+        "admin-overview-header"
+      ],
+      "evidence": [
+        "todayEvents in admin.tsx"
+      ],
+      "copy": {
+        "heading": "Events today",
+        "body": [
+          "Sample data: Sunway Pyramid Indoor Parking, Year-end sale preview, from 6 pm. Sunway Lagoon Parking, Lagoon night park, 7 pm to 11 pm. Sunway Square Mall Parking, Concert stage setup, all day.",
+          "No events for today."
+        ],
+        "callsToAction": [
+          {
+            "label": "Manage events",
+            "target": "#/admin/events"
+          }
+        ]
+      },
+      "layout": "4 columns (376px) beside the ranking, top-aligned and ending level by matching 6 ranking rows against 3 two-line event rows plus the card foot. Rows are 64px: the car park at 14/500, the event and time at 12px grey. The 'Manage events' link sits in the header. Empty keeps the frame with a 38px dashed box.",
+      "motion": {
+        "purpose": "none",
+        "trigger": "none",
+        "behavior": "Static list.",
+        "durationMs": 0,
+        "easing": "linear",
+        "reducedMotion": "Not applicable."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Full width under the ranking.",
+        "medium": "Full width under the ranking.",
+        "expanded": "4 of 12 columns."
+      }
+    },
+    {
+      "id": "admin-interaction-mix",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Break today's interactions into searches, views, navigation and favourites.",
+      "userQuestion": "What are drivers doing in the app today?",
+      "stage": "evaluate",
+      "dependencies": [
+        "admin-overview-header"
+      ],
+      "evidence": [
+        "MixChart and interactionMixToday in admin.tsx"
+      ],
+      "copy": {
+        "heading": "Interactions today",
+        "body": [
+          "Sample data: Views 118, Searches 64, Navigation 23, Favourites 9. Total 214, matching the strip."
+        ],
+        "callsToAction": [
+          {
+            "label": "Open interactions",
+            "target": "#/admin/interactions"
+          }
+        ]
+      },
+      "layout": "6 columns (570px). Sorted horizontal bar list in ink (chart-1): the label left, the bar at its true share of the largest, and the count right-aligned and tabular. There is no legend. A 12px grey total row reads 'Total 214'. Zero counts print '0' with no bar.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Bars change width on refresh.",
+        "durationMs": 200,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "Bars show final widths."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Full width.",
+        "medium": "6 + 6 with the funnel if each is at least 340px, otherwise stacked.",
+        "expanded": "6 of 12 columns beside the funnel, ending level."
+      }
+    },
+    {
+      "id": "admin-trip-funnel",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Show how today's searches turn into planned and arrived trips.",
+      "userQuestion": "How many searches become trips, and how many arrive?",
+      "stage": "evaluate",
+      "dependencies": [
+        "admin-overview-header"
+      ],
+      "evidence": [
+        "Funnel, searchToPlanRate, planToArrivalRate in admin.tsx"
+      ],
+      "copy": {
+        "heading": "Trip funnel today",
+        "body": [
+          "Sample data: Searches 64, Planned 14, Navigating 9, Arrived 6, Cancelled 3. Search to plan 22%. Plan to arrival 43%. Active trips 5 (14 planned less 6 arrived less 3 cancelled)."
+        ],
+        "callsToAction": [
+          {
+            "label": "Open trips",
+            "target": "#/admin/trip-records"
+          }
+        ]
+      },
+      "layout": "6 columns (570px). Four stepped horizontal bars on one scale (Searches, Planned, Navigating, Arrived), with Cancelled as a separate grey row under a rule. Counts are right-aligned. Two conversion figures sit as 12px grey phrases under the bars. Arrived uses ink, not green.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Bars change width on refresh.",
+        "durationMs": 200,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "Final widths."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Full width.",
+        "medium": "Stacks under the mix below 700px of content.",
+        "expanded": "6 of 12 columns."
+      }
+    },
+    {
+      "id": "admin-demand-header",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "chart-pairs"
+      ],
+      "purpose": "Title the crowding-risk analytics and hold the city and band filters that narrow the table.",
+      "userQuestion": "How is interest moving, and which car parks carry the most risk?",
+      "stage": "orient",
+      "dependencies": [
+        "shell"
+      ],
+      "evidence": [
+        "DemandPage in admin.tsx with city and band selects"
+      ],
+      "copy": {
+        "heading": "Crowding risk",
+        "body": [
+          "Sample data: interest peaked at 2 PM today, 9 car parks across Bandar Sunway.",
+          "City: All cities. Band: All bands, Low, Moderate, High, Very high. Reset"
+        ],
+        "callsToAction": [
+          {
+            "label": "Reset",
+            "target": "action:reset-filters"
+          }
+        ]
+      },
+      "layout": "Own view at #/admin/demand. h1 'Crowding risk' with the finding at 14px. One filter row of 36px selects (City, Crowding-risk band) and a 'Reset' text link last, 24px above the charts. The disclaimer appears once as a 12px grey line.",
+      "motion": {
+        "purpose": "feedback",
+        "trigger": "state_change",
+        "behavior": "Selecting a filter updates the table and the highest-now list with stable rows.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "Immediate."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Filters as one row of two compact selects, and Reset in the title row.",
+        "medium": "Same as expanded.",
+        "expanded": "As described."
+      }
+    },
+    {
+      "id": "admin-pdi-24h",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "chart-pairs"
+      ],
+      "purpose": "Show weighted interest per hour over the last 24 hours, with the current hour marked.",
+      "userQuestion": "When in the day does interest rise?",
+      "stage": "evaluate",
+      "dependencies": [
+        "admin-demand-header"
+      ],
+      "evidence": [
+        "LineChart of pdiTrend24h in admin.tsx"
+      ],
+      "copy": {
+        "heading": "Interest, last 24 hours",
+        "body": [
+          "Sample data: weighted searches, views, navigation and favourites per hour across active car parks. 3 PM yesterday to 2 PM today, now 47, peak 52 at 1 PM."
+        ],
+        "callsToAction": []
+      },
+      "layout": "6 columns (570px), plot 200px tall. A 2px ink line with the current hour's point and the last segment in parking-sign blue. Y-scale from 0 with 4 integer ticks and faint gridlines, and x ticks every 6 hours. There is no legend. The peak is labelled in 12px.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "The line morphs to new values on refresh, with axes fixed.",
+        "durationMs": 200,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "Redrawn at once."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Full width at 180px with 4 x labels.",
+        "medium": "Full width, stacked above the 7-day chart.",
+        "expanded": "6 + 6 with the 7-day chart, same height."
+      }
+    },
+    {
+      "id": "admin-pdi-7d",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "chart-pairs"
+      ],
+      "purpose": "Show average car-park interest per day over the last week, with today marked.",
+      "userQuestion": "Is this week busier than usual?",
+      "stage": "evaluate",
+      "dependencies": [
+        "admin-demand-header"
+      ],
+      "evidence": [
+        "LineChart of pdiTrend7d in admin.tsx"
+      ],
+      "copy": {
+        "heading": "Average interest, last 7 days",
+        "body": [
+          "Sample data: Fri 6 Nov 21, Sat 7 Nov 34, Sun 8 Nov 31, Mon 9 Nov 18, Tue 10 Nov 19, Wed 11 Nov 22, Thu 12 Nov 26 so far."
+        ],
+        "callsToAction": []
+      },
+      "layout": "6 columns (570px), plot 200px tall. Square-cornered columns in ink, with today's column in parking-sign blue and labelled 'so far'. Y-scale from 0 with integer ticks. There is no legend.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Column heights change on refresh, with axes fixed.",
+        "durationMs": 200,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "Final heights."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Full width at 180px.",
+        "medium": "Full width.",
+        "expanded": "6 of 12 columns."
+      }
+    },
+    {
+      "id": "admin-highest-now",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "List car parks at the highest crowding risk now in the filtered scope, and the full filtered table.",
+      "userQuestion": "Which car parks in this city or band need watching?",
+      "stage": "evaluate",
+      "dependencies": [
+        "admin-demand-header"
+      ],
+      "evidence": [
+        "topDemand BarList and the filtered malls table in admin.tsx"
+      ],
+      "copy": {
+        "heading": "Highest crowding risk now",
+        "body": [
+          "Sample data: Sunway Lagoon Parking 65, Sunway Medical Centre Parking 54, Sunway Geo Avenue Parking 42, Sunway Square Mall Parking 38, Sunway BRT Parking 31. Highest and lowest in view: Sunway Lagoon Parking 65, Sunway University Parking 12.",
+          "No car parks match these filters."
+        ],
+        "callsToAction": [
+          {
+            "label": "Open car park",
+            "target": "action:admin-open-mall"
+          }
+        ]
+      },
+      "layout": "12 columns. A table with 44px rows. Columns: car park, city, pill, rail, now, in 1 hour, interest, trip pressure, and mall ID in Geist Mono. Numbers are right-aligned, there are no header bands, and the top row's marker is blue. The count reads 'Showing 9 of 9' from the filtered rows. Sort by clicking the now and in 1 hour headers, with aria-sort. An empty filter shows one row spanning all columns.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Filter and sort keep row identity, with rows moving to new positions.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "Immediate re-order."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Two-line rows: name, pill and now on line 1, then city, in 1 hour, interest and trip pressure on line 2.",
+        "medium": "The table keeps car park, pill, rail, now and in 1 hour, with the other fields as sublines.",
+        "expanded": "Full 12 columns."
+      }
+    },
+    {
+      "id": "admin-other-views",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Restyle the remaining admin views (Interactions, Trip records, Malls, Parking lots, Events, Users, single mall) on the same table rules without changing their logic.",
+      "userQuestion": "Can I review and manage the underlying records in the same system?",
+      "stage": "continue",
+      "dependencies": [
+        "shell"
+      ],
+      "evidence": [
+        "AdminView union in admin.tsx: interactions, trips, malls, parking, events, users, profile, mall"
+      ],
+      "copy": {
+        "heading": "Interactions · Trip records · Malls · Parking lots · Events · Users",
+        "body": [
+          "Each view keeps its existing data, filters and forms, with a noun h1, one grey sentence, and tables built from rules and alignment. IDs use Geist Mono."
+        ],
+        "callsToAction": [
+          {
+            "label": "Add event",
+            "target": "action:admin-create-event"
+          }
+        ]
+      },
+      "layout": "Each is its own hash view with an h1 and a 36px filter row where the view has filters. Tables have 44px rows with numbers right-aligned and status pills from the shared pairs. Forms follow the account-view field rules. One primary per view on its main job (e.g. 'Add event' on Events). Empty, loading and error states as in car-parks.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Filters and sorts keep row identity, and form dialogs use the shared sheet motion.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reducedMotion": "Immediate."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Tables become two-line rows with all fields kept.",
+        "medium": "Tables keep 4 to 5 columns with sublines.",
+        "expanded": "Full tables on the 1152 width."
+      }
+    }
+  ],
+  "responsive": [
+    "390px phone: 48px top bar plus full-screen nav sheet. 16px margins, 44px touch targets, 14px data and labels, sublines no smaller than 12px. On Find parking the first car park row starts within the top 60% of the screen. Order: search, current trip (if active), best choice, today summary row, car parks, how it works.",
+    "641-1100px tablet: the sidebar is folded. 8+4 rows stack once the 4-column side is under 340px. Tables keep 4 to 5 columns with secondary fields as sublines, and the car park name column is never the one truncated.",
+    "1440px desktop: every Find parking block shows its header and first rows within 900px. Title and search end at about y 172, best choice and today at about y 480, car parks with 4 rows, current trip and how-it-works below that.",
+    "Above 1440px: content stays 1152px wide, centred in the canvas beside the sidebar.",
+    "No horizontal page scroll at any width. A table that must stay a table scrolls inside its own frame with the first column fixed."
+  ],
+  "interactions": [
+    "Search: submitting the form or pressing a popular place runs runSearch(). The button shows 'Searching…' and is disabled. Results re-rank best-choice and car-parks with stable row identity. Typing clears the old hits as today.",
+    "Car parks filter (All, Low, Moderate, High) and Sort select change the visible rows. Counts in the segments come from the current search results and update on every search.",
+    "Row expand chevron toggles the extra block with aria-expanded and works by keyboard (Enter and Space).",
+    "View or a row click opens the mall detail sheet. Escape, the close button and the scrim close it, and focus returns to the opener. Focus is trapped inside while open.",
+    "Detail tabs (Overview, Forecast, Drivers nearby) use role tablist with arrow-key movement and aria-selected. The horizon segmented control drives the existing forecastHorizon state.",
+    "Plan this trip, Start navigation, I've arrived and Cancel trip call the existing trip functions. A conflict opens the trip-conflict dialog.",
+    "Save toggles savedIds and updates the Saved view and its count.",
+    "Navigate and Open in Google Maps open the existing Maps URLs in a new tab.",
+    "Traffic: choosing a nearby parking row sets chosenParkingId and moves the map pin. Picking a place on the map runs the existing selectMapPlace.",
+    "Trips tabs filter the history with counts computed from the rows.",
+    "Alerts: opening an alert marks it read and opens its car park. 'Mark all as read' clears all dots and the nav badge.",
+    "Account: Save profile and Update password submit the existing forms, show field errors inline and a 'Saved' stamp on success.",
+    "Auth dialog: tabs switch modes, 'Forgot your password?' goes to reset mode, and Escape closes.",
+    "Admin demand: City and Band selects and Reset filter the table and highest-now list. Clicking a sortable header toggles aria-sort.",
+    "Every control has hover (#F7F7F7 fill or one tone darker), focus (2px #1D5FBF ring offset 2px), selected (#EEEEEE fill or ink underline) and disabled (40% opacity, no pointer) states.",
+    "All transitions use 180ms with cubic-bezier(0.2, 0, 0, 1), or 200ms for chart and marker moves. They are interruptible on rapid input, and prefers-reduced-motion makes all of them immediate."
+  ],
+  "acceptanceCriteria": [
+    "Sample dataset shape (fallback when the API is unavailable): 9 Bandar Sunway car parks from main.tsx's fallback list, with levels derived from backend thresholds (low 0-24, moderate 25-59, high 60-79, very high 80-100). Low 3 (12, 16, 22), Moderate 5 (28, 31, 38, 42, 54), High 1 (65), Very high 0, sum 9. The fallback's 'high' label on Sunway Medical Centre Parking (54) is corrected to moderate.",
+    "Search 'Pyramid' returns Sunway Pyramid Indoor (28, in 1 hour 46) and Outdoor (16, in 1 hour 22). The best choice is Outdoor with decision 'Go now', and the finding sentence is computed from those two values.",
+    "Admin sample: interactions 214 = views 118 + searches 64 + navigation 23 + favourites 9. Funnel: planned 14, arrived 6, cancelled 3, so active = 14 - 6 - 3 = 5, matching the KPI. Search to plan 14/64 = 22%, plan to arrival 6/14 = 43%. High crowding risk count 1 matches the table. Car parks 9 match the list. These are written as console.assert checks in the data file.",
+    "Driver sample: user Aina Rahman, usual car park Sunway Pyramid Outdoor Parking (id 2). 3 unread alerts match the nav badge. 4 trips: Active 1, Arrived 2, Cancelled 1, matching the Trips tabs and summary. 3 saved car parks.",
+    "'Sample data' appears once per view as one quiet notice, only when fallback data renders.",
+    "Risk rail ticks sit at 25, 60 and 80 on a 0-100 scale. The now marker is the only blue mark in a rail, and the forecast is hollow grey. The level is always written next to it.",
+    "Every level pill shows its words. Low, moderate and high are distinguishable in greyscale by label alone.",
+    "The only filled primary per view: Search (Find parking, Traffic), Plan this trip or its trip-state successor (detail sheet), Save profile (Account), Sign in, Create account or Send reset link (auth), Switch to this trip (conflict), Add event (Events). There is no brand-coloured button.",
+    "No gradients, orbs, radial blobs, tinted shadows, all-caps eyebrows, numbered step cards, icons in tinted shapes, or sparklines remain anywhere in styles.css or the markup.",
+    "Geist and Geist Mono load and are verified with document.fonts.check at 400, 500 and 700. tabular-nums changes digit widths.",
+    "At 1440x900 every Find parking block shows its header and first rows. On the admin Overview the KPI strip, ranking and events headers show.",
+    "Cards sharing a row end level (best-choice with today-alerts, car-parks with the right column, mix with funnel, the two admin charts). Card voids stay under 40px.",
+    "No layout shift when data lands. Loading bars match final sizes.",
+    "Phone 390px: no sidebar wider than 30% of the width, no horizontal scroll, and the first car park row in the top 60%.",
+    "Keyboard: all nav, tabs, rows, sheets and dialogs are operable. Escape closes overlays with focus returned. aria-current, aria-selected, aria-expanded and aria-sort are set.",
+    "Reduced motion: all transitions resolve immediately with the same behaviour.",
+    "Existing API calls, state and handlers in main.tsx and admin.tsx are unchanged in behaviour. Only markup and styles change, plus hash routing for the views."
+  ]
+}

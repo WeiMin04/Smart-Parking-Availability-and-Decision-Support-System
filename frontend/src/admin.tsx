@@ -14,6 +14,19 @@ function fieldSetter<T extends LooseRecord>(setForm: React.Dispatch<React.SetSta
   return (key: keyof T) => (event: FormFieldEvent) => setForm((current) => ({ ...current, [key]: event.target.value }));
 }
 
+function useDebouncedValue<T>(value: T, delayMs = 300) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+function RefreshButton({ onClick }: { onClick: () => void }) {
+  return <button type="button" className="text-link" onClick={onClick}>Refresh</button>;
+}
+
 const NAV: Array<[Exclude<AdminView, 'mall'>, string]> = [
   ['dashboard', 'Dashboard'],
   ['demand', 'Demand'],
@@ -130,13 +143,13 @@ function useAdminLoad(token: string | null | undefined, loader: () => Promise<Lo
 }
 
 function DashboardPage({ token, onOpenMall, onGo }: { token: string | null; onOpenMall: (id: number) => void; onGo: (view: AdminView) => void }) {
-  const { data, error } = useAdminLoad(token, () => adminRequest('/admin/summary', token), []);
+  const { data, error, reload } = useAdminLoad(token, () => adminRequest('/admin/summary', token), []);
   const kpis = data?.kpis || {};
   const cards = [
     ['Users', kpis.totalUsers],
     ['Malls', kpis.totalMalls],
     ['Interactions today', kpis.interactionsToday],
-    ['Last 1 hour', kpis.interactions1h ?? kpis.interactions2h],
+    ['Last 1 hour', kpis.interactions1h],
     ['High crowding risk', kpis.highDemandMalls],
     ['Active trips', kpis.activeTrips],
     ['Arrived today', kpis.arrivedToday],
@@ -149,6 +162,7 @@ function DashboardPage({ token, onOpenMall, onGo }: { token: string | null; onOp
           <p className="overline">OPERATOR OVERVIEW</p>
           <h2>What is happening in the decision-support system?</h2>
         </div>
+        <RefreshButton onClick={reload} />
       </header>
       <p className="admin-disclaimer">{data?.disclaimer || 'Crowding-risk estimate from unique app users, time decay, and trip pressure. Not live occupancy.'}</p>
       {error && <p className="auth-error" role="alert">{error}</p>}
@@ -219,7 +233,7 @@ function DashboardPage({ token, onOpenMall, onGo }: { token: string | null; onOp
 }
 
 function DemandPage({ token, onOpenMall }: { token: string | null; onOpenMall: (id: number) => void }) {
-  const { data, error } = useAdminLoad(token, () => adminRequest('/admin/analytics', token), []);
+  const { data, error, reload } = useAdminLoad(token, () => adminRequest('/admin/analytics', token), []);
   const [city, setCity] = useState('all');
   const [band, setBand] = useState('all');
   const malls = asList(data?.malls);
@@ -237,6 +251,7 @@ function DemandPage({ token, onOpenMall }: { token: string | null; onOpenMall: (
           <p className="overline">CROWDING-RISK ANALYTICS</p>
           <h2>The same 1-hour method drivers see</h2>
         </div>
+        <RefreshButton onClick={reload} />
       </header>
       <p className="admin-disclaimer">{data?.disclaimer || 'Crowding-risk estimate from unique app users, time decay, and trip pressure. Not live occupancy or empty bays.'}</p>
       {error && <p className="auth-error" role="alert">{error}</p>}
@@ -510,7 +525,12 @@ function MallInsightPage({ token, mallId, onBack }: { token: string | null; mall
 
 function UsersPage({ token, currentUserId, onNotice }: { token: string | null; currentUserId: number; onNotice: (notice: string) => void }) {
   const [query, setQuery] = useState('');
-  const { data, error, reload } = useAdminLoad(token, () => adminRequest(`/admin/users?q=${encodeURIComponent(query)}`, token), [query]);
+  const debouncedQuery = useDebouncedValue(query, 300);
+  const { data, error, reload } = useAdminLoad(
+    token,
+    () => adminRequest(`/admin/users?q=${encodeURIComponent(debouncedQuery)}`, token),
+    [debouncedQuery]
+  );
   async function changeRole(user: LooseRecord, role: string) {
     try {
       await adminRequest(`/admin/users/${user.id}`, token, { method: 'PATCH', body: JSON.stringify({ role }) });
@@ -566,6 +586,8 @@ function MallForm({ mall, onCancel, onSave }: { mall?: LooseRecord | null; onCan
     city: mall?.city || '',
     openingHours: mall?.openingHours || '',
     description: mall?.description || '',
+    latitude: mall?.latitude == null || mall?.latitude === '' ? '' : String(mall.latitude),
+    longitude: mall?.longitude == null || mall?.longitude === '' ? '' : String(mall.longitude),
     status: mall?.status || 'active'
   });
   const [error, setError] = useState('');
@@ -573,7 +595,13 @@ function MallForm({ mall, onCancel, onSave }: { mall?: LooseRecord | null; onCan
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError('');
-    try { await onSave(form); } catch (err) { setError(errorMessage(err)); }
+    try {
+      await onSave({
+        ...form,
+        latitude: form.latitude === '' ? null : Number(form.latitude),
+        longitude: form.longitude === '' ? null : Number(form.longitude)
+      });
+    } catch (err) { setError(errorMessage(err)); }
   }
   return (
     <form className="admin-form" onSubmit={submit}>
@@ -582,6 +610,28 @@ function MallForm({ mall, onCancel, onSave }: { mall?: LooseRecord | null; onCan
       <label>Address<input value={form.address} onChange={set('address')} required /></label>
       <label>City<input value={form.city} onChange={set('city')} required /></label>
       <label>Opening hours<input value={form.openingHours} onChange={set('openingHours')} /></label>
+      <label>Latitude
+        <input
+          type="number"
+          step="any"
+          min="-90"
+          max="90"
+          value={form.latitude}
+          onChange={set('latitude')}
+          placeholder="e.g. 3.0738"
+        />
+      </label>
+      <label>Longitude
+        <input
+          type="number"
+          step="any"
+          min="-180"
+          max="180"
+          value={form.longitude}
+          onChange={set('longitude')}
+          placeholder="e.g. 101.6080"
+        />
+      </label>
       <label>Status
         <select value={form.status} onChange={set('status')}>
           <option value="active">active</option>
@@ -589,6 +639,7 @@ function MallForm({ mall, onCancel, onSave }: { mall?: LooseRecord | null; onCan
         </select>
       </label>
       <label>Description<textarea value={form.description} onChange={set('description')} rows={3} /></label>
+      <p className="admin-card-note">Coordinates help map distance and nearby alternatives for admin-created lots. Leave blank if unknown.</p>
       {error && <p className="auth-error" role="alert">{error}</p>}
       <div className="admin-form-actions">
         <button className="navigate-button" type="submit">Save</button>
@@ -635,7 +686,7 @@ function MallsPage({ token, onOpenMall, onNotice }: { token: string | null; onOp
       <div className="analytics-table-wrap">
         <table className="analytics-table">
           <thead>
-            <tr><th>Mall</th><th>Status</th><th>City</th><th>Hours</th><th>Parking</th><th></th></tr>
+            <tr><th>Mall</th><th>Status</th><th>City</th><th>Coords</th><th>Hours</th><th>Parking</th><th></th></tr>
           </thead>
           <tbody>
             {asList(data?.malls).map((mall) => (
@@ -643,6 +694,7 @@ function MallsPage({ token, onOpenMall, onNotice }: { token: string | null; onOp
                 <td><button type="button" className="text-link" onClick={() => onOpenMall(mall.id)}>{mall.name}</button></td>
                 <td>{mall.status || 'active'}</td>
                 <td>{mall.city}</td>
+                <td>{mall.latitude != null && mall.longitude != null ? `${Number(mall.latitude).toFixed(4)}, ${Number(mall.longitude).toFixed(4)}` : '—'}</td>
                 <td>{mall.openingHours || '—'}</td>
                 <td>{mall.parkingCount}</td>
                 <td className="admin-row-actions">
@@ -712,7 +764,11 @@ function ParkingForm({ item, malls, onCancel, onSave }: { item?: LooseRecord | n
 }
 
 function ParkingPage({ token, onNotice }: { token: string | null; onNotice: (notice: string) => void }) {
-  const { data, error, reload } = useAdminLoad(token, () => adminRequest('/admin/parking', token), []);
+  const [mallFilter, setMallFilter] = useState('all');
+  const parkingPath = mallFilter === 'all'
+    ? '/admin/parking'
+    : `/admin/parking?mallId=${encodeURIComponent(mallFilter)}`;
+  const { data, error, reload } = useAdminLoad(token, () => adminRequest(parkingPath, token), [mallFilter]);
   const [malls, setMalls] = useState<LooseRecord[]>([]);
   const [editing, setEditing] = useState<LooseRecord | null>(null);
   const [creating, setCreating] = useState(false);
@@ -746,6 +802,15 @@ function ParkingPage({ token, onNotice }: { token: string | null; onNotice: (not
         </div>
         <button type="button" className="navigate-button" onClick={() => { setCreating(true); setEditing(null); }}>Add facility</button>
       </header>
+      <div className="admin-filters">
+        <label>
+          Mall
+          <select value={mallFilter} onChange={(event) => setMallFilter(event.target.value)}>
+            <option value="all">All malls</option>
+            {malls.map((mall) => <option key={mall.id} value={mall.id}>{mall.name}</option>)}
+          </select>
+        </label>
+      </div>
       {error && <p className="auth-error" role="alert">{error}</p>}
       {(creating || editing) && <ParkingForm item={editing} malls={malls} onCancel={() => { setCreating(false); setEditing(null); }} onSave={save} />}
       <div className="analytics-table-wrap">
@@ -811,7 +876,9 @@ function EventForm({ item, malls, onCancel, onSave }: { item?: LooseRecord | nul
 }
 
 function EventsPage({ token, onNotice }: { token: string | null; onNotice: (notice: string) => void }) {
-  const { data, error, reload } = useAdminLoad(token, () => adminRequest('/admin/events?upcoming=1', token), []);
+  const [scope, setScope] = useState<'upcoming' | 'all'>('upcoming');
+  const eventsPath = scope === 'upcoming' ? '/admin/events?upcoming=1' : '/admin/events';
+  const { data, error, reload } = useAdminLoad(token, () => adminRequest(eventsPath, token), [scope]);
   const [malls, setMalls] = useState<LooseRecord[]>([]);
   const [editing, setEditing] = useState<LooseRecord | null>(null);
   const [creating, setCreating] = useState(false);
@@ -841,10 +908,19 @@ function EventsPage({ token, onNotice }: { token: string | null; onNotice: (noti
       <header className="admin-heading">
         <div>
           <p className="overline">MALL EVENTS</p>
-          <h2>Today and upcoming demand context</h2>
+          <h2>{scope === 'upcoming' ? 'Today and upcoming demand context' : 'All mall events'}</h2>
         </div>
         <button type="button" className="navigate-button" onClick={() => { setCreating(true); setEditing(null); }}>Add event</button>
       </header>
+      <div className="admin-filters">
+        <label>
+          Show
+          <select value={scope} onChange={(event) => setScope(event.target.value as 'upcoming' | 'all')}>
+            <option value="upcoming">Upcoming</option>
+            <option value="all">All events</option>
+          </select>
+        </label>
+      </div>
       {error && <p className="auth-error" role="alert">{error}</p>}
       {(creating || editing) && <EventForm item={editing} malls={malls} onCancel={() => { setCreating(false); setEditing(null); }} onSave={save} />}
       <div className="analytics-table-wrap">

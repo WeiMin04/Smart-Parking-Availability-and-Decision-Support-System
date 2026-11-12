@@ -49,7 +49,7 @@ function PageLoader({ destination }: { destination: AppView | null }) {
         <span className="page-loader-ring" />
         <span className="page-loader-mark">P</span>
       </div>
-      <p className="page-loader-brand">Parkwise</p>
+      <p className="page-loader-brand">Park<span>wise</span></p>
       <small>{(destination && VIEW_LOADING_COPY[destination]) || 'Loading the next page…'}</small>
       <div className="page-loader-bar" aria-hidden="true"><i /></div>
     </div>
@@ -159,7 +159,7 @@ function HeroArt() {
         <span className="map-pin pin-one">{icon('pin', 18)}</span>
         <span className="map-pin pin-two">{icon('pin', 18)}</span>
         <div className="car-marker">{icon('car', 28)}</div>
-        <div className="map-label"><b>On your way</b><small>Check demand before departure</small></div>
+        <div className="map-label"><b>Leave-home check</b><small>Crowding risk · last hour</small></div>
       </div>
     </div>
   );
@@ -1210,24 +1210,18 @@ function App() {
       <main id="home" className="page-view">
         <section className="hero">
           <div className="hero-copy">
-            <p className="overline">SMART PARKING DECISION SUPPORT</p>
-            <h1>See crowding risk first.<em> Then decide.</em></h1>
-            <p className="hero-description">Parkwise helps drivers choose whether to leave now, wait, or try another Klang Valley car park nearby. Sign in to search car parks and get leave-home guidance. This is estimated demand, not empty bays.</p>
+            <p className="hero-brand">Park<span>wise</span></p>
+            <h1>Leave when the lot is quieter.</h1>
+            <p className="hero-description">Crowding risk for Klang Valley car parks from recent app use — so you can go now, wait, or try another place nearby.</p>
             <div className="hero-actions">
               <button type="button" className="primary-action" onClick={() => setAuthMode('login')}>Sign in {icon('arrow', 18)}</button>
-              <button type="button" className="ghost-action" onClick={() => setAuthMode('register')}>Create a free account</button>
-            </div>
-            <p className="data-note">{icon('spark', 15)} Crowding risk from recent app use, not live sensor occupancy.</p>
-            <div className="hero-stats">
-              <div><b>23</b><small>Klang Valley car parks</small></div>
-              <div><b>1 hour</b><small>Leave-now window</small></div>
-              <div><b>Go / Wait / Other</b><small>Decision, not empty bays</small></div>
+              <button type="button" className="ghost-action" onClick={() => setAuthMode('register')}>Create account</button>
             </div>
           </div>
           <HeroArt />
         </section>
         <section className="how-section landing-how" id="how-it-works">
-          <div className="how-title"><p className="overline">HOW IT WORKS</p><h2>Useful guidance,<br/>without pretending to know everything.</h2></div>
+          <div className="how-title"><p className="overline">HOW IT WORKS</p><h2>Guidance without pretending to count empty bays.</h2></div>
           <div className="steps">
             <div className="step-card"><b>01</b><h3>We observe unique interest</h3><p>Searches, views, and navigation from the last hour are counted once per person and decay as they get older.</p></div>
             <div className="step-card"><b>02</b><h3>Trips can raise or lower risk</h3><p>People heading there now add crowding risk. Cancelling, or arriving more than two hours ago, lets the score fall again.</p></div>
@@ -1246,11 +1240,10 @@ function App() {
       {view === 'home' && <div className="page-view" key="home">
         <section className="hero">
           <div className="hero-copy">
-            <p className="overline">PARKING, MADE LESS UNCERTAIN</p>
-            <h1>Choose a better time <em>to park.</em></h1>
-            <p className="hero-description">See crowding risk before you leave. We turn unique recent app activity into Go now, Wait, or Try another nearby Klang Valley car park. This is not a live bay count.</p>
+            <p className="hero-brand">Park<span>wise</span></p>
+            <h1>Choose a better time to park.</h1>
+            <p className="hero-description">See crowding risk before you leave — go now, wait, or try another nearby Klang Valley car park. Not a live bay count.</p>
             <button type="button" className="primary-action" onClick={() => document.querySelector<HTMLElement>('#explore')?.scrollIntoView({ behavior: 'smooth' })}>Find a car park {icon('arrow', 18)}</button>
-            <p className="data-note">{icon('spark', 15)} Crowding risk from recent unique app use, not live sensor occupancy.</p>
           </div>
           <HeroArt />
         </section>

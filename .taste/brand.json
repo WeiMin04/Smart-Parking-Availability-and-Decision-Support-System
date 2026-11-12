@@ -1,0 +1,334 @@
+{
+  "version": 1,
+  "foundation": {
+    "strategy": "extend",
+    "existingAssets": [
+      "frontend/src/main.tsx: 'Parkwise' wordmark, an inline 'P' parking-sign mark (.brand span, .parking-sign), and the page loader mark",
+      "frontend/src/styles.css: :root palette (ink #2c2438, paper #faf3f0, copper #c45c4c, plum #6d4f8f, gold #e8b86a, low #2f6f62, mid #8a6418, high #b4453e), the system SF Pro stack, gradient demand meter, radial background blobs",
+      "frontend/src/admin.tsx: hand-drawn SVG polyline trend and admin bar lists",
+      "frontend/index.html: title 'Parkwise · Smart parking decision support'",
+      "frontend/src/googleMap.tsx: embedded Google Map for traffic and mall location",
+      ".taste/app-kit/app.css and .taste/app-kit/charts.js: neutral start set for the sheet"
+    ],
+    "assetActions": [
+      {
+        "asset": "Parkwise product name and page title",
+        "action": "protect",
+        "reason": "It is the verified product identity, and the brief keeps the name."
+      },
+      {
+        "asset": "Inline 'P' parking-sign mark",
+        "action": "evolve",
+        "reason": "Keep the parking-sign idea but redraw it as a rounded-square P plate in parking-sign blue with a white P, the way Malaysian car-park signs look. Drop the copper-to-plum gradient and its pink glow."
+      },
+      {
+        "asset": "styles.css palette (copper, plum, gold, paper, pastel radials)",
+        "action": "retire",
+        "reason": "The user wants the AI-template look gone. These gradients, tints and purple shadows are the main cause of it."
+      },
+      {
+        "asset": "Demand level colours low/mid/high",
+        "action": "evolve",
+        "reason": "Remap them onto the sheet's pill pairs (positive, warning, negative) with a written label, so a level never depends on colour alone."
+      },
+      {
+        "asset": "Gradient demand meter",
+        "action": "retire",
+        "reason": "It gets replaced by the signature now-and-next risk rail."
+      },
+      {
+        "asset": "System SF Pro / Segoe UI stack",
+        "action": "retire",
+        "reason": "The sheet's Geist replaces it. No brand typeface is locked."
+      },
+      {
+        "asset": "Google Map embed",
+        "action": "preserve",
+        "reason": "It is real product imagery and functional content."
+      },
+      {
+        "asset": "Admin SVG trend and bar lists",
+        "action": "evolve",
+        "reason": "Redraw them with charts.js as one ink or chart-hue series with a y-scale and faint grid."
+      }
+    ],
+    "lockedDecisions": [
+      "The product name stays 'Parkwise'.",
+      "All React logic, API calls, data flow and copy meaning stay unchanged. Only styling and markup change.",
+      "The honest framing is kept word for word in meaning: 'crowding risk, not a promise of an empty bay'.",
+      "Low, moderate, high and very high crowding risk always show a written label next to any colour.",
+      "The layout is responsive, phone first for drivers.",
+      "Transitions only for tabs, dialogs, filters, cards and charts. No decorative motion."
+    ],
+    "assumptions": [
+      "No logo file exists in the repo. The mark is drawn in CSS or inline SVG from the existing P concept, and no file is invented.",
+      "The driver app moves from a top bar to the sheet's open-plane labelled sidebar on desktop and folds into a 48px top bar on phones. This is a markup change and keeps the same destinations.",
+      "The admin dashboard uses the same shell under its own nav group so both share one system.",
+      "The Figma capture script in index.html is a dev tool and is left alone."
+    ]
+  },
+  "creativeDirection": {
+    "summary": "Achromatic ledger with one face: parking-sign blue. The chrome is ink on a pale concrete ground. The only brand hue is the blue of a Malaysian car-park P sign (#1d5fbf). It appears on the product mark and on the one reading that matters on each screen: the crowding risk now. The forecast and comparisons sit beside it in grey.",
+    "traits": [
+      {
+        "quality": "Reads like car-park signage: a blue P plate, plain words, the figure that decides",
+        "boundary": "not a mobility startup landing page with gradients and glow"
+      },
+      {
+        "quality": "Ledger-quiet chrome where scores, rates and times line up in tabular columns",
+        "boundary": "not empty minimalism that hides the decision"
+      },
+      {
+        "quality": "Honest about uncertainty: forecast in grey, a dash for missing data, a stated confidence",
+        "boundary": "not false precision or promises of a free bay"
+      }
+    ],
+    "productiveTension": "A driver needs a fast, confident 'go, wait or switch' call, while the data is only a crowding-risk estimate. The design states the decision boldly in words and draws the evidence quietly: now in blue, next hour in grey, with the scale visible.",
+    "signatureDevice": {
+      "description": "Now-and-next risk rail: a thin 0-100 crowding-risk scale with faint boundary ticks at the low, moderate and high thresholds. A solid parking-sign-blue marker shows the score now. A hollow grey marker shows the forecast at its horizon ('in 1 hour'), joined by a 1px grey line. The written level and the leave-home decision sit on the same line. It replaces the gradient demand meter on mall cards, in the mall detail dialog, in the decision-support comparison and in the admin 'highest crowding risk now' list.",
+      "status": "candidate",
+      "invariants": [
+        "The scale is always 0-100 with the threshold ticks visible, so magnitude is never hidden.",
+        "Now is the only blue mark. The forecast is always grey and hollow.",
+        "The written level ('Moderate crowding risk') and score always appear next to the rail. Colour is never the only signal.",
+        "The rail is 4px tall at radius 2, with markers 10px. No gradient, no glow.",
+        "A missing forecast shows a grey dash, not an invented marker."
+      ]
+    },
+    "restraint": "Under 1% coloured pixels. Blue appears only on the P mark, the 'now' marker or the current-hour series, and the focus ring. Status pill pairs appear only on crowding-risk levels and trip states. Every other element is ink, grey and white.",
+    "avoid": [
+      "Copper, plum or any gradient on the brand, buttons or avatars",
+      "Radial pastel background blobs, hero orbs, glass, glow",
+      "Purple-tinted or any resting shadows on cards",
+      "All-caps tracked eyebrows over every heading",
+      "Numbered 01/02/03 step cards in tinted boxes",
+      "Icons in tinted circles or squares",
+      "Sparklines or icon tiles on KPIs",
+      "Coloured pills for flags that are not statuses ('Your usual', 'Nearby'): use plain grey text chips",
+      "A black square with a letter as the mark"
+    ]
+  },
+  "colorPalette": [
+    {
+      "name": "ground",
+      "value": "#F3F4F5",
+      "usage": "Page and sidebar ground. A pale car-park concrete, one level off white with a hint of cool grey, in place of the kit's #f8f8f8. It is part of the product's world and stays low in chroma."
+    },
+    {
+      "name": "surface",
+      "value": "#FFFFFF",
+      "usage": "Cards, dialogs, the mall detail sheet, inputs."
+    },
+    {
+      "name": "raised",
+      "value": "#EEEEEE",
+      "usage": "Active nav pill, grey secondary pill, hovered rows, segmented-control selection."
+    },
+    {
+      "name": "border",
+      "value": "#E6E6E6",
+      "usage": "1px card and dialog edges. A card has a border or a fill step, never a shadow at rest."
+    },
+    {
+      "name": "rule",
+      "value": "#F0F0F0",
+      "usage": "Row rules inside lists and tables, chart gridlines."
+    },
+    {
+      "name": "control",
+      "value": "#D4D4D4",
+      "usage": "1px borders of inputs, selects, the secondary button."
+    },
+    {
+      "name": "text",
+      "value": "#0A0A0A",
+      "usage": "Primary text, mall names, decisions, figures. 19.6:1 on white."
+    },
+    {
+      "name": "muted",
+      "value": "#6B6B6B",
+      "usage": "Labels, addresses, timestamps, forecast text, zeros, placeholders. 5.3:1 on white and 4.8:1 on the concrete ground."
+    },
+    {
+      "name": "accent",
+      "value": "#141414",
+      "usage": "The near-black primary action fill (Search, Start trip, Save profile) with a white label. The chrome stays without brand colour."
+    },
+    {
+      "name": "positive",
+      "value": "#2E7D32",
+      "usage": "Text for a figure that improved (risk falling, 'Arrived'). 5.1:1 on white."
+    },
+    {
+      "name": "negative",
+      "value": "#C4242A",
+      "usage": "Text for risk rising, form errors, 'Cancelled' counts, unread alert count badge. 5.6:1 on white."
+    },
+    {
+      "name": "warning",
+      "value": "#92400E",
+      "usage": "Event-today notices and moderate-risk text."
+    },
+    {
+      "name": "chart-1",
+      "value": "#141414",
+      "usage": "Default single series in ink (7-day average lot interest, interaction mix bars)."
+    },
+    {
+      "name": "chart-2",
+      "value": "#8A8A8A",
+      "usage": "The comparison or forecast part: the forecast marker on the risk rail, yesterday's line, the hours after now. It is never used for text."
+    },
+    {
+      "name": "chart-3",
+      "value": "#1D5FBF",
+      "usage": "Parking-sign blue, the face of the product: the P mark, the 'now' marker on the risk rail, the current hour in the 24h PDI trend, the top-ranked mall's bar, the 1px today line, the focus ring. 6.2:1 on white. Kept under 1% of the screen."
+    },
+    {
+      "name": "pill-positive-bg",
+      "value": "#DCFAE5",
+      "usage": "Low crowding risk pill and 'Arrived' trip pill background."
+    },
+    {
+      "name": "pill-positive-ink",
+      "value": "#04250E",
+      "usage": "Text on pill-positive-bg."
+    },
+    {
+      "name": "pill-negative-bg",
+      "value": "#FFEDEA",
+      "usage": "High and very high crowding risk pill, 'Cancelled' trip pill background."
+    },
+    {
+      "name": "pill-negative-ink",
+      "value": "#831C1E",
+      "usage": "Text on pill-negative-bg."
+    },
+    {
+      "name": "pill-warning-bg",
+      "value": "#FFFBEB",
+      "usage": "Moderate crowding risk pill and the 'Event today' notice strip (with a #FDE68A 1px border)."
+    },
+    {
+      "name": "pill-warning-ink",
+      "value": "#92400E",
+      "usage": "Text on pill-warning-bg."
+    },
+    {
+      "name": "pill-neutral-bg",
+      "value": "#EEEEEE",
+      "usage": "Non-status chips: 'Your usual', 'Nearby · 1.2 km', 'Started', confidence labels."
+    },
+    {
+      "name": "pill-neutral-ink",
+      "value": "#3D3D3D",
+      "usage": "Text on pill-neutral-bg."
+    }
+  ],
+  "typefaces": [
+    {
+      "family": "Geist",
+      "source": "Google Fonts",
+      "roles": [
+        "interface",
+        "headings",
+        "figures",
+        "labels"
+      ],
+      "weights": [
+        400,
+        500,
+        700
+      ]
+    },
+    {
+      "family": "Geist Mono",
+      "source": "Google Fonts",
+      "roles": [
+        "IDs and keys only: trip IDs, mall IDs and session keys in the admin view"
+      ],
+      "weights": [
+        400
+      ]
+    }
+  ],
+  "interfaceDirection": "Shell: the open plane. On desktop a 240px labelled sidebar sits on the concrete ground with one 1px hairline to the canvas and no top bar. At the top is the product row: the blue P plate (24px, radius 6, white P) and 'Parkwise' at 16/500, with the area 'Klang Valley' in grey under it. Primary nav runs on a 34px pitch with 32px rows, 16px outline icons at 1.5px stroke in grey, and 14/400 labels: Find parking, Traffic, Trips, Saved, Alerts (with a count badge in negative red when unread). A second group under a 12px grey sentence-case label 'Admin' holds Overview when the user is an admin. The account row (initials on a pale tint of their own hue, name, sign out) sits at the bottom. The active item is a neutral #EEEEEE pill at radius 6, inset 8px. The page header sits straight on the ground 32px from the top: a 24/500 title with one grey 14px sentence beneath it. Cards are white with a 1px #E6E6E6 border, radius 8, no shadow. The canvas is fluid with a 24px pad and one 12px gap both ways. Density is sparse: rows 44px, controls 36px, cells 14px. Labels use one style only: 12px sentence-case grey #6B6B6B, never tracked capitals. Status pill pairs: low risk and Arrived on green, moderate risk and Event today on amber, high or very high risk and Cancelled on red, everything else on neutral grey. Pills are 20px tall, 12/500, radius 999. Figures (risk scores, RM rates, minutes, counts) are tabular. 700 is used only for money (RM rates). Scores and counts are 400-500. Controls: default has a 1px #D4D4D4 border. Hover raises the fill to #F7F7F7. Focus shows a 2px #1D5FBF ring offset 2px. Pressed darkens by one step. Disabled is 40% opacity with no pointer. Selected tabs use a 2px ink underline on a 1px rule. The mall detail opens as a right-side sheet on desktop (480px) and a full-height sheet on phones. On phones the sidebar folds into a 48px top bar with the screen's name, a menu button that opens a full-screen nav sheet, and the search as the one action. Content runs full width with 16px margins.",
+  "designTokens": {
+    "typeScale": {
+      "display": "24px",
+      "h1": "24px",
+      "h2": "16px",
+      "h3": "30px",
+      "body": "14px",
+      "small": "12px",
+      "label": "12px"
+    },
+    "radius": {
+      "scale": [
+        "6px",
+        "8px"
+      ],
+      "pill": "999px"
+    },
+    "spacing": {
+      "section": "24px",
+      "gutter": "12px",
+      "stack": "12px"
+    },
+    "buttons": {
+      "primary": "Near-black #141414 fill, white 14/500 label, 36px tall, radius 6, 14px horizontal padding, optional 16px outline icon after the label. Hover #2A2A2A, pressed #000, focus 2px #1D5FBF ring offset 2px. Exactly one per view, on that view's main job (Search, Start trip, Save profile, Sign in).",
+      "secondary": "White #FFFFFF fill with a 1px #D4D4D4 border, ink 14/500 label, 36px tall, radius 6. Hover fill #F7F7F7. Used for 'Navigate in Google Maps', 'Share note', 'Cancel trip'. Text links in ink with an underline on hover cover the tertiary cases ('View all', 'Mark all as read')."
+    },
+    "surfaces": "Ground #F3F4F5 (concrete) under both the sidebar and canvas, separated by one 1px #E6E6E6 hairline. White cards and dialogs with a 1px #E6E6E6 border at radius 8. Controls at radius 6. Grouped KPIs share one card split by 1px dividers. Rows split by #F0F0F0 rules, no zebra, no header bands. Nothing casts a shadow at rest. Only floating layers do: menus, popovers, tooltips and the mall detail sheet get 0 8px 24px rgba(0,0,0,.08) with a 1px border, and the scrim behind dialogs is rgba(10,10,10,.32)."
+  },
+  "imageDirection": {
+    "summary": "No decorative imagery. The only real images are the Google Map (traffic view and the mall's location in the detail sheet) and people shown as initials. Mall cards show no photos because none exist in the project. The blue P plate stands in for a car park in lists.",
+    "subjects": [
+      "Google Map of Klang Valley roads and the selected mall, at the default map style with only the selected car park pinned",
+      "The user's own initials on a pale tint of a stable hue in the account row and settings",
+      "Drivers nearby shown as a count with a short grey line, not avatars of invented people",
+      "The blue P plate (24px) as the car park's mark in rows and the detail sheet header"
+    ],
+    "treatment": "Maps sit in a white card with a 1px border at radius 8, full bleed inside the card, with no overlays except the pin and the existing label. Initials use 12/500 ink on a tint at about 92% lightness, with people next to each other at least 60 degrees apart in hue. The tints stay out of charts.",
+    "avoid": [
+      "Stock photos of malls, cars or drivers",
+      "Illustrations, 3D cars, isometric car parks",
+      "The decorative hero map card with a floating car marker",
+      "Gradient avatars",
+      "Icons in tinted circles"
+    ]
+  },
+  "motionDirection": {
+    "summary": "Motion is feedback only. One shared pair is used everywhere: 180ms with cubic-bezier(0.2, 0, 0, 1) (strong ease-out), interruptible. Nothing performs an entrance, and no number counts up.",
+    "principles": [
+      "Mall detail sheet and auth dialog: on open or close, the sheet slides 16px from the right (rises 16px on phones) and fades while the scrim fades in. 180ms strong ease-out; Escape closes it and focus returns to the card that opened it.",
+      "Tab change in account, trips and admin: on select, the 2px ink underline moves to the new tab's width and position. 180ms strong ease-out; content swaps without a fade.",
+      "Search and filter results: on submit or filter change, rows that stay keep their identity and move to their new rank position. New rows fade in 120ms, removed rows fade out 120ms, ease-out; no stagger.",
+      "Risk rail on a refreshed score: when the live demand for an open mall updates, the blue now-marker slides along the 0-100 scale to its new value. 200ms strong ease-out, with the written level updating at the same moment.",
+      "Admin charts on a period or metric change: bars and the line transition to their new values on a fixed y-scale. 200ms strong ease-out; axes and ticks do not animate.",
+      "Card expand ('More' on a mall card): the extra block opens with height and opacity. 180ms strong ease-out; aria-expanded tracks the state.",
+      "Press, hover and focus: on pointer down the button fill steps one tone darker, on hover the row fill goes to #F7F7F7, and focus shows the blue ring immediately. 120ms ease-out, never on focus.",
+      "Page loader: the existing loading state shows the P plate and a 2px progress line that advances. It is replaced by the screen without a reveal.",
+      "Reduced motion: under prefers-reduced-motion every transition above resolves to its final state at once, with the same operation and focus behaviour."
+    ],
+    "avoid": [
+      "Entrance or scroll reveals on cards and sections",
+      "Spinning orbs, pulsing rings, shimmering skeletons that loop",
+      "Counting up scores or rates",
+      "Staggered list entrances",
+      "Hover lift with shadow",
+      "Parallax on the map"
+    ]
+  },
+  "voice": {
+    "summary": "Plain driver's words, short and specific, with the decision first and the evidence after. Use the trade's terms: car park, bay, crowding risk, leave home, trip, arrived, event today, rate, first hour. Keep the honest caveats.",
+    "avoid": [
+      "Welcome back with an emoji",
+      "Smart, seamless, effortless, unlock, supercharge, AI-powered",
+      "Generic nouns like Items, Records, Status, Data",
+      "All-caps eyebrows such as DECISION SUPPORT or HOW IT WORKS",
+      "Exclamation marks",
+      "Claims of availability, accuracy percentages or user counts that the data does not support"
+    ]
+  }
+}

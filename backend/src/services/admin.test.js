@@ -40,6 +40,17 @@ test('validates mall and parking bodies', () => {
   assert.equal(validateMallBody({ name: 'A', address: '1 Street', city: 'KL' }).value.city, 'KL');
   assert.equal(validateMallBody({ name: 'A', address: '1 Street', city: 'KL', status: 'inactive' }).value.status, 'inactive');
   assert.match(validateMallBody({ name: 'A', address: '1 Street', city: 'KL', status: 'gone' }).error, /active or inactive/);
+  const withCoords = validateMallBody({
+    name: 'A',
+    address: '1 Street',
+    city: 'KL',
+    latitude: '3.0738',
+    longitude: '101.6080'
+  });
+  assert.equal(withCoords.value.latitude, 3.0738);
+  assert.equal(withCoords.value.longitude, 101.608);
+  assert.match(validateMallBody({ name: 'A', address: '1 Street', city: 'KL', latitude: 120 }).error, /Latitude/);
+  assert.equal(validateMallBody({ name: 'A', address: '1 Street', city: 'KL', latitude: '', longitude: '' }).value.latitude, null);
   assert.equal(normalizeStatus('Active'), 'active');
   assert.equal(validateParkingBody({ mallId: 1, name: 'P1', totalBays: -2 }).error, 'Total bays must be a whole number of 0 or more.');
   assert.equal(validateParkingBody({ mallId: 1, name: 'P1', totalBays: 200 }).value.totalBays, 200);

@@ -45,6 +45,16 @@ export function normalizeStatus(status) {
   return value === 'active' || value === 'inactive' ? value : null;
 }
 
+function parseOptionalCoordinate(value, { label, min, max }) {
+  if (value === undefined) return { value: undefined };
+  if (value === null || value === '') return { value: null };
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < min || number > max) {
+    return { error: `${label} must be a number between ${min} and ${max}.` };
+  }
+  return { value: number };
+}
+
 export function validateMallBody(body = {}, { partial = false } = {}) {
   const name = body.name != null ? String(body.name).trim() : undefined;
   const address = body.address != null ? String(body.address).trim() : undefined;
@@ -55,6 +65,16 @@ export function validateMallBody(body = {}, { partial = false } = {}) {
   const description = body.description != null ? String(body.description).trim() : undefined;
   const statusProvided = Object.prototype.hasOwnProperty.call(body, 'status');
   const status = statusProvided ? normalizeStatus(body.status) : undefined;
+  const latitudeProvided = Object.prototype.hasOwnProperty.call(body, 'latitude');
+  const longitudeProvided = Object.prototype.hasOwnProperty.call(body, 'longitude');
+  const latitude = latitudeProvided
+    ? parseOptionalCoordinate(body.latitude, { label: 'Latitude', min: -90, max: 90 })
+    : { value: undefined };
+  if (latitude.error) return { error: latitude.error };
+  const longitude = longitudeProvided
+    ? parseOptionalCoordinate(body.longitude, { label: 'Longitude', min: -180, max: 180 })
+    : { value: undefined };
+  if (longitude.error) return { error: longitude.error };
   if (statusProvided && !status) return { error: 'Status must be active or inactive.' };
   if (!partial) {
     if (!name) return { error: 'Enter a mall name.' };
@@ -71,6 +91,8 @@ export function validateMallBody(body = {}, { partial = false } = {}) {
       city,
       openingHours: openingHours === undefined ? undefined : openingHours || null,
       description: description === undefined ? undefined : description || null,
+      latitude: latitude.value,
+      longitude: longitude.value,
       status: statusProvided ? status : undefined
     }
   };

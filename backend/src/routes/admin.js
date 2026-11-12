@@ -16,7 +16,7 @@ import {
 const router = Router();
 router.use(requireAuth, requireAdmin);
 
-const MALL_FIELDS = 'id, name, address, city, opening_hours AS openingHours, description, status, created_at AS createdAt';
+const MALL_FIELDS = 'id, name, address, city, opening_hours AS openingHours, description, latitude, longitude, status, created_at AS createdAt';
 const PARKING_FIELDS = 'id, mall_id AS mallId, name, total_bays AS totalBays, rate_description AS rateDescription, operating_hours AS operatingHours, layout_description AS layoutDescription, status';
 const PARKING_JOIN_FIELDS = 'p.id, p.mall_id AS mallId, p.name, p.total_bays AS totalBays, p.rate_description AS rateDescription, p.operating_hours AS operatingHours, p.layout_description AS layoutDescription, p.status, m.name AS mallName';
 const EVENT_FIELDS = 'e.id, e.mall_id AS mallId, e.title, e.event_date AS eventDate, e.created_at AS createdAt, m.name AS mallName';
@@ -35,7 +35,11 @@ router.get('/summary', async (_req, res, next) => {
     const [[users]] = await db.execute('SELECT COUNT(*) totalUsers FROM users');
     const [[malls]] = await db.execute('SELECT COUNT(*) totalMalls FROM malls');
     const [[today]] = await db.execute('SELECT COUNT(*) interactionsToday FROM interaction_logs WHERE DATE(created_at) = CURDATE()');
-    const [[recent]] = await db.execute('SELECT COUNT(*) interactions1h FROM interaction_logs WHERE created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)');
+    const [[recent]] = await db.execute(`SELECT
+      SUM(created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)) interactions1h,
+      SUM(created_at >= DATE_SUB(NOW(), INTERVAL 2 HOUR)) interactions2h
+      FROM interaction_logs
+      WHERE created_at >= DATE_SUB(NOW(), INTERVAL 2 HOUR)`);
     const [[unread]] = await db.execute('SELECT COUNT(*) unreadNotifications FROM notifications WHERE is_read = 0');
     const [[active]] = await db.execute("SELECT COUNT(*) activeTrips FROM trip_plans WHERE status IN ('PLANNING', 'NAVIGATING')");
     const [tripToday] = await db.execute(`SELECT
@@ -70,7 +74,7 @@ router.get('/summary', async (_req, res, next) => {
         totalMalls: Number(malls.totalMalls) || 0,
         interactionsToday: Number(today.interactionsToday) || 0,
         interactions1h: Number(recent.interactions1h) || 0,
-        interactions2h: Number(recent.interactions1h) || 0,
+        interactions2h: Number(recent.interactions2h) || 0,
         highDemandMalls,
         activeTrips: Number(active.activeTrips) || 0,
         plannedToday: Number(tripToday[0]?.plannedToday) || 0,
@@ -345,10 +349,17 @@ router.patch('/users/:id', async (req, res, next) => {
 router.get('/malls', async (_req, res, next) => {
   try {
     const [rows] = await db.execute(`SELECT m.id, m.name, m.address, m.city, m.opening_hours AS openingHours,
-      m.description, m.status, m.created_at AS createdAt, COUNT(p.id) parkingCount
+      m.description, m.latitude, m.longitude, m.status, m.created_at AS createdAt, COUNT(p.id) parkingCount
       FROM malls m LEFT JOIN parking_facilities p ON p.mall_id = m.id
       GROUP BY m.id ORDER BY m.status ASC, m.name`);
-    res.json({ malls: rows.map((row) => ({ ...row, createdAt: isoStamp(row.createdAt), parkingCount: Number(row.parkingCount) || 0, status: row.status || 'active' })) });
+    res.json({ malls: rows.map((row) => ({
+      ...row,
+      latitude: row.latitude == null ? null : Number(row.latitude),
+      longitude: row.longitude == null ? null : Number(row.longitude),
+      createdAt: isoStamp(row.createdAt),
+      parkingCount: Number(row.parkingCount) || 0,
+      status: row.status || 'active'
+    })) });
   } catch (error) { next(error); }
 });
 
@@ -356,13 +367,20 @@ router.post('/malls', async (req, res, next) => {
   try {
     const parsed = validateMallBody(req.body);
     if (parsed.error) return res.status(400).json({ message: parsed.error });
-    const { name, address, city, openingHours, description, status } = parsed.value;
+    const { name, address, city, openingHours, description, latitude, longitude, status } = parsed.value;
     const [result] = await db.execute(
-      'INSERT INTO malls (name, address, city, opening_hours, description, status) VALUES (?, ?, ?, ?, ?, ?)',
-      [name, address, city, openingHours, description, status || 'active']
+      'INSERT INTO malls (name, address, city, opening_hours, description, latitude, longitude, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [name, address, city, openingHours, description, latitude ?? null, longitude ?? null, status || 'active']
     );
     const [rows] = await db.execute(`SELECT ${MALL_FIELDS} FROM malls WHERE id = ?`, [result.insertId]);
-    res.status(201).json({ mall: { ...rows[0], createdAt: isoStamp(rows[0].createdAt) } });
+    res.status(201).json({
+      mall: {
+        ...rows[0],
+        latitude: rows[0].latitude == null ? null : Number(rows[0].latitude),
+        longitude: rows[0].longitude == null ? null : Number(rows[0].longitude),
+        createdAt: isoStamp(rows[0].createdAt)
+      }
+    });
   } catch (error) { next(error); }
 });
 
@@ -374,19 +392,28 @@ router.patch('/malls/:id', async (req, res, next) => {
     const next = parsed.value;
     const [current] = await db.execute(`SELECT ${MALL_FIELDS} FROM malls WHERE id = ?`, [req.params.id]);
     await db.execute(
-      'UPDATE malls SET name = ?, address = ?, city = ?, opening_hours = ?, description = ?, status = ? WHERE id = ?',
+      'UPDATE malls SET name = ?, address = ?, city = ?, opening_hours = ?, description = ?, latitude = ?, longitude = ?, status = ? WHERE id = ?',
       [
         next.name ?? current[0].name,
         next.address ?? current[0].address,
         next.city ?? current[0].city,
         next.openingHours !== undefined ? next.openingHours : current[0].openingHours,
         next.description !== undefined ? next.description : current[0].description,
+        next.latitude !== undefined ? next.latitude : current[0].latitude,
+        next.longitude !== undefined ? next.longitude : current[0].longitude,
         next.status ?? current[0].status ?? 'active',
         req.params.id
       ]
     );
     const [rows] = await db.execute(`SELECT ${MALL_FIELDS} FROM malls WHERE id = ?`, [req.params.id]);
-    res.json({ mall: { ...rows[0], createdAt: isoStamp(rows[0].createdAt) } });
+    res.json({
+      mall: {
+        ...rows[0],
+        latitude: rows[0].latitude == null ? null : Number(rows[0].latitude),
+        longitude: rows[0].longitude == null ? null : Number(rows[0].longitude),
+        createdAt: isoStamp(rows[0].createdAt)
+      }
+    });
   } catch (error) { next(error); }
 });
 
