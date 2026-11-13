@@ -4,8 +4,10 @@ import {
   classifyDemand,
   computeDecisionScore,
   confidenceFromActivity,
+  confidenceHint,
   decayWeight,
   demandFromCounts,
+  distanceScoreFromKm,
   forecastFromHistory,
   funnelFromRow,
   leaveHomeDecision,
@@ -90,10 +92,35 @@ test('leave-home decision is go now, wait, or try another car park', () => {
   assert.equal(leaveHomeDecision({ level: 'very_high' }, { level: 'very_high' }).label, 'Try another car park');
 });
 
+test('leave-home decision names a concrete quieter time when forecast falls', () => {
+  const decision = leaveHomeDecision(
+    { level: 'high' },
+    { level: 'moderate', method: 'historical_hour', at: '2026-09-12T11:00:00.000Z' }
+  );
+  assert.equal(decision.action, 'wait');
+  assert.match(decision.timingHint || '', /quieter/i);
+  assert.match(decision.text, /around/i);
+});
+
 test('assigns confidence from unique users and event volume', () => {
   assert.equal(confidenceFromActivity(2, 4), 'low');
   assert.equal(confidenceFromActivity(6, 8), 'medium');
   assert.equal(confidenceFromActivity(16, 10), 'high');
+  assert.match(confidenceHint('low'), /few users/i);
+  assert.match(confidenceHint('high'), /stronger/i);
+});
+
+test('nearer lots get a higher distance score', () => {
+  assert.equal(distanceScoreFromKm(null), 50);
+  assert.ok(distanceScoreFromKm(1) > distanceScoreFromKm(6));
+  assert.equal(distanceScoreFromKm(0), 100);
+  assert.equal(distanceScoreFromKm(8), 0);
+});
+
+test('decision score prefers a nearer quiet lot when other inputs match', () => {
+  const nearer = computeDecisionScore({ forecastScore: 30, preferenceScore: 20, intentQuality: 20, tripMatch: 0, distanceScore: 90, hasHistory: true });
+  const farther = computeDecisionScore({ forecastScore: 30, preferenceScore: 20, intentQuality: 20, tripMatch: 0, distanceScore: 20, hasHistory: true });
+  assert.ok(nearer > farther);
 });
 
 test('derives funnel intention quality from planners versus viewers', () => {

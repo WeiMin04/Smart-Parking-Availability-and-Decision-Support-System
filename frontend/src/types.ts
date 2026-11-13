@@ -41,6 +41,7 @@ export interface LeaveHomeDecision {
   action: 'go_now' | 'wait' | 'try_another' | string;
   label: string;
   text: string;
+  timingHint?: string | null;
 }
 
 export interface TripPressure {
@@ -59,6 +60,7 @@ export interface Demand {
   counts?: DemandCounts;
   calculatedAt?: string;
   confidence?: ConfidenceLevel;
+  confidenceHint?: string;
   window?: string;
   method?: string;
   interestScore?: number;

@@ -144,6 +144,20 @@ export function confidenceFromActivity(uniqueUsers = 0, events = 0) {
   return 'low';
 }
 
+export function confidenceHint(confidence) {
+  if (confidence === 'high') return 'Based on stronger recent activity';
+  if (confidence === 'medium') return 'Based on a moderate amount of recent activity';
+  return 'Based on few users today — treat this as a light estimate';
+}
+
+/** Nearer lots score higher. Unknown distance stays neutral (50). */
+export function distanceScoreFromKm(distanceKm) {
+  if (distanceKm == null || distanceKm === '') return 50;
+  const km = Number(distanceKm);
+  if (!Number.isFinite(km) || km < 0) return 50;
+  return Math.max(0, Math.min(100, Math.round(100 - (km / 8) * 100)));
+}
+
 export function funnelFromRow(row = {}) {
   const searches = Number(row.searches) || 0;
   const views = Number(row.views) || 0;
@@ -182,31 +196,41 @@ export function funnelFromRow(row = {}) {
 export function leaveHomeDecision(demand, forecast) {
   const nowRank = levelRank(demand?.level);
   const laterRank = levelRank(forecast?.level || demand?.level);
+  const when = forecast?.at ? formatHourLabel(forecast.at) : null;
+  const hasTiming = Boolean(when && forecast?.method === 'historical_hour' && forecast?.level && forecast.level !== demand?.level);
   if (nowRank <= 1 && laterRank <= 1) {
     return {
       action: 'go_now',
       label: 'Go now',
-      text: 'Crowding risk is low enough to leave now. This is estimated demand from recent app use, not empty bays.'
+      text: 'Crowding risk is low enough to leave now. This is estimated demand from recent app use, not empty bays.',
+      timingHint: null
     };
   }
   if (nowRank >= 2 && laterRank < nowRank) {
     return {
       action: 'wait',
       label: 'Wait',
-      text: 'Crowding risk is high now and is usually lower later. Waiting may waste less time than leaving now.'
+      text: hasTiming
+        ? `Crowding risk is high now. It is usually quieter around ${when} — waiting may waste less time than leaving now.`
+        : 'Crowding risk is high now and is usually lower later. Waiting may waste less time than leaving now.',
+      timingHint: hasTiming ? `Usually quieter around ${when}` : 'Usually quieter later'
     };
   }
   if (nowRank <= 1 && laterRank >= 2) {
     return {
       action: 'go_now',
       label: 'Go now',
-      text: 'Crowding risk is still manageable now, but it is usually higher later. Leaving now may waste less time.'
+      text: hasTiming
+        ? `Now is better than around ${when}, when crowding risk is usually higher. Leaving now may waste less time.`
+        : 'Crowding risk is still manageable now, but it is usually higher later. Leaving now may waste less time.',
+      timingHint: hasTiming ? `Now is better than ~${when}` : 'Now looks better than later'
     };
   }
   return {
     action: 'try_another',
     label: 'Try another car park',
-    text: 'Crowding risk is high. Another Klang Valley car park nearby may reduce the chance of finding no parking.'
+    text: 'Crowding risk is high. Another Klang Valley car park nearby may reduce the chance of finding no parking.',
+    timingHint: hasTiming ? `Still busy around ${when}` : null
   };
 }
 
@@ -320,9 +344,9 @@ export function recommendationText(demand, forecast) {
     const nowLabel = demand.level.replace('_', ' ');
     const laterLabel = forecast.level.replace('_', ' ');
     if (levelRank(forecast.level) > levelRank(demand.level)) {
-      return `${decision.label}: crowding risk is ${nowLabel} now, but it is usually ${laterLabel} around ${when}. This is estimated demand, not empty bays.`;
+      return `${decision.label}: now is better than around ${when}. Crowding risk is ${nowLabel} now, but usually ${laterLabel} then. Not empty bays.`;
     }
-    return `${decision.label}: crowding risk is ${nowLabel} now. Around ${when} it is usually ${laterLabel}.`;
+    return `${decision.label}: crowding risk is ${nowLabel} now. Around ${when} it is usually ${laterLabel} — waiting may help.`;
   }
   return `${decision.label}: ${decision.text}`;
 }
@@ -343,11 +367,14 @@ export function decisionReasons({
       ? 'Lower forecasted crowding risk at the usual arrival time'
       : 'Lower crowding risk than this car park');
   }
+  if (alternative.distanceKm != null && Number.isFinite(Number(alternative.distanceKm)) && Number(alternative.distanceKm) <= 3) {
+    reasons.push(`Only about ${Number(alternative.distanceKm)} km away`);
+  }
   if (hasHistory && alternative.preferenceScore > 0) reasons.push('Matches your previous parking interest');
   if ((alternative.demand.funnel?.intentQuality || 0) >= 25) {
     reasons.push('More users here are planning trips, not only browsing');
   }
-  if (!hasHistory) reasons.push('No personal history yet, so this is ranked by crowding risk');
+  if (!hasHistory) reasons.push('No personal history yet, so this is ranked by crowding risk and distance');
   else if (alternative.preferenceScore === 0 && reasons.length < 2) {
     reasons.push('A quieter nearby car park based on recent application activity');
   }
@@ -377,7 +404,12 @@ export function snapshotForMall(context, mallId, horizonHours = 1) {
   });
   const forecast = forecastFromHistory(context.hourly, mallId, horizonHours, demand);
   const decision = leaveHomeDecision(demand, forecast);
-  return { ...demand, forecast, decision };
+  return {
+    ...demand,
+    forecast,
+    decision,
+    confidenceHint: confidenceHint(demand.confidence)
+  };
 }
 
 export function forecastsForMall(context, mallId, demand) {
@@ -391,16 +423,19 @@ export function forecastsForMall(context, mallId, demand) {
 export function scoreCandidate(mall, { preferenceScore = 0, hasHistory = false, plannedMallId = null, currentForecastScore = null }) {
   const forecastScore = mall.demand.forecast?.score ?? mall.demand.score;
   const tripMatch = Number(plannedMallId) === Number(mall.id) ? 100 : preferenceScore > 0 ? 70 : 0;
+  const distanceScore = distanceScoreFromKm(mall.distanceKm);
   const decisionScore = computeDecisionScore({
     forecastScore,
     preferenceScore,
     intentQuality: mall.demand.funnel?.intentQuality || 0,
     tripMatch,
+    distanceScore,
     hasHistory
   });
   return {
     ...mall,
     preferenceScore,
+    distanceScore,
     decisionScore,
     recommendationScore: decisionScore,
     comparedForecast: currentForecastScore
@@ -417,7 +452,10 @@ export function rankMalls(malls, preferenceByMall, options = {}) {
       plannedMallId,
       currentForecastScore
     }))
-    .sort((left, right) => right.decisionScore - left.decisionScore);
+    .sort((left, right) => (
+      right.decisionScore - left.decisionScore
+      || (Number(left.distanceKm) || 99) - (Number(right.distanceKm) || 99)
+    ));
 }
 
 export async function loadDemandContext() {

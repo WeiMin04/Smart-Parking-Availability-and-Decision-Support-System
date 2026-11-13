@@ -106,21 +106,19 @@ async function alternativesFor(userId, excludedMallId, currentDemand, plannedTri
     [excludedMallId]
   );
   const { map, hasHistory } = await preferenceMap(userId);
-  const ranked = rankMalls(withDemand(malls, demandContext), map, {
+  const [originRows] = await db.execute('SELECT latitude, longitude FROM malls WHERE id = ?', [excludedMallId]);
+  const origin = toCoord(originRows[0] || {});
+  const scored = withDemand(malls, demandContext).map((mall) => withDistance(mall, origin));
+  const nearbyPool = origin
+    ? scored.filter((mall) => mall.distanceKm != null && mall.distanceKm <= 8)
+    : scored;
+  const pool = nearbyPool.length ? nearbyPool : scored;
+  const ranked = rankMalls(pool, map, {
     hasHistory,
     plannedMallId,
     currentDemand
   });
-  const [originRows] = await db.execute('SELECT latitude, longitude FROM malls WHERE id = ?', [excludedMallId]);
-  const origin = toCoord(originRows[0] || {});
-  const nearbyRanked = origin
-    ? ranked.filter((mall) => {
-      const coord = toCoord(mall);
-      return coord && kmBetween(origin, coord) <= 8;
-    })
-    : [];
-  const chosen = nearbyRanked.length ? nearbyRanked : ranked;
-  return chosen.slice(0, 2).map((mall) => ({
+  return ranked.slice(0, 2).map((mall) => ({
     ...mall,
     reasons: alternativeReasons({ currentDemand, alternative: mall, hasHistory, plannedTrip })
   }));

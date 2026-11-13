@@ -1042,6 +1042,72 @@ footer span:last-child { font-size: .7rem; }
 .leave-decision.wait { background: #fff3d1; border-left-color: var(--mid); }
 .leave-decision.try_another { background: #fde8e6; border-left-color: var(--high); }
 .admin-page .leave-decision { margin: 0 0 18px; }
+
+.leave-decision-card {
+  margin: 0 0 14px;
+  padding: 14px 14px 12px;
+  border: 1px solid #d7dee6;
+  border-left: 4px solid var(--ink);
+  background: #f7f9fb;
+}
+.leave-decision-card.go_now { border-left-color: var(--low); background: #eef8f2; }
+.leave-decision-card.wait { border-left-color: var(--mid); background: #fff8e8; }
+.leave-decision-card.try_another { border-left-color: var(--high); background: #fdf1ef; }
+.leave-decision-main .overline { margin: 0 0 6px; letter-spacing: .08em; }
+.leave-decision-main b {
+  display: block;
+  font: 700 1.2rem/1.2 var(--font-display);
+  letter-spacing: -.02em;
+}
+.leave-timing {
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-size: .9rem;
+  font-weight: 700;
+}
+.leave-decision-main p { margin: 8px 0 0; color: var(--ink-soft); font-size: .84rem; line-height: 1.45; }
+.leave-decision-main small { display: block; margin-top: 8px; color: var(--muted); font-size: .74rem; line-height: 1.4; }
+.leave-decision-why {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid #d7dee6;
+  color: var(--ink-soft);
+  font-size: .8rem;
+  line-height: 1.45;
+}
+.leave-decision-alt {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #cfd8e3;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.leave-decision-alt:hover { border-color: var(--ink); }
+.leave-decision-alt strong { font-size: .92rem; }
+.leave-decision-alt em { font-style: normal; color: var(--muted); font-size: .8rem; }
+.leave-decision-alt .demand-chip { width: fit-content; }
+.leave-decision-alt small { color: var(--muted); font-size: .76rem; line-height: 1.35; }
+.alt-distance { margin: 4px 0 0; color: var(--muted); font-size: .78rem; }
+
+.trip-feedback {
+  margin: 0 0 14px;
+  padding: 14px;
+  border: 1px dashed #b9c4d1;
+  background: #f4f7fa;
+}
+.trip-feedback .overline { margin: 0 0 6px; }
+.trip-feedback b { display: block; font: 700 1rem/1.25 var(--font-display); }
+.trip-feedback p { margin: 8px 0 0; color: var(--muted); font-size: .8rem; line-height: 1.4; }
+.trip-feedback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
 .admin-decision {
   display: inline-block;
   padding: 2px 8px;

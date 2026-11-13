@@ -138,6 +138,14 @@ function minutesAgoLabel(note: SituationNote) {
   return 'recently';
 }
 const confidenceLabel = (value?: string) => value === 'high' ? 'High confidence' : value === 'medium' ? 'Medium confidence' : 'Low confidence';
+const confidenceHintText = (demand?: Mall['demand'] | null) => (
+  demand?.confidenceHint
+  || (demand?.confidence === 'high'
+    ? 'Based on stronger recent activity'
+    : demand?.confidence === 'medium'
+      ? 'Based on a moderate amount of recent activity'
+      : 'Based on few users today — treat this as a light estimate')
+);
 const mallTone = (mall: Mall) => `tone-${(Number(mall.id) % 4) + 1}`;
 
 function DemandMeter({ score = 0, level }: { score?: number; level?: DemandLevel }) {
@@ -509,7 +517,7 @@ function DemandBreakdown({ demand }: { demand?: Mall['demand'] }) {
   const trip = demand.tripPressure;
   return (
     <div className="demand-breakdown">
-      <p className="freshness">Last 1 hour · unique users with time decay · {formatTime(demand.calculatedAt)} · {confidenceLabel(demand.confidence)}</p>
+      <p className="freshness">Last 1 hour · unique users with time decay · {formatTime(demand.calculatedAt)} · {confidenceHintText(demand)}</p>
       <p className="breakdown-title">Why this crowding-risk score?</p>
       <ul>
         {rows.map(([label, value, weight]) => (
@@ -543,6 +551,45 @@ function HorizonTabs({ horizon, onChange, hasTrip }: { horizon: number; onChange
   );
 }
 
+function LeaveDecisionCard({
+  demand,
+  recommendation,
+  alternative,
+  onOpenAlternative
+}: {
+  demand?: Mall['demand'];
+  recommendation?: string;
+  alternative?: Mall | null;
+  onOpenAlternative: (id: number) => void;
+}) {
+  const decision = demand?.decision;
+  if (!decision) return null;
+  return (
+    <div className={`leave-decision-card ${decision.action}`}>
+      <div className="leave-decision-main">
+        <p className="overline">LEAVE-HOME DECISION</p>
+        <b>{decision.label}</b>
+        {decision.timingHint && <p className="leave-timing">{decision.timingHint}</p>}
+        <p>{decision.text}</p>
+        <small>{confidenceHintText(demand)}</small>
+      </div>
+      {recommendation && <p className="leave-decision-why">{recommendation}</p>}
+      {alternative && (
+        <button type="button" className="leave-decision-alt" onClick={() => onOpenAlternative(alternative.id)}>
+          <span>
+            <strong>Try {alternative.name}</strong>
+            {alternative.distanceKm != null && <em> · {alternative.distanceKm} km</em>}
+          </span>
+          <span className={demandClass(alternative.demand?.level)}>
+            <i /> {alternative.demand?.label || 'Crowding risk'} · {alternative.demand?.score ?? 0}/100
+          </span>
+          {(alternative.reasons?.[0]) && <small>{alternative.reasons[0]}</small>}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function AlternativeList({ alternatives = [], onOpen }: { alternatives?: Mall[]; onOpen: (id: number) => void }) {
   if (!alternatives.length) return null;
   return (
@@ -554,11 +601,36 @@ function AlternativeList({ alternatives = [], onOpen }: { alternatives?: Mall[];
             <b>{mall.name}</b>
             <span className={demandClass(mall.demand.level)}><i/> {mall.demand.label} · {mall.demand.score}/100</span>
           </div>
+          {mall.distanceKm != null && <p className="alt-distance">{mall.distanceKm} km away</p>}
           {parkingRate(mall) && <RateBlock rate={parkingRate(mall)} className="card-rate compact" />}
           {(mall.reasons?.[0]) && <p className="alt-reason">{mall.reasons[0]}</p>}
           <button type="button" className="text-link" onClick={() => onOpen(mall.id)}>View this car park {icon('arrow', 16)}</button>
         </article>
       ))}
+    </div>
+  );
+}
+
+function TripFeedbackCard({
+  stage,
+  onHelpful,
+  onNotHelpful
+}: {
+  stage: 'navigated' | 'arrived';
+  onHelpful: () => void;
+  onNotHelpful: () => void;
+}) {
+  return (
+    <div className="trip-feedback" role="group" aria-label="Trip feedback">
+      <p className="overline">QUICK CHECK</p>
+      <b>{stage === 'arrived' ? 'Did the guidance help you park?' : 'Was this leave-home advice helpful?'}</b>
+      <p>{stage === 'arrived'
+        ? 'Your answer helps the feedback chapter. You can also leave a short situation note below.'
+        : 'One tap is enough — this stays local for your demo feedback.'}</p>
+      <div className="trip-feedback-actions">
+        <button type="button" className="navigate-button" onClick={onHelpful}>Yes, helpful</button>
+        <button type="button" className="secondary-action" onClick={onNotHelpful}>Not really</button>
+      </div>
     </div>
   );
 }
@@ -770,6 +842,7 @@ function App() {
   const [searching, setSearching] = useState(false);
   const [activeTrip, setActiveTrip] = useState<Trip | null>(null);
   const [tripConflict, setTripConflict] = useState<{ existing: Trip; mallId: number } | null>(null);
+  const [tripFeedback, setTripFeedback] = useState<{ mallId: number; stage: 'navigated' | 'arrived' } | null>(null);
   const [forecastHorizon, setForecastHorizon] = useState(0);
   const [showMoreDetails, setShowMoreDetails] = useState(false);
   const [pageLoading, setPageLoading] = useState(false);
@@ -979,6 +1052,7 @@ function App() {
   async function openMall(id: number) {
     const fallback = malls.find(mall => mall.id === id) || savedMalls.find(mall => mall.id === id);
     setShowMoreDetails(false);
+    setTripFeedback(current => (current && Number(current.mallId) === Number(id) ? current : null));
     try {
       const response = await apiFetch(`/malls/${id}`, {}, token);
       if (!response.ok) throw new Error();
@@ -1061,6 +1135,7 @@ function App() {
       const data = await readJson<{ message?: string; trip?: Trip; notification?: NotificationItem; demand?: Mall['demand'] }>(response);
       if (!response.ok) throw new Error(data.message || 'Unable to start navigation.');
       applyTrip(data.trip, 'Navigation started in Parkwise. Google Maps opens for turn-by-turn directions.');
+      setTripFeedback({ mallId: Number(trip.mallId), stage: 'navigated' });
       const place = selected?.id === trip.mallId ? selected : malls.find(mall => mall.id === trip.mallId) || savedMalls.find(mall => mall.id === trip.mallId) || { name: trip.mallName };
       openMaps(mapsDirectionsUrl(place));
       if (data.notification) {
@@ -1083,6 +1158,7 @@ function App() {
       const data = await readJson<{ message?: string; trip?: Trip }>(response);
       if (!response.ok) throw new Error(data.message || 'Unable to confirm arrival.');
       applyTrip(data.trip, 'Arrival confirmed by you. This does not mean a parking bay is occupied.');
+      setTripFeedback({ mallId: Number(trip.mallId), stage: 'arrived' });
     } catch (err) {
       setNotice(errorMessage(err));
     }
@@ -1374,7 +1450,7 @@ function App() {
     {selected && (
       <aside className="modal" role="dialog" aria-modal="true" aria-labelledby="mall-dialog-title">
         <div className="detail-panel">
-          <button className="dialog-close" onClick={() => { setSelected(null); setShowMoreDetails(false); }} aria-label="Close details">{icon('close', 20)}</button>
+          <button className="dialog-close" onClick={() => { setSelected(null); setShowMoreDetails(false); setTripFeedback(null); }} aria-label="Close details">{icon('close', 20)}</button>
           <span className={demandClass(selected.demand.level)}><i/> {selected.demand.label}</span>
           {selected.id === pinnedUsualId && <em className="usual-inline">Your usual car park</em>}
           <h2 id="mall-dialog-title">{selected.name}</h2>
@@ -1383,19 +1459,19 @@ function App() {
           {selected.todayEvent && (
             <p className="event-banner">{icon('spark', 16)} “{selected.todayEvent}” today — parking may be tighter.</p>
           )}
-          {selected.demand.decision && (
-            <div className={`leave-decision ${selected.demand.decision.action}`}>
-              <b>{selected.demand.decision.label}</b>
-              <p>{selected.demand.decision.text}</p>
-            </div>
-          )}
+          <LeaveDecisionCard
+            demand={selected.demand}
+            recommendation={selected.recommendation || demandCopy[selected.demand.level]}
+            alternative={selected.alternatives?.[0] || null}
+            onOpenAlternative={openMall}
+          />
           <div className="estimate-card compact-estimate">
             <div>
               <small>Crowding risk now</small>
               <strong>{selected.demand.score}<small>/100</small></strong>
               <DemandMeter score={selected.demand.score} level={selected.demand.level} />
             </div>
-            <p>{selected.recommendation || demandCopy[selected.demand.level]}</p>
+            <p>{confidenceHintText(selected.demand)}</p>
           </div>
           <div className="lot-map">
             <GoogleTrafficMap latitude={Number(selected.latitude) || 3.139} longitude={Number(selected.longitude) || 101.6869} zoom={16} showMarker={Number.isFinite(Number(selected.latitude)) && Number.isFinite(Number(selected.longitude))} title={`Map of ${selected.name}`} />
@@ -1404,7 +1480,7 @@ function App() {
               <button type="button" className="navigate-button" onClick={() => openMaps(mapsDirectionsUrl(selected))}>Navigate there {icon('arrow', 18)}</button>
             </div>
           </div>
-          <AlternativeList alternatives={selected.alternatives} onOpen={openMall} />
+          <AlternativeList alternatives={(selected.alternatives || []).slice(1)} onOpen={openMall} />
           <div className="detail-actions">
             <button type="button" className={`save-button dialog-save ${savedIds.includes(selected.id) ? 'saved' : ''}`} onClick={() => toggleSaved(selected.id)}>
               {icon('bookmark', 18)} {savedIds.includes(selected.id) ? 'Saved favourite' : 'Save as favourite'}
@@ -1430,6 +1506,26 @@ function App() {
               <p className="trip-status-note">{icon('check', 16)} Arrival confirmed{activeTrip.arrivedAt ? ` at ${formatTime(activeTrip.arrivedAt)}` : ''}.</p>
             )}
           </div>
+          {tripFeedback && Number(tripFeedback.mallId) === Number(selected.id) && (
+            <TripFeedbackCard
+              stage={tripFeedback.stage}
+              onHelpful={() => {
+                setTripFeedback(null);
+                setNotice(tripFeedback.stage === 'arrived'
+                  ? 'Thanks — marked as helpful for your feedback notes.'
+                  : 'Thanks — glad the leave-home advice helped.');
+              }}
+              onNotHelpful={() => {
+                setTripFeedback(null);
+                setNotice(tripFeedback.stage === 'arrived'
+                  ? 'Thanks — leave a short situation note below so other drivers get a clearer picture.'
+                  : 'Thanks — try another nearby lot from the decision card, or leave a situation note below.');
+                window.setTimeout(() => {
+                  document.querySelector<HTMLElement>('.detail-situation-block')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }, 50);
+              }}
+            />
+          )}
           <div className="detail-situation-block">
             {selected.situationNotes?.length ? (
               <div className="situation-list">
