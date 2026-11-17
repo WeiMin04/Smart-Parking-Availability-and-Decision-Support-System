@@ -14,5 +14,7 @@ CREATE TABLE IF NOT EXISTS trip_plans (
   cancelled_at TIMESTAMP NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX idx_trip_user_status (user_id, status)
+  INDEX idx_trip_user_status (user_id, status),
+  CONSTRAINT fk_trip_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_trip_mall FOREIGN KEY (mall_id) REFERENCES malls(id) ON DELETE CASCADE
 );

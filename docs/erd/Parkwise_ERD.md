@@ -1,0 +1,138 @@
+# Parkwise Entity-Relationship Diagram (Figure 3.4)
+
+**Database:** `smart_parking` (MySQL / InnoDB)  
+**Status:** Updated after foreign-key completion (`009_add_missing_foreign_keys.sql`)  
+**Purpose:** Relational model for the Smart Parking Availability and Decision Support System.
+
+## Relationship summary
+
+| Parent | Child | Cardinality | ON DELETE |
+| --- | --- | --- | --- |
+| users | interaction_logs | 1 : N (optional user) | SET NULL |
+| malls | interaction_logs | 1 : N | CASCADE |
+| users | notifications | 1 : N | CASCADE |
+| malls | notifications | 1 : N | CASCADE |
+| malls | parking_facilities | 1 : N | CASCADE |
+| users | saved_malls | 1 : N | CASCADE |
+| malls | saved_malls | 1 : N | CASCADE |
+| users ↔ malls via saved_malls | N : M favourites | — | CASCADE both sides |
+| malls | mall_events | 1 : N | CASCADE |
+| users | trip_plans | 1 : N | CASCADE |
+| malls | trip_plans | 1 : N | CASCADE |
+| users | situation_reports | 1 : N | CASCADE |
+| malls | situation_reports | 1 : N | CASCADE |
+| malls | users.usual_mall_id | 1 : N (optional) | SET NULL |
+
+## Mermaid ERD
+
+```mermaid
+erDiagram
+    direction LR
+
+    users {
+        bigint id PK
+        varchar name
+        varchar email UK
+        varchar password_hash
+        enum role
+        bigint usual_mall_id FK
+        timestamp created_at
+    }
+
+    malls {
+        bigint id PK
+        varchar name
+        varchar address
+        varchar city
+        varchar opening_hours
+        text description
+        decimal latitude
+        decimal longitude
+        enum status
+        timestamp created_at
+    }
+
+    parking_facilities {
+        bigint id PK
+        bigint mall_id FK
+        varchar name
+        int total_bays
+        varchar rate_description
+        varchar operating_hours
+        varchar layout_description
+        enum status
+    }
+
+    interaction_logs {
+        bigint id PK
+        bigint user_id FK
+        bigint mall_id FK
+        enum interaction_type
+        timestamp created_at
+    }
+
+    notifications {
+        bigint id PK
+        bigint user_id FK
+        bigint mall_id FK
+        varchar message
+        bool is_read
+        timestamp created_at
+    }
+
+    saved_malls {
+        bigint user_id PK_FK
+        bigint mall_id PK_FK
+        timestamp created_at
+    }
+
+    trip_plans {
+        bigint id PK
+        bigint user_id FK
+        bigint mall_id FK
+        enum status
+        timestamp planned_at
+        timestamp navigation_at
+        timestamp arrived_at
+        timestamp cancelled_at
+    }
+
+    mall_events {
+        bigint id PK
+        bigint mall_id FK
+        varchar title
+        date event_date
+        timestamp created_at
+    }
+
+    situation_reports {
+        bigint id PK
+        bigint user_id FK
+        bigint mall_id FK
+        enum kind
+        varchar detail
+        timestamp created_at
+    }
+
+    users ||--o{ interaction_logs : logs
+    malls ||--o{ interaction_logs : receives
+    users ||--o{ notifications : receives
+    malls ||--o{ notifications : about
+    malls ||--o{ parking_facilities : has
+    users ||--o{ saved_malls : favourites
+    malls ||--o{ saved_malls : saved_by
+    users ||--o{ trip_plans : plans
+    malls ||--o{ trip_plans : destination
+    malls ||--o{ mall_events : schedules
+    users ||--o{ situation_reports : reports
+    malls ||--o{ situation_reports : described_by
+    malls ||--o{ users : usual_lot
+```
+
+## Notes for the report
+
+1. Nine application tables are used by Parkwise.
+2. `saved_malls` is the associative entity for the many-to-many favourite relationship between drivers and car parks.
+3. `users.usual_mall_id` is an optional preferred-lot reference (`ON DELETE SET NULL`).
+4. Behaviour for PDI is stored in `interaction_logs`; trip pressure uses `trip_plans`.
+5. Soft-deactivate of lots uses `malls.status` / `parking_facilities.status` rather than hard delete in normal operator workflows.
