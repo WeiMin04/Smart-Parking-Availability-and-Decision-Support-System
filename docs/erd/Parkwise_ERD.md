@@ -41,8 +41,10 @@ erDiagram
         varchar email UK
         varchar password_hash
         enum role
-        bigint usual_mall_id FK "Nullable preferred mall"
         timestamp created_at
+        varchar reset_token_hash "Nullable"
+        datetime reset_token_expires "Nullable"
+        bigint usual_mall_id FK "Nullable preferred mall"
     }
 
     malls {
@@ -50,22 +52,22 @@ erDiagram
         varchar name
         varchar address
         varchar city
-        varchar opening_hours
-        text description
-        decimal latitude
-        decimal longitude
-        enum status
+        varchar opening_hours "Nullable"
+        text description "Nullable"
         timestamp created_at
+        decimal latitude "Nullable"
+        decimal longitude "Nullable"
+        enum status
     }
 
     parking_facilities {
         bigint id PK
         bigint mall_id FK
         varchar name
-        int total_bays
-        varchar rate_description
-        varchar operating_hours
-        varchar layout_description
+        int total_bays "Nullable"
+        varchar rate_description "Nullable"
+        varchar operating_hours "Nullable"
+        varchar layout_description "Nullable"
         enum status
     }
 
@@ -98,9 +100,9 @@ erDiagram
         bigint mall_id FK
         enum status
         timestamp planned_at
-        timestamp navigation_at
-        timestamp arrived_at
-        timestamp cancelled_at
+        timestamp navigation_at "Nullable"
+        timestamp arrived_at "Nullable"
+        timestamp cancelled_at "Nullable"
         timestamp created_at
         timestamp updated_at
     }
@@ -118,7 +120,7 @@ erDiagram
         bigint user_id FK
         bigint mall_id FK
         enum kind
-        varchar detail
+        varchar detail "Nullable"
         timestamp created_at
     }
 
