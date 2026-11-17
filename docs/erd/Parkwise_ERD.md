@@ -89,8 +89,8 @@ erDiagram
     }
 
     saved_malls {
-        bigint user_id PK_FK
-        bigint mall_id PK_FK
+        bigint user_id PK, FK
+        bigint mall_id PK, FK
         timestamp created_at
     }
 
