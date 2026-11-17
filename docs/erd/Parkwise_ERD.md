@@ -1,14 +1,20 @@
 # Parkwise Entity-Relationship Diagram (Figure 3.4)
 
-**Database:** `smart_parking` (MySQL / InnoDB)  
-**Status:** Updated after foreign-key completion (`009_add_missing_foreign_keys.sql`)  
-**Purpose:** Relational model for the Smart Parking Availability and Decision Support System.
+## 1. Database information
 
-## Relationship summary
+| Item | Value |
+| --- | --- |
+| Database | `smart_parking` |
+| Engine | MySQL / InnoDB |
+| Migration completing FKs | `database/schema/009_add_missing_foreign_keys.sql` |
+| Live verification | Foreign keys confirmed present with matching `ON DELETE` rules |
+| Purpose | Relational model for the Smart Parking Availability and Decision Support System |
+
+## 2. Relationship summary
 
 | Parent | Child | Cardinality | ON DELETE |
 | --- | --- | --- | --- |
-| users | interaction_logs | 1 : N (optional user) | SET NULL |
+| users | interaction_logs | 1 : N (**optional** `user_id`) | SET NULL |
 | malls | interaction_logs | 1 : N | CASCADE |
 | users | notifications | 1 : N | CASCADE |
 | malls | notifications | 1 : N | CASCADE |
@@ -21,9 +27,9 @@
 | malls | trip_plans | 1 : N | CASCADE |
 | users | situation_reports | 1 : N | CASCADE |
 | malls | situation_reports | 1 : N | CASCADE |
-| malls | users.usual_mall_id | 1 : N (optional) | SET NULL |
+| users | malls (`usual_mall_id`) | N : **0..1** preferred mall | SET NULL |
 
-## Mermaid ERD
+## 3. Mermaid ERD
 
 ```mermaid
 erDiagram
@@ -35,7 +41,7 @@ erDiagram
         varchar email UK
         varchar password_hash
         enum role
-        bigint usual_mall_id FK
+        bigint usual_mall_id FK "Nullable preferred mall"
         timestamp created_at
     }
 
@@ -65,7 +71,7 @@ erDiagram
 
     interaction_logs {
         bigint id PK
-        bigint user_id FK
+        bigint user_id FK "Nullable anonymous or deleted user"
         bigint mall_id FK
         enum interaction_type
         timestamp created_at
@@ -95,6 +101,8 @@ erDiagram
         timestamp navigation_at
         timestamp arrived_at
         timestamp cancelled_at
+        timestamp created_at
+        timestamp updated_at
     }
 
     mall_events {
@@ -126,13 +134,29 @@ erDiagram
     malls ||--o{ mall_events : schedules
     users ||--o{ situation_reports : reports
     malls ||--o{ situation_reports : described_by
-    malls ||--o{ users : usual_lot
+    users }o--o| malls : prefers
 ```
 
-## Notes for the report
+## 4. Database design notes
 
 1. Nine application tables are used by Parkwise.
 2. `saved_malls` is the associative entity for the many-to-many favourite relationship between drivers and car parks.
-3. `users.usual_mall_id` is an optional preferred-lot reference (`ON DELETE SET NULL`).
-4. Behaviour for PDI is stored in `interaction_logs`; trip pressure uses `trip_plans`.
-5. Soft-deactivate of lots uses `malls.status` / `parking_facilities.status` rather than hard delete in normal operator workflows.
+3. `users.usual_mall_id` is **nullable** (zero or one preferred mall). `ON DELETE SET NULL` keeps the user account if that mall is removed.
+4. `interaction_logs.user_id` is **nullable** so anonymous activity and deleted accounts can still leave a mall-level behaviour signal (`ON DELETE SET NULL`).
+5. Behaviour for PDI is stored in `interaction_logs`; trip pressure uses `trip_plans`.
+6. Soft-deactivate of lots uses `malls.status` / `parking_facilities.status` rather than hard delete in normal operator workflows.
+
+## 5. Migration verification (`009_add_missing_foreign_keys.sql`)
+
+Script path: `database/schema/009_add_missing_foreign_keys.sql`
+
+| Constraint | Column | References | ON DELETE in script | Confirmed in live DB |
+| --- | --- | --- | --- | --- |
+| `fk_users_usual_mall` | `users.usual_mall_id` | `malls.id` | SET NULL | Yes |
+| `fk_trip_user` | `trip_plans.user_id` | `users.id` | CASCADE | Yes |
+| `fk_trip_mall` | `trip_plans.mall_id` | `malls.id` | CASCADE | Yes |
+| `fk_situation_user` | `situation_reports.user_id` | `users.id` | CASCADE | Yes |
+| `fk_situation_mall` | `situation_reports.mall_id` | `malls.id` | CASCADE | Yes |
+| `fk_event_mall` | `mall_events.mall_id` | `malls.id` | CASCADE | Yes |
+
+Pre-existing constraints (already in earlier schema) also remain: parking, interaction logs, notifications, and saved malls.
