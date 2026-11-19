@@ -1,5 +1,9 @@
 # Parkwise Entity-Relationship Diagram (Figure 3.4)
 
+**FigJam (editable):** [Open Figure 3.4](https://www.figma.com/board/cDhPdQTrViBClfi5H68opD)
+
+**Export:** Landscape SVG or high-resolution PNG for Chapter 3.
+
 ## 1. Database information
 
 | Item | Value |
@@ -124,20 +128,21 @@ erDiagram
         timestamp created_at
     }
 
-    users ||--o{ interaction_logs : logs
+    users o|--o{ interaction_logs : logs
     malls ||--o{ interaction_logs : receives
-    users ||--o{ notifications : receives
-    malls ||--o{ notifications : about
-    malls ||--o{ parking_facilities : has
-    users ||--o{ saved_malls : favourites
-    malls ||--o{ saved_malls : saved_by
     users ||--o{ trip_plans : plans
     malls ||--o{ trip_plans : destination
-    malls ||--o{ mall_events : schedules
+    users ||--o{ notifications : receives
+    malls ||--o{ notifications : about
+    users ||--o{ saved_malls : favourites
+    malls ||--o{ saved_malls : saved_by
     users ||--o{ situation_reports : reports
     malls ||--o{ situation_reports : described_by
+    malls ||--o{ parking_facilities : has
+    malls ||--o{ mall_events : schedules
     users }o--o| malls : prefers
 ```
+
 
 ## 4. Database design notes
 
