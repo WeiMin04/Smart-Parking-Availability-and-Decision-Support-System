@@ -19,7 +19,7 @@ router.use(requireAuth, requireAdmin);
 const MALL_FIELDS = 'id, name, address, city, opening_hours AS openingHours, description, latitude, longitude, status, created_at AS createdAt';
 const PARKING_FIELDS = 'id, mall_id AS mallId, name, total_bays AS totalBays, rate_description AS rateDescription, operating_hours AS operatingHours, layout_description AS layoutDescription, status';
 const PARKING_JOIN_FIELDS = 'p.id, p.mall_id AS mallId, p.name, p.total_bays AS totalBays, p.rate_description AS rateDescription, p.operating_hours AS operatingHours, p.layout_description AS layoutDescription, p.status, m.name AS mallName';
-const EVENT_FIELDS = 'e.id, e.mall_id AS mallId, e.title, e.event_date AS eventDate, e.created_at AS createdAt, m.name AS mallName';
+const EVENT_FIELDS = 'e.id, e.mall_id AS mallId, e.title, e.description, e.event_date AS eventDate, e.created_at AS createdAt, m.name AS mallName';
 
 async function mallExists(id) {
   const [rows] = await db.execute('SELECT id FROM malls WHERE id = ?', [id]);

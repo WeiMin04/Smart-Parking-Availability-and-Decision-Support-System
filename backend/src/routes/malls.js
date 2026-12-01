@@ -7,7 +7,9 @@ import {
   demandFor,
   forecastsForMall,
   loadDemandContext,
+  loadPopularMalls,
   rankMalls,
+  recommendedVisitingTime,
   recommendationText,
   shouldNotifyForecastChange,
   snapshotForMall
@@ -20,6 +22,9 @@ import {
   groupSituationNotes,
   mapSituationRow
 } from '../services/situation.js';
+import { displayRateBundle, ratesForMallIds } from '../services/parkingRates.js';
+import { computeRouteMetrics } from '../services/routeEta.js';
+import { eventTodayForMall } from '../services/events.js';
 
 const router = Router();
 const MALL_LIST_SQL = `SELECT m.id, m.name, m.address, m.city, m.opening_hours,
@@ -70,16 +75,81 @@ async function logInteraction(userId, mallId, type) {
 }
 
 async function preferenceMap(userId) {
-  if (!userId) return { map: new Map(), hasHistory: false };
+  if (!userId) return { map: new Map(), hasHistory: false, favouriteIds: new Set() };
+  // Recency-weighted behavioural preference. Cancelled trips are excluded as positive intent.
   const [preferences] = await db.execute(`SELECT mall_id,
-      SUM(interaction_type = 'search') * 2 + SUM(interaction_type = 'view') * 3 +
-      SUM(interaction_type = 'navigation') * 7 + SUM(interaction_type = 'favourite') AS preference_score
-    FROM interaction_logs WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+      SUM(
+        CASE interaction_type
+          WHEN 'favourite' THEN 12
+          WHEN 'arrival' THEN 10
+          WHEN 'navigation' THEN 8
+          WHEN 'planning' THEN 6
+          WHEN 'search' THEN 2
+          WHEN 'view' THEN 1.5
+          ELSE 0
+        END
+        * CASE
+            WHEN created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1
+            WHEN created_at >= DATE_SUB(NOW(), INTERVAL 14 DAY) THEN 0.7
+            ELSE 0.4
+          END
+      ) AS preference_score
+    FROM interaction_logs
+    WHERE user_id = ?
+      AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+      AND interaction_type IN ('search', 'view', 'navigation', 'favourite', 'planning', 'arrival')
     GROUP BY mall_id`, [userId]);
+  const [favourites] = await db.execute('SELECT mall_id FROM saved_malls WHERE user_id = ?', [userId]);
+  const map = new Map(preferences.map((row) => [row.mall_id, Number(row.preference_score) || 0]));
+  for (const row of favourites) {
+    const id = Number(row.mall_id);
+    map.set(id, Math.max(map.get(id) || 0, 40));
+  }
   return {
-    map: new Map(preferences.map((row) => [row.mall_id, Number(row.preference_score) || 0])),
-    hasHistory: preferences.some((row) => Number(row.preference_score) > 0)
+    map,
+    hasHistory: [...map.values()].some((score) => score > 0),
+    favouriteIds: new Set(favourites.map((row) => Number(row.mall_id)))
   };
+}
+
+async function loadUserRankingPrefs(userId) {
+  if (!userId) {
+    return {
+      preferredMaxCost: null,
+      preferredMaxDistanceKm: null,
+      preferLowCrowding: false,
+      usualMallId: null
+    };
+  }
+  const [[profile]] = await db.execute(
+    `SELECT usual_mall_id AS usualMallId,
+      preferred_max_cost AS preferredMaxCost,
+      preferred_max_distance_km AS preferredMaxDistanceKm,
+      prefer_low_crowding AS preferLowCrowding
+     FROM users WHERE id = ?`,
+    [userId]
+  );
+  return {
+    preferredMaxCost: profile?.preferredMaxCost != null ? Number(profile.preferredMaxCost) : null,
+    preferredMaxDistanceKm: profile?.preferredMaxDistanceKm != null ? Number(profile.preferredMaxDistanceKm) : null,
+    preferLowCrowding: Boolean(profile?.preferLowCrowding),
+    usualMallId: profile?.usualMallId != null ? Number(profile.usualMallId) : null
+  };
+}
+
+async function attachRateBundles(malls) {
+  const ids = malls.map((mall) => Number(mall.id));
+  const map = await ratesForMallIds(ids);
+  return malls.map((mall) => {
+    const bundle = map.get(Number(mall.id));
+    const display = displayRateBundle(bundle);
+    return {
+      ...mall,
+      rateBundle: bundle || null,
+      structuredRate: display,
+      parking_rate: display.available ? display.summary : (mall.parking_rate || null)
+    };
+  });
 }
 
 function withDemand(malls, context, horizonHours = 1) {
@@ -100,25 +170,30 @@ async function loadSituationNotes() {
 async function alternativesFor(userId, excludedMallId, currentDemand, plannedTrip = false, context, plannedMallId = null) {
   const demandContext = context || await loadDemandContext();
   const [malls] = await db.execute(
-    `SELECT m.id, m.name, m.city, m.address, m.latitude, m.longitude, p.rate_description AS parking_rate
+    `SELECT m.id, m.name, m.city, m.address, m.latitude, m.longitude, m.opening_hours, p.rate_description AS parking_rate
      FROM malls m LEFT JOIN parking_facilities p ON p.mall_id = m.id AND p.status = 'active'
      WHERE m.id <> ? AND m.status = 'active'`,
     [excludedMallId]
   );
-  const { map, hasHistory } = await preferenceMap(userId);
+  const { map, hasHistory, favouriteIds } = await preferenceMap(userId);
+  const prefs = await loadUserRankingPrefs(userId);
   const [originRows] = await db.execute('SELECT latitude, longitude FROM malls WHERE id = ?', [excludedMallId]);
   const origin = toCoord(originRows[0] || {});
-  const scored = withDemand(malls, demandContext).map((mall) => withDistance(mall, origin));
+  const withRates = await attachRateBundles(withDemand(malls, demandContext).map((mall) => withDistance(mall, origin)));
   const nearbyPool = origin
-    ? scored.filter((mall) => mall.distanceKm != null && mall.distanceKm <= 8)
-    : scored;
-  const pool = nearbyPool.length ? nearbyPool : scored;
+    ? withRates.filter((mall) => mall.distanceKm != null && mall.distanceKm <= 8)
+    : withRates;
+  const pool = nearbyPool.length ? nearbyPool : withRates;
   const ranked = rankMalls(pool, map, {
     hasHistory,
     plannedMallId,
-    currentDemand
+    currentDemand,
+    preferLowCrowding: prefs.preferLowCrowding,
+    preferredMaxCost: prefs.preferredMaxCost,
+    preferredMaxDistanceKm: prefs.preferredMaxDistanceKm,
+    favouriteIds
   });
-  return ranked.slice(0, 2).map((mall) => ({
+  return ranked.slice(0, 3).map((mall) => ({
     ...mall,
     reasons: alternativeReasons({ currentDemand, alternative: mall, hasHistory, plannedTrip })
   }));
@@ -168,46 +243,138 @@ router.post('/search', attachOptionalUser, async (req, res, next) => {
 router.get('/for-you', requireAuth, async (req, res, next) => {
   try {
     const [malls] = await db.execute(`${MALL_LIST_SQL} WHERE ${ACTIVE_MALL} ORDER BY m.name`);
-    const { map, hasHistory } = await preferenceMap(req.user.id);
+    const { map, hasHistory, favouriteIds } = await preferenceMap(req.user.id);
+    const prefs = await loadUserRankingPrefs(req.user.id);
     const context = await loadDemandContext();
-    const withScores = withDemand(malls, context);
+    const withScores = await attachRateBundles(withDemand(malls, context));
     const active = await findActiveTrip(req.user.id);
     const activeDemand = active ? snapshotForMall(context, active.mallId, 1) : null;
     const risingTrip = active && activeDemand && (
       ['high', 'very_high'].includes(activeDemand.level)
       || ['high', 'very_high'].includes(activeDemand.forecast?.level)
     );
+    const rankingOptions = {
+      hasHistory,
+      plannedMallId: active?.mallId,
+      currentDemand: activeDemand,
+      preferLowCrowding: prefs.preferLowCrowding,
+      preferredMaxCost: prefs.preferredMaxCost,
+      preferredMaxDistanceKm: prefs.preferredMaxDistanceKm,
+      favouriteIds
+    };
     const ranked = risingTrip
       ? await alternativesFor(req.user.id, active.mallId, activeDemand, true, context, active.mallId)
-      : rankMalls(withScores, map, { hasHistory, plannedMallId: active?.mallId, currentDemand: activeDemand }).map((mall) => ({
+      : rankMalls(withScores, map, rankingOptions).map((mall) => ({
         ...mall,
-        reasons: alternativeReasons({
-          currentDemand: mall.demand,
-          alternative: mall,
-          hasHistory,
-          compareDemand: false
-        })
+        reasons: [
+          ...(mall.highRiskFavourite ? ['Saved favourite — crowding risk is high; consider nearby alternatives'] : []),
+          ...alternativeReasons({
+            currentDemand: mall.demand,
+            alternative: mall,
+            hasHistory,
+            compareDemand: false
+          })
+        ].slice(0, 3)
       }));
-    const [[profile]] = await db.execute('SELECT usual_mall_id AS usualMallId FROM users WHERE id = ?', [req.user.id]);
-    const usualId = Number(profile?.usualMallId) || null;
+    const usualId = prefs.usualMallId;
     let recommendations = ranked;
     if (usualId) {
       const usual = withScores.find((mall) => Number(mall.id) === usualId);
       if (usual) {
         const rest = ranked.filter((mall) => Number(mall.id) !== usualId);
+        const usualReasons = usual.highRiskFavourite
+          ? ['Your usual car park', 'Crowding risk is high — nearby alternatives are listed below']
+          : ['Your usual car park'];
         recommendations = [{
           ...usual,
-          reasons: ['Your usual car park', ...((usual.reasons || []).filter((reason) => reason !== 'Your usual car park'))].slice(0, 3)
+          reasons: [...usualReasons, ...((usual.reasons || []).filter((reason) => !usualReasons.includes(reason)))].slice(0, 3)
         }, ...rest];
       }
     }
     const notes = await loadSituationNotes();
+    const limited = attachSituationNotes(recommendations.slice(0, 8), notes);
     res.json({
-      personalised: hasHistory || Boolean(active) || Boolean(usualId),
-      method: 'multi_criteria',
+      personalised: hasHistory || Boolean(active) || Boolean(usualId) || favouriteIds.size > 0,
+      method: 'hybrid_preference_behaviour_context',
       usualMallId: usualId,
       activeTrip: active ? { ...active, demand: activeDemand } : null,
-      recommendations: attachSituationNotes(recommendations.slice(0, usualId ? 3 : 2), notes)
+      recommendations: limited,
+      recommendationTotal: recommendations.length,
+      hasMore: recommendations.length > 3,
+      previewLimit: 3
+    });
+  } catch (error) { next(error); }
+});
+
+router.get('/popular', attachOptionalUser, async (req, res, next) => {
+  try {
+    const limit = Math.max(1, Math.min(30, Number(req.query.limit) || 12));
+    const popular = await loadPopularMalls({ limit, days: 30 });
+    const context = await loadDemandContext();
+    const notes = await loadSituationNotes();
+    const withScores = await attachRateBundles(withDemand(popular, context));
+    res.json({
+      windowDays: 30,
+      label: 'Popular Parking',
+      items: attachSituationNotes(withScores, notes),
+      previewLimit: 3
+    });
+  } catch (error) { next(error); }
+});
+
+router.get('/compare', attachOptionalUser, async (req, res, next) => {
+  try {
+    const raw = String(req.query.mallIds || req.query.ids || '');
+    const mallIds = raw.split(',').map((value) => Number(value.trim())).filter((id) => Number.isFinite(id) && id > 0);
+    const unique = [...new Set(mallIds)];
+    if (unique.length < 2) return res.status(400).json({ message: 'Select 2 or 3 car parks to compare.' });
+    if (unique.length > 3) return res.status(400).json({ message: 'You can compare up to 3 car parks.' });
+    const placeholders = unique.map(() => '?').join(', ');
+    const [malls] = await db.execute(
+      `${MALL_LIST_SQL} WHERE ${ACTIVE_MALL} AND m.id IN (${placeholders})`,
+      unique
+    );
+    if (malls.length < 2) return res.status(404).json({ message: 'Not enough matching car parks to compare.' });
+    const context = await loadDemandContext();
+    const originLat = Number(req.query.originLat);
+    const originLng = Number(req.query.originLng);
+    const origin = Number.isFinite(originLat) && Number.isFinite(originLng)
+      ? { lat: originLat, lng: originLng }
+      : null;
+    const withScores = await attachRateBundles(
+      withDemand(malls, context).map((mall) => withDistance(mall, origin))
+    );
+    const items = [];
+    for (const mall of withScores) {
+      const visitingTime = recommendedVisitingTime(context.hourly, mall.id, mall.opening_hours);
+      let route = null;
+      if (origin) {
+        route = await computeRouteMetrics(
+          { latitude: origin.lat, longitude: origin.lng },
+          { latitude: mall.latitude, longitude: mall.longitude }
+        );
+      }
+      items.push({
+        id: mall.id,
+        name: mall.name,
+        address: mall.address,
+        city: mall.city,
+        opening_hours: mall.opening_hours || null,
+        demand: mall.demand,
+        crowdingLabel: mall.demand?.label || 'Crowding risk unavailable',
+        crowdingScore: mall.demand?.score ?? null,
+        structuredRate: mall.structuredRate,
+        parking_rate: mall.parking_rate || null,
+        distanceKm: mall.distanceKm,
+        distanceKind: mall.distanceKm != null ? 'straight_line' : null,
+        route,
+        visitingTime,
+        dataNote: 'Values may differ in freshness or confidence. Missing values are shown as not available.'
+      });
+    }
+    res.json({
+      maxItems: 3,
+      items: unique.map((id) => items.find((item) => Number(item.id) === id)).filter(Boolean)
     });
   } catch (error) { next(error); }
 });
@@ -220,7 +387,7 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
     const context = await loadDemandContext();
     const demand = snapshotForMall(context, req.params.id, 1);
     const forecasts = forecastsForMall(context, req.params.id, demand);
-    const { hasHistory } = await preferenceMap(req.user?.id);
+    const { hasHistory, favouriteIds } = await preferenceMap(req.user?.id);
     const active = req.user?.id ? await findActiveTrip(req.user.id) : null;
     const plannedHere = Boolean(active && Number(active.mallId) === Number(req.params.id));
     const alternatives = await alternativesFor(
@@ -237,18 +404,31 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
       2: recommendationText(demand, forecasts[2])
     };
     const notes = await loadSituationNotes();
+    const rateMap = await ratesForMallIds([Number(req.params.id)]);
+    const rateBundle = rateMap.get(Number(req.params.id));
+    const structuredRate = displayRateBundle(rateBundle);
+    const visitingTime = recommendedVisitingTime(context.hourly, req.params.id, malls[0].opening_hours);
+    const todayEvent = await eventTodayForMall(req.params.id);
+    const isFavourite = favouriteIds.has(Number(req.params.id));
+    const highRiskFavourite = isFavourite && ['high', 'very_high'].includes(demand.level);
     res.json({
       ...malls[0],
-      parking_rate: parking[0]?.rate_description || null,
+      parking_rate: structuredRate.available ? structuredRate.summary : (parking[0]?.rate_description || null),
       parking_layout: parking[0]?.layout_description || null,
+      structuredRate,
       parking,
       demand,
       forecasts,
+      visitingTime,
+      todayEvent: todayEvent?.title || null,
+      todayEventDetail: todayEvent || null,
       recommendation: recommendationsByHorizon[1],
       recommendationsByHorizon,
       alternatives,
       situationNotes: notes.get(Number(req.params.id)) || [],
       personalised: hasHistory,
+      isFavourite,
+      highRiskFavourite,
       activeTrip: active || null
     });
   } catch (error) { next(error); }

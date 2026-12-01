@@ -6,7 +6,10 @@ import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 const tokenFor = (user) => jwt.sign({ id: user.id, role: user.role, name: user.name }, process.env.JWT_SECRET, { expiresIn: '7d' });
-const USER_SQL = `SELECT u.id, u.name, u.email, u.role, u.usual_mall_id AS usualMallId, m.name AS usualMallName
+const USER_SQL = `SELECT u.id, u.name, u.email, u.role, u.usual_mall_id AS usualMallId, m.name AS usualMallName,
+    u.preferred_max_cost AS preferredMaxCost,
+    u.preferred_max_distance_km AS preferredMaxDistanceKm,
+    u.prefer_low_crowding AS preferLowCrowding
   FROM users u LEFT JOIN malls m ON m.id = u.usual_mall_id`;
 
 async function publicUser(userId) {
@@ -73,6 +76,26 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
         if (!malls[0]) return res.status(404).json({ message: 'That car park was not found.' });
       }
       await db.execute('UPDATE users SET usual_mall_id = ? WHERE id = ?', [usualMallId || null, req.user.id]);
+    }
+    const costProvided = Object.prototype.hasOwnProperty.call(req.body, 'preferredMaxCost') || Object.prototype.hasOwnProperty.call(req.body, 'preferred_max_cost');
+    const distanceProvided = Object.prototype.hasOwnProperty.call(req.body, 'preferredMaxDistanceKm') || Object.prototype.hasOwnProperty.call(req.body, 'preferred_max_distance_km');
+    const crowdingProvided = Object.prototype.hasOwnProperty.call(req.body, 'preferLowCrowding') || Object.prototype.hasOwnProperty.call(req.body, 'prefer_low_crowding');
+    if (costProvided) {
+      const raw = req.body.preferredMaxCost ?? req.body.preferred_max_cost;
+      const value = raw === '' || raw == null ? null : Number(raw);
+      if (value != null && (!Number.isFinite(value) || value < 0)) return res.status(400).json({ message: 'Preferred max cost must be a positive number.' });
+      await db.execute('UPDATE users SET preferred_max_cost = ? WHERE id = ?', [value, req.user.id]);
+    }
+    if (distanceProvided) {
+      const raw = req.body.preferredMaxDistanceKm ?? req.body.preferred_max_distance_km;
+      const value = raw === '' || raw == null ? null : Number(raw);
+      if (value != null && (!Number.isFinite(value) || value < 0)) return res.status(400).json({ message: 'Preferred max distance must be a positive number.' });
+      await db.execute('UPDATE users SET preferred_max_distance_km = ? WHERE id = ?', [value, req.user.id]);
+    }
+    if (crowdingProvided) {
+      const raw = req.body.preferLowCrowding ?? req.body.prefer_low_crowding;
+      const value = raw === true || raw === 1 || raw === '1' || raw === 'true' ? 1 : 0;
+      await db.execute('UPDATE users SET prefer_low_crowding = ? WHERE id = ?', [value, req.user.id]);
     }
     const user = await publicUser(req.user.id);
     res.json({ token: tokenFor(user), user });

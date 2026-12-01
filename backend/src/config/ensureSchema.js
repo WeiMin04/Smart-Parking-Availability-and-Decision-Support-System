@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { db } from './db.js';
 import { mallCatalog } from './mallCatalog.js';
 import { mallEventCatalog } from './mallEvents.js';
+import { ensureCuratedParkingRates } from '../services/parkingRates.js';
 
 export async function ensureAdminUser() {
   const email = (process.env.ADMIN_EMAIL || 'admin@parkwise.local').toLowerCase();
@@ -56,10 +57,16 @@ export async function ensureTodayEvents() {
     const [malls] = await db.execute('SELECT id FROM malls WHERE name = ?', [event.mallName]);
     if (!malls[0]) continue;
     await db.execute(
-      `INSERT IGNORE INTO mall_events (mall_id, title, event_date) VALUES (?, ?, CURDATE())`,
-      [malls[0].id, event.title]
+      `INSERT INTO mall_events (mall_id, title, description, event_date)
+       VALUES (?, ?, ?, CURDATE())
+       ON DUPLICATE KEY UPDATE description = COALESCE(VALUES(description), description)`,
+      [malls[0].id, event.title, event.description || null]
     );
   }
+}
+
+export async function ensureParkingRateData() {
+  await ensureCuratedParkingRates();
 }
 
 export async function ensureAppTables() {
@@ -88,16 +95,22 @@ export async function ensureAppTables() {
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     mall_id BIGINT UNSIGNED NOT NULL,
     title VARCHAR(180) NOT NULL,
+    description VARCHAR(280) NULL,
     event_date DATE NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uniq_mall_event_day (mall_id, title, event_date)
   )`);
+  await db.execute('ALTER TABLE mall_events ADD COLUMN description VARCHAR(280) NULL').catch(() => {});
   await db.execute('ALTER TABLE parking_facilities ADD COLUMN layout_description VARCHAR(180) NULL').catch(() => {});
   await db.execute("ALTER TABLE parking_facilities ADD COLUMN status ENUM('active', 'inactive') NOT NULL DEFAULT 'active'").catch(() => {});
   await db.execute('ALTER TABLE users ADD COLUMN usual_mall_id BIGINT UNSIGNED NULL').catch(() => {});
+  await db.execute('ALTER TABLE users ADD COLUMN preferred_max_cost DECIMAL(8,2) NULL').catch(() => {});
+  await db.execute('ALTER TABLE users ADD COLUMN preferred_max_distance_km DECIMAL(6,2) NULL').catch(() => {});
+  await db.execute('ALTER TABLE users ADD COLUMN prefer_low_crowding TINYINT(1) NOT NULL DEFAULT 0').catch(() => {});
   await db.execute('ALTER TABLE malls ADD COLUMN latitude DECIMAL(10,7) NULL').catch(() => {});
   await db.execute('ALTER TABLE malls ADD COLUMN longitude DECIMAL(10,7) NULL').catch(() => {});
   await db.execute("ALTER TABLE malls ADD COLUMN status ENUM('active', 'inactive') NOT NULL DEFAULT 'active'").catch(() => {});
+  await ensureCuratedParkingRates();
   await db.execute(`CREATE TABLE IF NOT EXISTS situation_reports (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,

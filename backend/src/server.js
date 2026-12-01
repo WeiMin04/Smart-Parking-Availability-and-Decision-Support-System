@@ -10,7 +10,8 @@ import notificationRoutes from './routes/notifications.js';
 import savedRoutes from './routes/saved.js';
 import tripRoutes from './routes/trips.js';
 import placeRoutes from './routes/places.js';
-import { ensureAdminUser, ensureAppTables, ensureHistoricalDemandSamples, ensureMallCatalog, ensureTodayEvents } from './config/ensureSchema.js';
+import parkingRateRoutes from './routes/parkingRates.js';
+import { ensureAdminUser, ensureAppTables, ensureHistoricalDemandSamples, ensureMallCatalog, ensureParkingRateData, ensureTodayEvents } from './config/ensureSchema.js';
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env'), override: true });
 
@@ -25,11 +26,13 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/saved', savedRoutes);
 app.use('/api/trips', tripRoutes);
 app.use('/api/places', placeRoutes);
+app.use('/api/parking-rates', parkingRateRoutes);
 app.use((error, _req, res, _next) => { console.error(error); res.status(500).json({ message: 'An unexpected server error occurred.' }); });
 
 const port = process.env.PORT || 4000;
 ensureAppTables()
   .then(() => ensureMallCatalog())
+  .then(() => ensureParkingRateData())
   .then(() => ensureTodayEvents())
   .then(() => ensureHistoricalDemandSamples())
   .then(() => ensureAdminUser())

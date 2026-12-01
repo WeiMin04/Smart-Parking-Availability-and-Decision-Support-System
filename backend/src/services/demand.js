@@ -266,15 +266,29 @@ export function computeDecisionScore({
   intentQuality = 0,
   tripMatch = 0,
   distanceScore = 50,
-  hasHistory = true
+  affordabilityScore = 50,
+  hasHistory = true,
+  preferLowCrowding = false
 }) {
   const quiet = 100 - (Number(forecastScore) || 0);
   const preference = scalePreference(preferenceScore);
   const intent = Math.max(0, Math.min(100, Number(intentQuality) || 0));
   const trip = Math.max(0, Math.min(100, Number(tripMatch) || 0));
   const distance = Math.max(0, Math.min(100, Number(distanceScore) || 50));
-  if (!hasHistory) return Math.round(0.7 * quiet + 0.2 * intent + 0.1 * distance);
-  return Math.round(0.35 * quiet + 0.25 * preference + 0.2 * intent + 0.15 * trip + 0.05 * distance);
+  const affordability = Math.max(0, Math.min(100, Number(affordabilityScore) || 50));
+  const crowdingBoost = preferLowCrowding ? quiet : 50;
+  if (!hasHistory) {
+    return Math.round(0.55 * quiet + 0.15 * intent + 0.15 * distance + 0.1 * affordability + 0.05 * crowdingBoost);
+  }
+  return Math.round(
+    0.28 * quiet
+    + 0.22 * preference
+    + 0.16 * intent
+    + 0.12 * trip
+    + 0.1 * distance
+    + 0.07 * affordability
+    + 0.05 * crowdingBoost
+  );
 }
 
 export function averageTwoHourCounts(hourlyRows, mallId, weekday, hour) {
@@ -420,22 +434,56 @@ export function forecastsForMall(context, mallId, demand) {
   };
 }
 
-export function scoreCandidate(mall, { preferenceScore = 0, hasHistory = false, plannedMallId = null, currentForecastScore = null }) {
+export function affordabilityScoreFromRate(rateBundle, preferredMaxCost = null) {
+  if (preferredMaxCost == null || preferredMaxCost === '') return 50;
+  const maxCost = Number(preferredMaxCost);
+  if (!Number.isFinite(maxCost) || maxCost < 0) return 50;
+  const amount = Number(
+    rateBundle?.primary?.dailyMaxAmount
+    ?? rateBundle?.primary?.firstHourAmount
+    ?? rateBundle?.primary?.flatAmount
+  );
+  if (!Number.isFinite(amount)) return 40;
+  if (amount <= maxCost) return Math.max(55, Math.min(100, Math.round(100 - (amount / Math.max(maxCost, 1)) * 40)));
+  return Math.max(0, Math.min(45, Math.round(45 - ((amount - maxCost) / Math.max(maxCost, 1)) * 45)));
+}
+
+export function scoreCandidate(mall, {
+  preferenceScore = 0,
+  hasHistory = false,
+  plannedMallId = null,
+  currentForecastScore = null,
+  preferLowCrowding = false,
+  preferredMaxCost = null,
+  preferredMaxDistanceKm = null,
+  favouriteIds = null
+}) {
   const forecastScore = mall.demand.forecast?.score ?? mall.demand.score;
-  const tripMatch = Number(plannedMallId) === Number(mall.id) ? 100 : preferenceScore > 0 ? 70 : 0;
-  const distanceScore = distanceScoreFromKm(mall.distanceKm);
+  const isFavourite = favouriteIds?.has?.(Number(mall.id));
+  const boostedPreference = isFavourite ? Math.max(preferenceScore, 80) : preferenceScore;
+  const tripMatch = Number(plannedMallId) === Number(mall.id) ? 100 : boostedPreference > 0 ? 70 : 0;
+  let distanceScore = distanceScoreFromKm(mall.distanceKm);
+  if (preferredMaxDistanceKm != null && mall.distanceKm != null && Number(mall.distanceKm) > Number(preferredMaxDistanceKm)) {
+    distanceScore = Math.min(distanceScore, 25);
+  }
+  const affordabilityScore = affordabilityScoreFromRate(mall.rateBundle, preferredMaxCost);
+  const highRiskFavourite = isFavourite && levelRank(mall.demand?.level) >= 2;
   const decisionScore = computeDecisionScore({
     forecastScore,
-    preferenceScore,
+    preferenceScore: boostedPreference,
     intentQuality: mall.demand.funnel?.intentQuality || 0,
     tripMatch,
     distanceScore,
-    hasHistory
+    affordabilityScore,
+    hasHistory: hasHistory || Boolean(isFavourite),
+    preferLowCrowding
   });
   return {
     ...mall,
-    preferenceScore,
+    preferenceScore: boostedPreference,
     distanceScore,
+    affordabilityScore,
+    highRiskFavourite,
     decisionScore,
     recommendationScore: decisionScore,
     comparedForecast: currentForecastScore
@@ -443,19 +491,185 @@ export function scoreCandidate(mall, { preferenceScore = 0, hasHistory = false, 
 }
 
 export function rankMalls(malls, preferenceByMall, options = {}) {
-  const { hasHistory = false, plannedMallId = null, currentDemand = null } = options;
+  const {
+    hasHistory = false,
+    plannedMallId = null,
+    currentDemand = null,
+    preferLowCrowding = false,
+    preferredMaxCost = null,
+    preferredMaxDistanceKm = null,
+    favouriteIds = null
+  } = options;
   const currentForecastScore = currentDemand?.forecast?.score ?? currentDemand?.score ?? null;
   return malls
     .map((mall) => scoreCandidate(mall, {
       preferenceScore: preferenceByMall.get(mall.id) || 0,
       hasHistory,
       plannedMallId,
-      currentForecastScore
+      currentForecastScore,
+      preferLowCrowding,
+      preferredMaxCost,
+      preferredMaxDistanceKm,
+      favouriteIds
     }))
     .sort((left, right) => (
       right.decisionScore - left.decisionScore
       || (Number(left.distanceKm) || 99) - (Number(right.distanceKm) || 99)
     ));
+}
+
+/** Lowest-risk visiting window from historical hourly patterns. */
+export function recommendedVisitingTime(hourlyRows, mallId, openingHours = null) {
+  const rows = (hourlyRows || []).filter((row) => Number(row.mallId) === Number(mallId));
+  if (!rows.length) {
+    return {
+      available: false,
+      label: 'Not enough data to recommend a time',
+      explanation: 'Historical app activity is too sparse for a defensible visiting window.',
+      confidence: 'low',
+      windowStartHour: null,
+      windowEndHour: null
+    };
+  }
+  const byHour = new Map();
+  for (const row of rows) {
+    const hour = Number(row.hour);
+    const prev = byHour.get(hour) || { scoreSum: 0, samples: 0, users: 0 };
+    const classed = classifyDemand({
+      searches: Number(row.searches) || 0,
+      views: Number(row.views) || 0,
+      navigationRequests: Number(row.navigationRequests) || 0,
+      favourites: Number(row.favourites) || 0
+    });
+    prev.scoreSum += classed.score * (Number(row.sampleDays) || 1);
+    prev.samples += Number(row.sampleDays) || 1;
+    prev.users += Number(row.uniqueUsers) || 0;
+    byHour.set(hour, prev);
+  }
+  const ranked = [...byHour.entries()]
+    .map(([hour, stats]) => ({
+      hour,
+      avgScore: stats.scoreSum / Math.max(1, stats.samples),
+      samples: stats.samples,
+      users: stats.users
+    }))
+    .filter((row) => row.samples >= 2)
+    .sort((a, b) => a.avgScore - b.avgScore || b.samples - a.samples);
+  if (!ranked.length) {
+    return {
+      available: false,
+      label: 'Not enough data to recommend a time',
+      explanation: 'Historical app activity is too sparse for a defensible visiting window.',
+      confidence: 'low',
+      windowStartHour: null,
+      windowEndHour: null
+    };
+  }
+  const best = ranked[0];
+  const openHour = parseOpeningHour(openingHours, 'open');
+  const closeHour = parseOpeningHour(openingHours, 'close');
+  let start = best.hour;
+  if (openHour != null && start < openHour) start = openHour;
+  if (closeHour != null && start >= closeHour) {
+    return {
+      available: false,
+      label: 'Not enough data to recommend a time',
+      explanation: 'Lowest historical crowding falls outside published opening hours.',
+      confidence: 'low',
+      windowStartHour: null,
+      windowEndHour: null
+    };
+  }
+  const end = Math.min(23, start + 2);
+  const confidence = best.samples >= 6 && best.users >= 10 ? 'high' : best.samples >= 3 ? 'medium' : 'low';
+  return {
+    available: true,
+    label: `Best time: ${formatClockHour(start)}–${formatClockHour(end)}`,
+    explanation: 'Lower predicted crowding based on historical app activity. Not a guarantee of empty bays.',
+    confidence,
+    windowStartHour: start,
+    windowEndHour: end,
+    historicalScore: Math.round(best.avgScore)
+  };
+}
+
+function parseOpeningHour(openingHours, which) {
+  if (!openingHours || /24\s*hours/i.test(openingHours)) return which === 'open' ? 0 : 24;
+  const match = String(openingHours).match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM).*?(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+  if (!match) return null;
+  const toHour = (hour, minute, meridiem) => {
+    let value = Number(hour) % 12;
+    if (/pm/i.test(meridiem)) value += 12;
+    if (/am/i.test(meridiem) && Number(hour) === 12) value = 0;
+    return value + (Number(minute) || 0) / 60;
+  };
+  return which === 'open'
+    ? Math.floor(toHour(match[1], match[2], match[3]))
+    : Math.ceil(toHour(match[4], match[5], match[6]));
+}
+
+function formatClockHour(hour) {
+  const h = ((Math.floor(hour) % 24) + 24) % 24;
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const twelve = h % 12 === 0 ? 12 : h % 12;
+  return `${twelve}:00 ${suffix}`;
+}
+
+/** Aggregate popularity across signed-in users only (excludes anonymous seed rows). */
+export async function loadPopularMalls({ limit = 12, days = 30 } = {}) {
+  const windowDays = Math.max(1, Math.min(90, Number(days) || 30));
+  const [rows] = await db.execute(
+    `SELECT m.id, m.name, m.city, m.address, m.latitude, m.longitude, m.opening_hours,
+        p.rate_description AS parking_rate, p.layout_description AS parking_layout,
+        COUNT(DISTINCT CASE WHEN i.interaction_type = 'view' THEN i.user_id END) AS distinctViewers,
+        COUNT(DISTINCT CASE WHEN i.interaction_type = 'search' THEN i.user_id END) AS distinctSearchers,
+        COUNT(DISTINCT CASE WHEN i.interaction_type = 'navigation' THEN i.user_id END) AS distinctNavigators,
+        COUNT(DISTINCT CASE WHEN i.interaction_type IN ('planning', 'arrival') THEN i.user_id END) AS distinctTrips,
+        COUNT(DISTINCT CASE WHEN i.interaction_type = 'favourite' THEN i.user_id END) AS distinctFavourites
+      FROM malls m
+      LEFT JOIN parking_facilities p ON p.mall_id = m.id AND p.status = 'active'
+      LEFT JOIN interaction_logs i
+        ON i.mall_id = m.id
+        AND i.user_id IS NOT NULL
+        AND i.created_at >= DATE_SUB(NOW(), INTERVAL ${windowDays} DAY)
+        AND i.interaction_type IN ('search', 'view', 'navigation', 'favourite', 'planning', 'arrival')
+      WHERE m.status = 'active'
+      GROUP BY m.id, m.name, m.city, m.address, m.latitude, m.longitude, m.opening_hours, p.rate_description, p.layout_description
+      HAVING (
+        COUNT(DISTINCT CASE WHEN i.interaction_type = 'view' THEN i.user_id END)
+        + COUNT(DISTINCT CASE WHEN i.interaction_type = 'search' THEN i.user_id END)
+        + COUNT(DISTINCT CASE WHEN i.interaction_type = 'navigation' THEN i.user_id END) * 2
+        + COUNT(DISTINCT CASE WHEN i.interaction_type IN ('planning', 'arrival') THEN i.user_id END) * 3
+        + COUNT(DISTINCT CASE WHEN i.interaction_type = 'favourite' THEN i.user_id END) * 2
+      ) >= 2
+      ORDER BY (
+        COUNT(DISTINCT CASE WHEN i.interaction_type = 'view' THEN i.user_id END)
+        + COUNT(DISTINCT CASE WHEN i.interaction_type = 'search' THEN i.user_id END) * 1.5
+        + COUNT(DISTINCT CASE WHEN i.interaction_type = 'navigation' THEN i.user_id END) * 3
+        + COUNT(DISTINCT CASE WHEN i.interaction_type IN ('planning', 'arrival') THEN i.user_id END) * 4
+        + COUNT(DISTINCT CASE WHEN i.interaction_type = 'favourite' THEN i.user_id END) * 2.5
+      ) DESC, m.name ASC
+      LIMIT ${Math.max(1, Math.min(50, Number(limit) || 12))}`
+  );
+  return rows.map((row) => ({
+    id: Number(row.id),
+    name: row.name,
+    city: row.city,
+    address: row.address,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    opening_hours: row.opening_hours,
+    parking_rate: row.parking_rate,
+    parking_layout: row.parking_layout,
+    popularity: {
+      windowDays,
+      distinctViewers: Number(row.distinctViewers) || 0,
+      distinctSearchers: Number(row.distinctSearchers) || 0,
+      distinctNavigators: Number(row.distinctNavigators) || 0,
+      distinctTrips: Number(row.distinctTrips) || 0,
+      distinctFavourites: Number(row.distinctFavourites) || 0
+    }
+  }));
 }
 
 export async function loadDemandContext() {

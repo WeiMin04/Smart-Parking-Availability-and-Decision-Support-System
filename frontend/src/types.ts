@@ -5,7 +5,7 @@ export type AppView = 'home' | 'saved' | 'trips' | 'notifications' | 'profile' |
 export type TripStatus = 'PLANNING' | 'NAVIGATING' | 'ARRIVED' | 'CANCELLED' | string;
 export type ActiveStatus = 'active' | 'inactive' | string;
 export type UserRole = 'driver' | 'admin' | string;
-export type IconName = 'search' | 'pin' | 'car' | 'arrow' | 'clock' | 'spark' | 'bookmark' | 'close' | 'user' | 'bell' | 'check';
+export type IconName = 'search' | 'pin' | 'car' | 'arrow' | 'clock' | 'spark' | 'bookmark' | 'close' | 'user' | 'bell' | 'check' | 'help' | 'compare';
 
 export interface User {
   id: number;
@@ -14,6 +14,55 @@ export interface User {
   role?: UserRole;
   usualMallId?: number | null;
   usualMallName?: string | null;
+  preferredMaxCost?: number | null;
+  preferredMaxDistanceKm?: number | null;
+  preferLowCrowding?: boolean | number | null;
+}
+
+export interface StructuredRate {
+  available: boolean;
+  summary: string;
+  freshnessLabel?: string | null;
+  sourceName?: string | null;
+  lastVerifiedAt?: string | null;
+  confidenceStatus?: string | null;
+  legacyRate?: string | null;
+}
+
+export interface VisitingTime {
+  available: boolean;
+  label: string;
+  explanation: string;
+  confidence?: string;
+  windowStartHour?: number | null;
+  windowEndHour?: number | null;
+}
+
+export interface RouteMetrics {
+  available: boolean;
+  straightLineKm?: number | null;
+  routeDistanceKm?: number | null;
+  durationMinutes?: number | null;
+  durationInTrafficMinutes?: number | null;
+  distanceLabel?: string;
+  etaLabel?: string | null;
+  method?: string;
+  message?: string;
+}
+
+export interface CompareItem {
+  id: number;
+  name: string;
+  address: string;
+  city: string;
+  opening_hours?: string | null;
+  crowdingLabel?: string | null;
+  crowdingScore?: number | null;
+  structuredRate?: StructuredRate | null;
+  parking_rate?: string | null;
+  distanceKm?: number | null;
+  route?: RouteMetrics | null;
+  visitingTime?: VisitingTime | null;
 }
 
 export interface Session {
@@ -97,12 +146,25 @@ export interface Mall {
   parking?: ParkingLot[];
   parking_rate?: string | null;
   parking_layout?: string | null;
+  structuredRate?: StructuredRate | null;
+  visitingTime?: VisitingTime | null;
+  todayEventDetail?: { title: string; description?: string | null } | null;
   personalised?: boolean;
   decisionScore?: number;
   reasons?: string[];
   alternatives?: Mall[];
   situationNotes?: SituationNote[];
   isUsual?: boolean;
+  isFavourite?: boolean;
+  highRiskFavourite?: boolean;
+  popularity?: {
+    windowDays?: number;
+    distinctViewers?: number;
+    distinctSearchers?: number;
+    distinctNavigators?: number;
+    distinctTrips?: number;
+    distinctFavourites?: number;
+  };
 }
 
 export interface SituationNote {
