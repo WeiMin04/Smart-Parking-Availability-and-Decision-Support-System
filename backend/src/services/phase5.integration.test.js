@@ -4,7 +4,7 @@ import http from 'node:http';
 import express from 'express';
 import cors from 'cors';
 import { createRateLimiter } from '../middleware/rateLimit.js';
-import { computeDecisionScore, classifyByScore } from './demand.js';
+import { computeDecisionScore, classifyByScore, recommendedVisitingTime } from './demand.js';
 import { evaluateForecastChronological, runPdiSensitivityAnalysis } from './evaluation.js';
 
 async function withServer(app, fn) {
@@ -94,4 +94,31 @@ test('5.5 Reproducible evaluation suite runs end-to-end without errors', () => {
   const forecastEval = evaluateForecastChronological(series);
   assert.equal(forecastEval.sufficient, true);
   assert.ok(forecastEval.models.parkwise_blended.mae != null);
+});
+
+test('C3/D2 3-way recommendation baseline comparison: non-personalised vs preference-only vs hybrid', () => {
+  const candidates = [
+    { id: 1, demandScore: 15, forecastScore: 18, distanceKm: 1.5, preferenceScore: 10 },
+    { id: 2, demandScore: 45, forecastScore: 48, distanceKm: 2.0, preferenceScore: 95 },
+    { id: 3, demandScore: 80, forecastScore: 82, distanceKm: 4.0, preferenceScore: 30 }
+  ];
+  const nonPersonalised = [...candidates].sort(
+    (a, b) => computeDecisionScore({ ...b, preferenceScore: 0, coldStart: true })
+      - computeDecisionScore({ ...a, preferenceScore: 0, coldStart: true })
+  );
+  const preferenceOnly = [...candidates].sort((a, b) => b.preferenceScore - a.preferenceScore);
+  const hybrid = [...candidates].sort(
+    (a, b) => computeDecisionScore({ ...b, coldStart: false })
+      - computeDecisionScore({ ...a, coldStart: false })
+  );
+
+  assert.equal(nonPersonalised[0].id, 1, 'non-personalised picks quietest nearest lot');
+  assert.equal(preferenceOnly[0].id, 2, 'preference-only picks highest affinity lot');
+  assert.equal(hybrid[hybrid.length - 1].id, 3, 'hybrid keeps high-crowding distant lot last');
+});
+
+test('C6/D3 recommendedVisitingTime handles missing hours and sparse history honestly', () => {
+  const res = recommendedVisitingTime([], 999, null);
+  assert.equal(res.available, false);
+  assert.match(res.label, /not enough|unavailable|insufficient|history/i);
 });

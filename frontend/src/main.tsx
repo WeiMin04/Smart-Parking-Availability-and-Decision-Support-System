@@ -1896,6 +1896,10 @@ function App() {
           setCompareDuration(minutes);
           openCompare(minutes);
         }}
+        onRemove={(id) => {
+          setCompareIds((current) => current.filter((item) => item !== id));
+          setCompareItems((current) => current.filter((item) => item.id !== id));
+        }}
         onClose={() => setCompareOpen(false)}
       />
     )}

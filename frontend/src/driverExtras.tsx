@@ -99,6 +99,7 @@ export function CompareModal({
   error,
   durationMinutes,
   onDurationChange,
+  onRemove,
   onClose
 }: {
   items: CompareItem[];
@@ -106,6 +107,7 @@ export function CompareModal({
   error: string;
   durationMinutes: number;
   onDurationChange: (minutes: number) => void;
+  onRemove?: (id: number) => void;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -171,6 +173,16 @@ export function CompareModal({
                 <p><b>Distance:</b> {item.distanceKm != null ? `Straight-line ${item.distanceKm} km` : 'Not available'}</p>
                 <p><b>ETA:</b> {item.route?.etaLabel || item.route?.message || 'Not available'}</p>
                 <p><b>Best time:</b> {item.visitingTime?.label || 'Not available'}</p>
+                {onRemove && (
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => onRemove(item.id)}
+                    aria-label={`Remove ${item.name} from comparison`}
+                  >
+                    Remove from compare
+                  </button>
+                )}
               </article>
             ))}
           </div>
