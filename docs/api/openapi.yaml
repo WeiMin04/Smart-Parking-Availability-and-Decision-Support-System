@@ -1,0 +1,154 @@
+openapi: 3.0.3
+info:
+  title: Parkwise Smart Parking Decision-Support API
+  version: 1.0.0
+  description: >
+    REST API for Parkwise. PDI (Parking Demand Index) is a behaviour-derived
+    crowding-risk estimate (0-100), not a live vacant-bay occupancy count.
+servers:
+  - url: http://localhost:4000/api
+    description: Local development server
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: Service healthy
+  /auth/register:
+    post:
+      summary: Register a new driver account
+      responses:
+        '201': { description: Account created }
+        '400': { description: Validation error }
+        '429': { description: Rate limit exceeded }
+  /auth/login:
+    post:
+      summary: Sign in and receive a JWT
+      responses:
+        '200': { description: Authenticated }
+        '401': { description: Invalid credentials }
+        '429': { description: Rate limit exceeded }
+  /auth/forgot-password:
+    post:
+      summary: Request a single-use expiring password reset token
+      responses:
+        '200': { description: Generic non-enumerating confirmation }
+        '429': { description: Rate limit exceeded }
+  /auth/reset-password:
+    post:
+      summary: Confirm password reset with single-use token and new password
+      responses:
+        '200': { description: Password updated }
+        '400': { description: Invalid, used, or expired token }
+        '429': { description: Rate limit exceeded }
+  /malls:
+    get:
+      summary: List car parks with PDI, forecast, structured rates, and optional distance
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: originLat
+          in: query
+          schema: { type: number }
+        - name: originLng
+          in: query
+          schema: { type: number }
+      responses:
+        '200': { description: Catalogue list }
+  /malls/compare:
+    get:
+      summary: Side-by-side comparison for 2 to 3 car parks including duration-based cost estimate
+      parameters:
+        - name: mallIds
+          in: query
+          required: true
+          schema: { type: string, example: "1,2,3" }
+        - name: durationMinutes
+          in: query
+          schema: { type: integer, default: 120, minimum: 1, maximum: 1440 }
+        - name: originLat
+          in: query
+          schema: { type: number }
+        - name: originLng
+          in: query
+          schema: { type: number }
+      responses:
+        '200': { description: Comparison payload }
+        '400': { description: Invalid selection count }
+  /malls/{id}:
+    get:
+      summary: Car park detail with PDI breakdown, forecast, rates, events, and situation notes
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Car park detail }
+        '404': { description: Not found }
+  /trips:
+    post:
+      summary: Create or atomically replace the signed-in user's active trip (transactional)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Trip planned }
+        '401': { description: Unauthorised }
+  /trips/{id}/navigate:
+    post:
+      summary: Transition a PLANNING trip to NAVIGATING
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Updated }
+        '409': { description: Invalid state transition }
+  /trips/{id}/arrive:
+    post:
+      summary: Transition an active trip to ARRIVED
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Updated }
+  /trips/{id}/cancel:
+    post:
+      summary: Cancel an active trip
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Updated }
+  /admin/summary:
+    get:
+      summary: Admin KPI summary with real vs synthetic activity breakdown
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: source
+          in: query
+          schema: { type: string, enum: [all, real, synthetic], default: all }
+      responses:
+        '200': { description: Admin summary }
+        '403': { description: Admin role required }

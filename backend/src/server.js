@@ -40,6 +40,14 @@ app.use(express.json({ limit: '100kb' }));
 const placesLimiter = createRateLimiter({ windowMs: 60_000, max: 30, keyPrefix: 'places', message: 'Too many map/route requests. Please wait a moment.' });
 const writeLimiter = createRateLimiter({ windowMs: 60_000, max: 60, keyPrefix: 'write', message: 'Too many requests. Please slow down.' });
 
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(self)');
+  next();
+});
+
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', authRoutes);
 app.use('/api/malls', mallRoutes);
