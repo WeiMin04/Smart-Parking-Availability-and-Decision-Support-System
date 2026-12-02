@@ -12,7 +12,7 @@ import tripRoutes from './routes/trips.js';
 import placeRoutes from './routes/places.js';
 import parkingRateRoutes from './routes/parkingRates.js';
 import { createRateLimiter } from './middleware/rateLimit.js';
-import { ensureAdminUser, ensureAppTables, ensureHistoricalDemandSamples, ensureMallCatalog, ensureParkingRateData, ensureTodayEvents } from './config/ensureSchema.js';
+import { runBootstrap } from './config/ensureSchema.js';
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env'), override: true });
 
@@ -63,12 +63,7 @@ app.use((error, _req, res, _next) => {
 });
 
 const port = process.env.PORT || 4000;
-ensureAppTables()
-  .then(() => ensureMallCatalog())
-  .then(() => ensureParkingRateData())
-  .then(() => ensureTodayEvents())
-  .then(() => ensureHistoricalDemandSamples())
-  .then(() => ensureAdminUser())
+runBootstrap()
   .then((admin) => app.listen(port, () => {
     console.log(`API listening on ${port}`);
     if (admin?.created) console.log(`Initial admin account created for ${admin.email}.`);

@@ -2,11 +2,21 @@ import { db } from '../config/db.js';
 
 export const CONFIDENCE_ORDER = { verified: 4, reported: 3, unverified: 2, expired: 1 };
 
+const KL_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** Normalises DATE columns (mysql2 Date objects, ISO timestamps, or YYYY-MM-DD) to a Kuala Lumpur calendar date. */
+export function dateOnly(value) {
+  if (value == null || value === '') return null;
+  if (!(value instanceof Date) && /^\d{4}-\d{2}-\d{2}$/.test(String(value))) return String(value);
+  const date = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(date.getTime()) ? null : KL_DATE.format(date);
+}
+
 export function formatMoney(amount, currency = 'MYR') {
   if (amount == null || amount === '') return null;
   const value = Number(amount);
   if (!Number.isFinite(value)) return null;
-  const rounded = Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/\.?0+$/, '');
+  const rounded = Number.isInteger(value) ? String(value) : value.toFixed(2);
   return currency === 'MYR' ? `RM${rounded}` : `${currency} ${rounded}`;
 }
 
@@ -53,9 +63,9 @@ export function mapRateRow(row, steps = []) {
     dailyMaxAmount: row.dailyMaxAmount != null ? Number(row.dailyMaxAmount) : (row.daily_max_amount != null ? Number(row.daily_max_amount) : null),
     currency: row.currency || 'MYR',
     rateDescriptionOriginal: row.rateDescriptionOriginal || row.rate_description_original || null,
-    validFrom: row.validFrom || row.valid_from || null,
-    validUntil: row.validUntil || row.valid_until || null,
-    lastVerifiedAt: row.lastVerifiedAt || row.last_verified_at || null,
+    validFrom: dateOnly(row.validFrom || row.valid_from),
+    validUntil: dateOnly(row.validUntil || row.valid_until),
+    lastVerifiedAt: dateOnly(row.lastVerifiedAt || row.last_verified_at),
     confidenceStatus: row.confidenceStatus || row.confidence_status || 'unverified',
     notes: row.notes || null,
     isActive: row.isActive != null ? Boolean(row.isActive) : Boolean(row.is_active ?? 1),
@@ -82,15 +92,17 @@ export function freshnessLabel(rate) {
   if (rate.confidenceStatus === 'expired') return 'Rate expired — confirm on site';
   if (rate.confidenceStatus === 'unverified') return 'Rate not verified';
   if (!rate.lastVerifiedAt) return rate.confidenceStatus === 'verified' ? 'Verified (date not recorded)' : 'Rate not verified';
-  return `${rate.confidenceStatus === 'verified' ? 'Verified' : 'Reported'} ${rate.lastVerifiedAt}`;
+  return `${rate.confidenceStatus === 'verified' ? 'Verified' : 'Reported'} ${dateOnly(rate.lastVerifiedAt) || 'date not recorded'}`;
 }
 
 export function isRateCurrent(rate, today = new Date()) {
   if (!rate || rate.isActive === false) return false;
   if (rate.confidenceStatus === 'expired') return false;
-  const day = today.toISOString().slice(0, 10);
-  if (rate.validFrom && String(rate.validFrom).slice(0, 10) > day) return false;
-  if (rate.validUntil && String(rate.validUntil).slice(0, 10) < day) return false;
+  const day = dateOnly(today);
+  const from = dateOnly(rate.validFrom);
+  const until = dateOnly(rate.validUntil);
+  if (from && from > day) return false;
+  if (until && until < day) return false;
   return true;
 }
 
@@ -112,6 +124,67 @@ export function isRateStaleForReview(rate, maxAgeDays = 90, now = new Date()) {
   if (Number.isNaN(verified.getTime())) return true;
   const ageDays = (now.getTime() - verified.getTime()) / 86400000;
   return ageDays > maxAgeDays;
+}
+
+/**
+ * Prices stepped tariffs. A bounded first step (from hour 0) is a block charge for
+ * that whole period ("RM4 first 4 hours"); a one-hour later step is charged once;
+ * an open-ended step is charged per started hour. Multi-hour later steps, fractional
+ * boundaries, gaps, or durations beyond the last bounded step are treated as
+ * ambiguous/incomplete rather than guessed.
+ */
+export function costFromSteps(steps, billableHours) {
+  const ordered = [...steps]
+    .map((step) => ({
+      from: Number(step.fromHour),
+      to: step.toHour == null ? null : Number(step.toHour),
+      amount: Number(step.amount),
+      order: Number(step.stepOrder ?? 0)
+    }))
+    .sort((a, b) => a.order - b.order || a.from - b.from);
+  if (ordered[0].from !== 0) return { error: 'Rate steps do not start at hour 0.' };
+  let amount = 0;
+  const parts = [];
+  for (const [index, step] of ordered.entries()) {
+    const isLast = index === ordered.length - 1;
+    if (!Number.isFinite(step.amount) || step.amount < 0) return { error: 'A rate step amount is missing.' };
+    if (!Number.isInteger(step.from) || (step.to != null && !Number.isInteger(step.to))) {
+      return { error: 'Rate steps use part-hour boundaries that cannot be priced reliably.' };
+    }
+    if (index > 0 && step.from !== ordered[index - 1].to) return { error: 'Rate steps have a gap or overlap.' };
+    if (step.to == null && !isLast) return { error: 'Only the last rate step may be open-ended.' };
+    if (billableHours <= step.from) break;
+    if (index === 0 && step.to != null) {
+      amount += step.amount;
+      parts.push(`first ${step.to}h block`);
+    } else if (step.to == null) {
+      const hours = billableHours - step.from;
+      amount += hours * step.amount;
+      parts.push(`${hours} extra hour(s)`);
+    } else if (step.to - step.from === 1) {
+      amount += step.amount;
+      parts.push(`hour ${step.to}`);
+    } else {
+      return { error: 'A multi-hour rate step is ambiguous (per hour or per block).' };
+    }
+    if (isLast && step.to != null && billableHours > step.to) {
+      return { error: `No published rate beyond ${step.to} hour(s) — cannot assume extra time is free.` };
+    }
+  }
+  return { amount, basis: `Stepped tariff: ${parts.join(' + ')}` };
+}
+
+/** Weekday/weekend in Asia/Kuala_Lumpur. Public holidays are not known to the system. */
+export function dayTypeFor(date = new Date()) {
+  const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'Asia/Kuala_Lumpur' }).format(date);
+  return weekday === 'Sat' || weekday === 'Sun' ? 'weekend' : 'weekday';
+}
+
+/** Picks the rate for the given day type; never applies a weekday-only rate on a weekend or vice versa. */
+export function selectRateForDay(rates = [], dayType = 'weekday') {
+  return rates.find((rate) => rate.dayType === dayType)
+    || rates.find((rate) => !rate.dayType || rate.dayType === 'all_days')
+    || null;
 }
 
 /**
@@ -152,6 +225,13 @@ export function estimateParkingCost(rate, durationMinutes, options = {}) {
     }
     amount = Number(rate.flatAmount);
     basis = `${rate.rateType} rate`;
+  } else if (Array.isArray(rate.steps) && rate.steps.length) {
+    const stepped = costFromSteps(rate.steps, billableHours);
+    if (stepped.error) {
+      return { available: false, amount: null, formatted: null, reason: stepped.error, disclaimer };
+    }
+    amount = stepped.amount;
+    basis = stepped.basis;
   } else {
     const first = rate.firstHourAmount != null ? Number(rate.firstHourAmount) : null;
     const next = rate.subsequentHourAmount != null ? Number(rate.subsequentHourAmount) : null;

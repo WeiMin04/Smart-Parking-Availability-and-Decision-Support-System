@@ -1,6 +1,73 @@
 import React, { useEffect, useId, useRef } from 'react';
 import type { CompareItem, Mall, StructuredRate, VisitingTime } from './types';
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+// Dialogs can stack (trip conflict over mall details); only the topmost one handles keys.
+const openModals: HTMLElement[] = [];
+
+/**
+ * Modal dialog shell: moves focus inside on open, keeps Tab/Shift+Tab inside,
+ * closes on Escape, and returns focus to the element that opened it.
+ */
+export function ModalFrame({
+  labelledBy,
+  onClose,
+  children
+}: {
+  labelledBy: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const node = ref.current;
+    if (node) openModals.push(node);
+    const focusables = () => (node ? [...node.querySelectorAll<HTMLElement>(FOCUSABLE)] : []);
+    (focusables()[0] || node)?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (openModals[openModals.length - 1] !== node) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !node) return;
+      const items = focusables();
+      if (!items.length) {
+        event.preventDefault();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !node.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !node.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      const index = node ? openModals.lastIndexOf(node) : -1;
+      if (index >= 0) openModals.splice(index, 1);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
+
+  return (
+    <aside ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={labelledBy} tabIndex={-1}>
+      {children}
+    </aside>
+  );
+}
+
 export function SeeMoreList<T>({
   items,
   previewCount = 3,
@@ -110,13 +177,6 @@ export function CompareModal({
   onRemove?: (id: number) => void;
   onClose: () => void;
 }) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
   const durations = [
     { minutes: 60, label: '1 hr' },
     { minutes: 120, label: '2 hrs' },
@@ -126,7 +186,7 @@ export function CompareModal({
     { minutes: 600, label: '10 hrs' }
   ];
   return (
-    <aside className="modal" role="dialog" aria-modal="true" aria-labelledby="compare-title">
+    <ModalFrame labelledBy="compare-title" onClose={onClose}>
       <div className="detail-panel compare-panel">
         <button className="dialog-close" onClick={onClose} aria-label="Close comparison">×</button>
         <p className="overline">COMPARE</p>
@@ -188,25 +248,16 @@ export function CompareModal({
           </div>
         )}
       </div>
-    </aside>
+    </ModalFrame>
   );
 }
 
 export function UserGuideModal({ onClose }: { onClose: () => void }) {
   const titleId = useId();
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    closeRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
   return (
-    <aside className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <ModalFrame labelledBy={titleId} onClose={onClose}>
       <div className="detail-panel user-guide-panel">
-        <button ref={closeRef} className="dialog-close" onClick={onClose} aria-label="Close user guide">×</button>
+        <button className="dialog-close" onClick={onClose} aria-label="Close user guide">×</button>
         <p className="overline">USER GUIDE</p>
         <h2 id={titleId}>How to use Parkwise</h2>
         <ol className="user-guide-list">
@@ -222,7 +273,7 @@ export function UserGuideModal({ onClose }: { onClose: () => void }) {
         </ol>
         <p className="rate-footnote">Google road traffic and Parkwise crowding risk are separate signals.</p>
       </div>
-    </aside>
+    </ModalFrame>
   );
 }
 

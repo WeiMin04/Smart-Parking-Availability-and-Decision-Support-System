@@ -9,6 +9,7 @@ import {
   forecastsForMall,
   loadDemandContext,
   loadPopularMalls,
+  resolvePopularSource,
   rankMalls,
   recommendedVisitingTime,
   recommendationText,
@@ -23,7 +24,7 @@ import {
   groupSituationNotes,
   mapSituationRow
 } from '../services/situation.js';
-import { displayRateBundle, estimateParkingCost, ratesForMallIds } from '../services/parkingRates.js';
+import { dayTypeFor, displayRateBundle, estimateParkingCost, ratesForMallIds, selectRateForDay } from '../services/parkingRates.js';
 import { computeRouteMetrics } from '../services/routeEta.js';
 import { eventTodayForMall } from '../services/events.js';
 
@@ -313,13 +314,17 @@ router.get('/for-you', requireAuth, async (req, res, next) => {
 router.get('/popular', attachOptionalUser, async (req, res, next) => {
   try {
     const limit = Math.max(1, Math.min(30, Number(req.query.limit) || 12));
-    const popular = await loadPopularMalls({ limit, days: 30 });
+    const source = resolvePopularSource(req.query.source);
+    const popular = await loadPopularMalls({ limit, days: 30, source });
     const context = await loadDemandContext();
     const notes = await loadSituationNotes();
     const withScores = await attachRateBundles(withDemand(popular, context));
+    const isDemo = source !== 'real';
     res.json({
       windowDays: 30,
-      label: 'Popular Parking',
+      dataSource: source,
+      isDemo,
+      label: isDemo ? 'Popular Parking (includes demo data)' : 'Popular Parking',
       items: attachSituationNotes(withScores, notes),
       previewLimit: 3
     });
@@ -353,9 +358,21 @@ router.get('/compare', attachOptionalUser, async (req, res, next) => {
       ? Math.round(rawDuration)
       : 120;
     const items = [];
+    const now = new Date();
+    const dayType = dayTypeFor(now);
     for (const mall of withScores) {
       const visitingTime = recommendedVisitingTime(context.hourly, mall.id, mall.opening_hours);
-      const estimatedCost = estimateParkingCost(mall.structuredRate?.primary || null, durationMinutes);
+      const rateForToday = selectRateForDay(mall.rateBundle?.rates || [], dayType);
+      const estimatedCost = rateForToday
+        ? estimateParkingCost(rateForToday, durationMinutes, { asOfDate: now, dayType })
+        : {
+          available: false,
+          amount: null,
+          formatted: null,
+          reason: mall.rateBundle?.rates?.length
+            ? `No structured ${dayType} rate is recorded for this car park.`
+            : 'No structured rate available — only a free-text description exists.'
+        };
       let route = null;
       if (origin) {
         route = await computeRouteMetrics(

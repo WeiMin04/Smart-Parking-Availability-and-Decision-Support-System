@@ -1,0 +1,92 @@
+Parkwise verification command log — 2026-12-02T16:34:32Z — commit ea5191d + uncommitted working tree
+MySQL 8.4.5 at 127.0.0.1:3306; Node v22.12.0
+
+$ cd backend && npm test
+# tests 83
+# suites 0
+# pass 83
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 255.832208
+
+$ cd backend && npm run test:integration   (disposable database parkwise_itest, dropped afterwards)
+ok 1 - Popular Parking (DB): real-only by default; synthetic seed rows and repeated single-user actions do not rank
+ok 2 - Popular Parking (HTTP): ?source=synthetic is ignored without DEMO_MODE and labelled when DEMO_MODE=true
+ok 3 - Trips: 6 simultaneous creations by one user for the same mall create exactly one active trip
+ok 4 - Trips: simultaneous creations by one user for different malls (no replace) -> one 201, others 409
+ok 5 - Trips: simultaneous creations by different users do not block or overwrite each other
+ok 6 - Trips: concurrent replace=true requests leave exactly one active trip and cancel the rest
+ok 7 - Trips: a failure after cancelling the old trip rolls back, so the user keeps the previous active trip
+ok 8 - Trips: repeated concurrent arrival is idempotent (one ARRIVED transition, one arrival log)
+ok 9 - Trips: repeated concurrent cancellation is idempotent (one CANCELLED transition, one cancel log)
+ok 10 - Trips: invalid state transitions are rejected and another user cannot touch the trip
+ok 11 - Privacy: favourites, trip history and personalisation are isolated per user
+ok 12 - Authorisation: admin endpoints require an admin token on the server
+ok 13 - Password reset: generic response for known/unknown email; raw token never returned; only hash stored
+ok 14 - Password reset: invalid, expired, valid, reused and concurrent tokens; brute force hits 429
+ok 15 - Compare (HTTP): duration cost uses the structured stepped tariff end-to-end; missing rates stay unavailable
+# tests 15
+# pass 15
+# fail 0
+# duration_ms 2841.420792
+
+$ cd frontend && npm run typecheck
+exit 0
+
+$ cd frontend && npm run build
+dist/index.html                   1.18 kB │ gzip:  0.62 kB
+dist/assets/index-zPzqqoL5.css   48.46 kB │ gzip: 10.64 kB
+dist/assets/index-D26pN44F.js   265.92 kB │ gzip: 77.36 kB
+✓ built in 409ms
+
+$ cd backend && node scripts/run-evaluation-report.js   (forecast + cost sections; controlled synthetic fixture)
+{
+ "chronologicalForecastEvaluation": {
+  "sufficient": true,
+  "sampleSize": 20,
+  "trainSize": 14,
+  "testSize": 6,
+  "dateRange": {
+   "from": "2026-11-01T10:00:00.000Z",
+   "to": "2026-11-29T20:00:00.000Z"
+  },
+  "models": {
+   "parkwise_blended": {
+    "mae": 10.27,
+    "rmse": 11.2,
+    "categoryAccuracy": 0.83,
+    "highRiskPrecision": 1,
+    "highRiskRecall": 1,
+    "highRiskF1": 1
+   },
+   "persistence": {
+    "mae": 25.67,
+    "rmse": 27.99,
+    "categoryAccuracy": 0.33,
+    "highRiskPrecision": 0.67,
+    "highRiskRecall": 0.5,
+    "highRiskF1": 0.57
+   },
+   "seasonal_average": {
+    "mae": 0,
+    "rmse": 0,
+    "categoryAccuracy": 1,
+    "highRiskPrecision": 1,
+    "highRiskRecall": 1,
+    "highRiskF1": 1
+   }
+  }
+ },
+ "durationCostBoundaryChecks": {
+  "min59": "RM4",
+  "min60": "RM4",
+  "min61": "RM6",
+  "min600_capped": "RM12"
+ }
+}
+
+$ cd e2e && E2E_EMAIL=… E2E_PASSWORD=… node browser.e2e.mjs   (backend on disposable clone parkwise_e2e; frontend Vite dev server)
+Google Chrome 158.0.8127.89 (headless, playwright-core) started 2026-12-02T16:32:55.188Z
+final run totals {"pass":54,"fail":0,"observed":5}
+first run (before UI fixes, fewer checks): {"pass":35,"fail":7,"observed":5}

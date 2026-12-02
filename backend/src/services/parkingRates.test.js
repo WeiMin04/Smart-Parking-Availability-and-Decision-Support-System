@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { freshnessLabel, mapRateRow, summariseRate, validateRateBody } from './parkingRates.js';
+import { dateOnly, freshnessLabel, isRateCurrent, mapRateRow, summariseRate, validateRateBody } from './parkingRates.js';
 import { recommendedVisitingTime } from './demand.js';
 import { straightLineDistanceKm } from './routeEta.js';
 
@@ -71,4 +71,24 @@ test('recommended visiting time picks a quieter historical hour', () => {
 test('straight-line distance is labelled separately from ETA', () => {
   const km = straightLineDistanceKm({ latitude: 3.139, longitude: 101.6869 }, { latitude: 3.149, longitude: 101.7133 });
   assert.ok(km > 0);
+});
+
+test('rate dates: DATE columns render as Kuala Lumpur calendar dates, not Date.toString()', () => {
+  const mysqlDate = new Date('2026-10-31T16:00:00.000Z'); // DATE 2026-11-01 read in a UTC+8 process
+  assert.equal(dateOnly(mysqlDate), '2026-11-01');
+  assert.equal(dateOnly('2026-10-31T16:00:00.000Z'), '2026-11-01');
+  assert.equal(dateOnly('2026-11-01'), '2026-11-01');
+  assert.equal(dateOnly(null), null);
+  assert.equal(dateOnly('not a date'), null);
+  const mapped = mapRateRow({ id: 1, confidence_status: 'verified', last_verified_at: mysqlDate, first_hour_amount: 2 });
+  assert.equal(mapped.lastVerifiedAt, '2026-11-01');
+  assert.equal(mapped.freshnessLabel, 'Verified 2026-11-01');
+});
+
+test('rate dates: validity windows compare calendar dates (a Date valid_from no longer hides a current rate)', () => {
+  const asOf = new Date('2026-12-02T04:00:00Z');
+  assert.equal(isRateCurrent({ validFrom: new Date('2026-10-31T16:00:00Z') }, asOf), true);
+  assert.equal(isRateCurrent({ validFrom: '2026-12-03' }, asOf), false);
+  assert.equal(isRateCurrent({ validUntil: '2026-12-01' }, asOf), false);
+  assert.equal(isRateCurrent({ validUntil: new Date('2026-12-01T16:00:00Z') }, asOf), true, 'valid until 2 Dec (KL) is still current on 2 Dec');
 });

@@ -4,6 +4,16 @@ import { mallCatalog } from './mallCatalog.js';
 import { mallEventCatalog } from './mallEvents.js';
 import { ensureCuratedParkingRates } from '../services/parkingRates.js';
 
+/** Startup schema upgrade + idempotent seeding, in the order the API server runs it. */
+export async function runBootstrap() {
+  await ensureAppTables();
+  await ensureMallCatalog();
+  await ensureParkingRateData();
+  await ensureTodayEvents();
+  await ensureHistoricalDemandSamples();
+  return ensureAdminUser();
+}
+
 export async function ensureAdminUser() {
   const email = (process.env.ADMIN_EMAIL || 'admin@parkwise.local').toLowerCase();
   const password = process.env.ADMIN_PASSWORD || '';
@@ -96,6 +106,7 @@ export async function ensureAppTables() {
   )`);
   await db.execute(`ALTER TABLE interaction_logs
     MODIFY interaction_type ENUM('search', 'view', 'navigation', 'favourite', 'planning', 'arrival', 'trip_cancelled') NOT NULL`);
+  await db.execute('CREATE INDEX idx_interaction_user_time ON interaction_logs (user_id, created_at)').catch(() => {});
   await db.execute(`CREATE TABLE IF NOT EXISTS mall_events (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     mall_id BIGINT UNSIGNED NOT NULL,

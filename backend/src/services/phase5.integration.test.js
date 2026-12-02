@@ -4,7 +4,14 @@ import http from 'node:http';
 import express from 'express';
 import cors from 'cors';
 import { createRateLimiter } from '../middleware/rateLimit.js';
-import { computeDecisionScore, classifyByScore, recommendedVisitingTime } from './demand.js';
+import {
+  DECISION_WEIGHTS,
+  classifyByScore,
+  computeDecisionScore,
+  decisionScoreBreakdown,
+  rankMalls,
+  recommendedVisitingTime
+} from './demand.js';
 import { evaluateForecastChronological, runPdiSensitivityAnalysis } from './evaluation.js';
 
 async function withServer(app, fn) {
@@ -58,23 +65,86 @@ test('5.1 HTTP integration: rate limiter returns 429 with standard headers over 
   });
 });
 
-test('5.3 Multi-user scenario: different user profiles produce different rankings while cold-start stays sensible', () => {
-  // Two candidate lots: Lot A is quieter; Lot B is busier but preferred by User B's personal history.
-  const lotA = { demandScore: 20, forecastScore: 22, distanceKm: 2.0 };
-  const lotB = { demandScore: 55, forecastScore: 58, distanceKm: 2.0 };
+function candidate(id, { score, forecast, distanceKm, intentQuality = 0, firstHour = null }) {
+  return {
+    id,
+    distanceKm,
+    demand: {
+      ...classifyByScore(score),
+      forecast: { ...classifyByScore(forecast), method: 'historical_hour' },
+      funnel: { intentQuality }
+    },
+    rateBundle: firstHour == null ? null : { primary: { firstHourAmount: firstHour } }
+  };
+}
 
-  // Cold-start user (no personal preference history) -> prefers quieter Lot A.
-  const coldA = computeDecisionScore({ ...lotA, preferenceScore: 0, coldStart: true });
-  const coldB = computeDecisionScore({ ...lotB, preferenceScore: 0, coldStart: true });
-  assert.ok(coldA > coldB, 'cold-start user should prefer quieter lot');
+const CANDIDATES = [
+  candidate(1, { score: 20, forecast: 22, distanceKm: 2.0, firstHour: 3 }),
+  candidate(2, { score: 55, forecast: 58, distanceKm: 2.0, firstHour: 4 }),
+  candidate(3, { score: 80, forecast: 82, distanceKm: 6.0, firstHour: 6 })
+];
 
-  // User with strong personal affinity for Lot B gets higher score for Lot B than cold-start.
-  const prefB = computeDecisionScore({ ...lotB, preferenceScore: 95, coldStart: false });
-  assert.ok(prefB > coldB, 'personal affinity should boost preferred lot score');
+test('5.3 Multi-user: different preference/history contexts produce different rankings; cold start is sensible', () => {
+  const newUser = rankMalls(CANDIDATES, new Map(), { hasHistory: false });
+  const userA = rankMalls(CANDIDATES, new Map([[1, 60]]), { hasHistory: true, preferLowCrowding: true });
+  const userB = rankMalls(CANDIDATES, new Map([[2, 100]]), {
+    hasHistory: true,
+    favouriteIds: new Set([2]),
+    plannedMallId: 2
+  });
 
-  // Risk classification remains shared and independent of user preference.
-  assert.equal(classifyByScore(lotA.demandScore).level, 'low');
-  assert.equal(classifyByScore(lotB.demandScore).level, 'moderate');
+  assert.equal(newUser[0].id, 1, 'cold start ranks the quietest nearby lot first');
+  assert.equal(newUser[0].scoreBreakdown.mode, 'coldStart');
+  assert.equal(userA[0].id, 1);
+  assert.equal(userB[0].id, 2, 'saved + planned lot rises for user B');
+  assert.notDeepEqual(userA.map((m) => m.id), userB.map((m) => m.id));
+
+  // Shared PDI stays the same regardless of who is asking.
+  const pdi = (list, id) => list.find((m) => m.id === id).demand.score;
+  assert.equal(pdi(userA, 2), pdi(userB, 2));
+});
+
+test('5.3 Identical contexts produce identical rankings (no hidden per-user state in the ranker)', () => {
+  const prefs = new Map([[2, 40]]);
+  const first = rankMalls(CANDIDATES, prefs, { hasHistory: true });
+  const second = rankMalls(CANDIDATES, new Map(prefs), { hasHistory: true });
+  assert.deepEqual(first.map((m) => [m.id, m.decisionScore]), second.map((m) => [m.id, m.decisionScore]));
+});
+
+test('D2 decision score breakdown: contributions sum to the score and use the documented weights', () => {
+  const breakdown = decisionScoreBreakdown({
+    forecastScore: 30,
+    preferenceScore: 80,
+    intentQuality: 40,
+    tripMatch: 70,
+    distanceScore: 75,
+    affordabilityScore: 60,
+    hasHistory: true,
+    preferLowCrowding: true
+  });
+  assert.equal(breakdown.mode, 'personalised');
+  assert.deepEqual(breakdown.weights, DECISION_WEIGHTS.personalised);
+  const sum = Object.values(breakdown.contributions).reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(sum - breakdown.total) <= 0.5, 'rounded total matches contribution sum');
+  assert.equal(breakdown.contributions.quiet, 19.6);
+  assert.equal(breakdown.contributions.preference, 17.6);
+  assert.equal(computeDecisionScore({
+    forecastScore: 30, preferenceScore: 80, intentQuality: 40, tripMatch: 70,
+    distanceScore: 75, affordabilityScore: 60, hasHistory: true, preferLowCrowding: true
+  }), breakdown.total);
+});
+
+test('D2 missing distance stays neutral (50, weight kept); a genuine 0 distance score is not replaced by 50', () => {
+  const missing = decisionScoreBreakdown({ forecastScore: 20, distanceScore: null, hasHistory: false });
+  assert.equal(missing.inputs.distance, 50);
+  assert.equal(missing.weights.distance, 0.15, 'weight is not redistributed');
+
+  const far = decisionScoreBreakdown({ forecastScore: 20, distanceScore: 0, hasHistory: false });
+  assert.equal(far.inputs.distance, 0);
+  assert.ok(far.total < missing.total, 'a lot 8+ km away scores below an unknown-distance lot');
+
+  const overBudget = decisionScoreBreakdown({ forecastScore: 20, affordabilityScore: 0, hasHistory: false });
+  assert.equal(overBudget.inputs.affordability, 0);
 });
 
 test('5.5 Reproducible evaluation suite runs end-to-end without errors', () => {
@@ -96,25 +166,18 @@ test('5.5 Reproducible evaluation suite runs end-to-end without errors', () => {
   assert.ok(forecastEval.models.parkwise_blended.mae != null);
 });
 
-test('C3/D2 3-way recommendation baseline comparison: non-personalised vs preference-only vs hybrid', () => {
-  const candidates = [
-    { id: 1, demandScore: 15, forecastScore: 18, distanceKm: 1.5, preferenceScore: 10 },
-    { id: 2, demandScore: 45, forecastScore: 48, distanceKm: 2.0, preferenceScore: 95 },
-    { id: 3, demandScore: 80, forecastScore: 82, distanceKm: 4.0, preferenceScore: 30 }
-  ];
-  const nonPersonalised = [...candidates].sort(
-    (a, b) => computeDecisionScore({ ...b, preferenceScore: 0, coldStart: true })
-      - computeDecisionScore({ ...a, preferenceScore: 0, coldStart: true })
-  );
-  const preferenceOnly = [...candidates].sort((a, b) => b.preferenceScore - a.preferenceScore);
-  const hybrid = [...candidates].sort(
-    (a, b) => computeDecisionScore({ ...b, coldStart: false })
-      - computeDecisionScore({ ...a, coldStart: false })
-  );
+test('C3/D2 functional 3-way ranking comparison (not a quality evaluation): non-personalised vs preference-only vs hybrid', () => {
+  const preferences = new Map([[1, 10], [2, 95], [3, 30]]);
+  const nonPersonalised = rankMalls(CANDIDATES, new Map(), { hasHistory: false }).map((m) => m.id);
+  const preferenceOnly = [...CANDIDATES]
+    .sort((a, b) => (preferences.get(b.id) || 0) - (preferences.get(a.id) || 0))
+    .map((m) => m.id);
+  const hybrid = rankMalls(CANDIDATES, preferences, { hasHistory: true }).map((m) => m.id);
 
-  assert.equal(nonPersonalised[0].id, 1, 'non-personalised picks quietest nearest lot');
-  assert.equal(preferenceOnly[0].id, 2, 'preference-only picks highest affinity lot');
-  assert.equal(hybrid[hybrid.length - 1].id, 3, 'hybrid keeps high-crowding distant lot last');
+  assert.deepEqual(nonPersonalised, [1, 2, 3]);
+  assert.deepEqual(preferenceOnly, [2, 3, 1]);
+  assert.equal(hybrid[hybrid.length - 1], 3, 'hybrid still demotes the very-high-risk, distant lot');
+  assert.notDeepEqual(hybrid, preferenceOnly, 'hybrid is not preference-only');
 });
 
 test('C6/D3 recommendedVisitingTime handles missing hours and sparse history honestly', () => {

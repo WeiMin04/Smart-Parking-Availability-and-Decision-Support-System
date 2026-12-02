@@ -2,7 +2,7 @@
   "name": "smart-parking-api",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "node --watch src/server.js", "start": "node src/server.js", "test": "node --test" },
+  "scripts": { "dev": "node --watch src/server.js", "start": "node src/server.js", "test": "node --test", "test:integration": "node --test --test-concurrency=1 integration/*.itest.js", "verify:migrations": "node scripts/verify-migrations.js" },
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",

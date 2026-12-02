@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AdminApp } from './admin';
 import { apiFetch, errorMessage, readJson } from './api';
-import { CompareModal, CompareTray, NearbyPlacePopup, RateProvenance, SeeMoreList, UserGuideModal, VisitingTimeBlock } from './driverExtras';
+import { CompareModal, CompareTray, ModalFrame, NearbyPlacePopup, RateProvenance, SeeMoreList, UserGuideModal, VisitingTimeBlock } from './driverExtras';
 import { GoogleTrafficMap, type MapPlacePick } from './googleMap';
 import { mapsDirectionsUrl, mapsNearbyParkingUrl, mapsPlaceUrl, openMaps } from './maps';
 import type { AuthMode, AppView, CompareItem, DemandLevel, IconName, Mall, MapPlace, NearbyParkingPlace, NotificationItem, Session, SituationNote, Trip, User } from './types';
@@ -70,17 +70,6 @@ const FEATURED_MALL_NAMES = [
   '1 Utama Parking'
 ];
 const EXPLORE_PREVIEW = 3;
-const sampleMalls: Mall[] = [
-  { id: 1, name: 'Sunway Pyramid Indoor Parking', city: 'Bandar Sunway', address: '3 Jalan PJS 11/15, Bandar Sunway', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 28, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 46, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } },
-  { id: 2, name: 'Sunway Pyramid Outdoor Parking', city: 'Bandar Sunway', address: 'Persiaran Lagoon, Bandar Sunway', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 16, level: 'low', label: 'Low crowding risk', forecast: { score: 22, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } },
-  { id: 3, name: 'Sunway Lagoon Parking', city: 'Bandar Sunway', address: '3 Jalan PJS 11/11, Bandar Sunway', opening_hours: '10:00 AM - 8:00 PM', demand: { score: 65, level: 'high', label: 'High crowding risk', forecast: { score: 78, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
-  { id: 4, name: 'Sunway Geo Avenue Parking', city: 'Bandar Sunway', address: 'Persiaran Tasik Selatan, Bandar Sunway', opening_hours: '8:00 AM - 12:00 AM', demand: { score: 42, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 61, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
-  { id: 5, name: 'Sunway Square Mall Parking', city: 'Bandar Sunway', address: 'Jalan Lagoon Selatan, Bandar Sunway', opening_hours: '10:00 AM - 10:00 PM', demand: { score: 38, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 55, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } },
-  { id: 6, name: 'Sunway Medical Centre Parking', city: 'Bandar Sunway', address: '5 Jalan Lagoon Selatan, Bandar Sunway', opening_hours: '24 hours', demand: { score: 54, level: 'high', label: 'High crowding risk', forecast: { score: 70, level: 'high', label: 'High crowding risk', horizonHours: 1 } } },
-  { id: 7, name: 'Sunway University Parking', city: 'Bandar Sunway', address: '5 Jalan Universiti, Bandar Sunway', opening_hours: '7:00 AM - 11:00 PM', demand: { score: 12, level: 'low', label: 'Low crowding risk', forecast: { score: 18, level: 'low', label: 'Low crowding risk', horizonHours: 1 } } },
-  { id: 8, name: 'Monash University Parking', city: 'Bandar Sunway', address: 'Jalan Lagoon Selatan, Bandar Sunway', opening_hours: '7:00 AM - 11:00 PM', demand: { score: 22, level: 'low', label: 'Low crowding risk', forecast: { score: 34, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } },
-  { id: 9, name: 'Sunway BRT Parking', city: 'Bandar Sunway', address: 'Sunway-Setia Jaya BRT, Persiaran Kewajipan, Bandar Sunway', opening_hours: '5:30 AM - 12:00 AM', demand: { score: 31, level: 'moderate', label: 'Moderate crowding risk', forecast: { score: 44, level: 'moderate', label: 'Moderate crowding risk', horizonHours: 1 } } }
-];
 
 const icon = (name: IconName, size = 20) => {
   const paths: Record<IconName, React.ReactNode> = {
@@ -309,7 +298,7 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode
   }
 
   return (
-    <aside className="modal" role="dialog" aria-modal="true" aria-labelledby="auth-dialog-title">
+    <ModalFrame labelledBy="auth-dialog-title" onClose={onClose}>
       <div className="detail-panel auth-panel">
         <button className="dialog-close" onClick={onClose} aria-label="Close sign in">{icon('close', 20)}</button>
         <span className="auth-icon">{icon('user', 22)}</span>
@@ -356,7 +345,7 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode
           <button type="button" className="text-link forgot-back" onClick={() => onModeChange('login')}>Back to sign in</button>
         )}
       </div>
-    </aside>
+    </ModalFrame>
   );
 }
 
@@ -885,7 +874,8 @@ function TripHistoryPage({ token, onOpen }: { token: string | null; onOpen: (id:
 }
 
 function App() {
-  const [malls, setMalls] = useState<Mall[]>(sampleMalls);
+  const [malls, setMalls] = useState<Mall[]>([]);
+  const [mallsError, setMallsError] = useState('');
   const [searchHits, setSearchHits] = useState<Mall[] | null>(null);
   const [searchedPlace, setSearchedPlace] = useState<MapPlace | null>(null);
   const [googleParking, setGoogleParking] = useState<NearbyParkingPlace[]>([]);
@@ -915,6 +905,7 @@ function App() {
   );
   const [forYou, setForYou] = useState({ personalised: false, recommendations: [] as Mall[], hasMore: false });
   const [popularMalls, setPopularMalls] = useState<Mall[]>([]);
+  const [popularIsDemo, setPopularIsDemo] = useState(false);
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [compareNames, setCompareNames] = useState<Record<number, string>>({});
   const [compareOpen, setCompareOpen] = useState(false);
@@ -1002,7 +993,15 @@ function App() {
       return;
     }
     setLoading(true);
-    apiFetch('/malls', {}, token).then(r => r.ok ? r.json() as Promise<Mall[]> : Promise.reject()).then(setMalls).catch(() => setNotice('Showing sample mall data while the API is unavailable.')).finally(() => setLoading(false));
+    setMallsError('');
+    apiFetch('/malls', {}, token)
+      .then(r => r.ok ? r.json() as Promise<Mall[]> : Promise.reject(new Error('Car parks could not be loaded.')))
+      .then(setMalls)
+      .catch(err => {
+        setMalls([]);
+        setMallsError(`${errorMessage(err, 'Car parks could not be loaded.')} Crowding risk is not shown rather than guessed — try again shortly.`);
+      })
+      .finally(() => setLoading(false));
     apiFetch('/saved', {}, token).then(r => r.ok ? r.json() : []).then(list => {
       const mallsList = Array.isArray(list) ? list as Mall[] : [];
       setSavedMalls(mallsList);
@@ -1017,6 +1016,7 @@ function App() {
     }).catch(() => {});
     apiFetch('/malls/popular?limit=12', {}, token).then(r => r.ok ? r.json() : null).then(data => {
       if (Array.isArray(data?.items)) setPopularMalls(data.items);
+      setPopularIsDemo(Boolean(data?.isDemo));
     }).catch(() => {});
     apiFetch('/trips/active', {}, token).then(r => r.ok ? r.json() : null).then(data => {
       setActiveTrip(data?.trip || null);
@@ -1584,7 +1584,11 @@ function App() {
         {popularMalls.length > 0 && (
           <section className="for-you-section" id="popular-parking">
             <div className="section-heading"><div><p className="overline">POPULAR PARKING</p><h2>Busy across drivers</h2></div></div>
-            <p className="cold-start">Aggregate signed-in activity over 30 days — not your personal favourites.</p>
+            <p className="cold-start">
+              {popularIsDemo
+                ? 'Demo mode: includes synthetic demonstration activity, not only real drivers.'
+                : 'Aggregate signed-in activity over 30 days — not your personal favourites.'}
+            </p>
             <div className="for-you-grid">
               <SeeMoreList
                 items={popularMalls}
@@ -1663,7 +1667,8 @@ function App() {
               : `Showing ${exploreMalls.length} of ${malls.length}`}</p>
           </div>
           <div className="mall-grid">{exploreMalls.map(mall => <MallCard key={mall.id} mall={mall} saved={savedIds.includes(mall.id)} usual={mall.id === pinnedUsualId} compared={compareIds.includes(mall.id)} onToggleSaved={toggleSaved} onOpen={openMall} onCompare={toggleCompare} />)}</div>
-          {!loading && !filteredMalls.length && <div className="empty-state">No car parks match “{query}”. Try KLCC, Pavilion, Mid Valley, or Pyramid.</div>}
+          {!loading && mallsError && <div className="empty-state" role="alert">{mallsError}</div>}
+          {!loading && !mallsError && !filteredMalls.length && <div className="empty-state">No car parks match “{query}”. Try KLCC, Pavilion, Mid Valley, or Pyramid.</div>}
           {!loading && !searchingNow && malls.length > EXPLORE_PREVIEW && (
             <div className="explore-more">
               <p>The rest of the directory stays behind search so this page stays easy to scan.</p>
@@ -1712,7 +1717,7 @@ function App() {
     <footer><a className="brand" href="#home" onClick={() => goTo('home')}><span>{icon('car', 20)}</span>Parkwise</a><p>Smart parking decision support for better mall visits.</p><span>© 2026 Parkwise</span></footer>
     {pageLoading && <PageLoader destination={pendingView} />}
     {selected && (
-      <aside className="modal" role="dialog" aria-modal="true" aria-labelledby="mall-dialog-title">
+      <ModalFrame labelledBy="mall-dialog-title" onClose={() => { setSelected(null); setShowMoreDetails(false); setShowAlternatives(false); setTripFeedback(null); }}>
         <div className="detail-panel">
           <button className="dialog-close" onClick={() => { setSelected(null); setShowMoreDetails(false); setShowAlternatives(false); setTripFeedback(null); }} aria-label="Close details">{icon('close', 20)}</button>
           <span className={demandClass(selected.demand.level)}><i/> {selected.demand.label}</span>
@@ -1862,10 +1867,10 @@ function App() {
             </div>
           )}
         </div>
-      </aside>
+      </ModalFrame>
     )}
     {tripConflict && (
-      <aside className="modal" role="dialog" aria-modal="true" aria-labelledby="trip-conflict-title">
+      <ModalFrame labelledBy="trip-conflict-title" onClose={() => setTripConflict(null)}>
         <div className="detail-panel auth-panel">
           <button className="dialog-close" onClick={() => setTripConflict(null)} aria-label="Close">{icon('close', 20)}</button>
           <p className="overline">ACTIVE TRIP</p>
@@ -1876,13 +1881,13 @@ function App() {
             <button type="button" className="dialog-save" onClick={() => planTrip(tripConflict.mallId, true)}>Cancel and plan this mall instead</button>
           </div>
         </div>
-      </aside>
+      </ModalFrame>
     )}
     {authMode && <AuthDialog mode={authMode} onModeChange={setAuthMode} onClose={() => setAuthMode(null)} onSuccess={handleAuthSuccess} />}
     <CompareTray
       ids={compareIds}
       names={compareNames}
-      onOpen={openCompare}
+      onOpen={() => openCompare()}
       onClear={() => setCompareIds([])}
       onRemove={(id) => setCompareIds((current) => current.filter((item) => item !== id))}
     />

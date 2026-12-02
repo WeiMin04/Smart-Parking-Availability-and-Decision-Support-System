@@ -13,7 +13,8 @@ export const db = mysql.createPool({
   port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
+  // TEST_DB_NAME lets integration tests and migration checks target a disposable database.
+  database: process.env.TEST_DB_NAME || process.env.DB_NAME,
   timezone: '+08:00',
   waitForConnections: true,
   connectionLimit: 10

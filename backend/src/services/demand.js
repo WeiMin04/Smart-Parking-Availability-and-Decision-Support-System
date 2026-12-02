@@ -260,7 +260,22 @@ export function scalePreference(preferenceScore) {
   return Math.max(0, Math.min(100, Number(preferenceScore) || 0));
 }
 
-export function computeDecisionScore({
+export const DECISION_WEIGHTS = {
+  personalised: { quiet: 0.28, preference: 0.22, intent: 0.16, trip: 0.12, distance: 0.1, affordability: 0.07, crowdingBoost: 0.05 },
+  coldStart: { quiet: 0.55, preference: 0, intent: 0.15, trip: 0, distance: 0.15, affordability: 0.1, crowdingBoost: 0.05 }
+};
+
+function boundedScore(value, fallback) {
+  if (value == null || value === '') return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : fallback;
+}
+
+/**
+ * Per-factor contributions (0-100 inputs x weight). Unknown distance/affordability
+ * stay neutral at 50 with their original weight; weights are not redistributed.
+ */
+export function decisionScoreBreakdown({
   forecastScore = 0,
   preferenceScore = 0,
   intentQuality = 0,
@@ -270,25 +285,26 @@ export function computeDecisionScore({
   hasHistory = true,
   preferLowCrowding = false
 }) {
-  const quiet = 100 - (Number(forecastScore) || 0);
-  const preference = scalePreference(preferenceScore);
-  const intent = Math.max(0, Math.min(100, Number(intentQuality) || 0));
-  const trip = Math.max(0, Math.min(100, Number(tripMatch) || 0));
-  const distance = Math.max(0, Math.min(100, Number(distanceScore) || 50));
-  const affordability = Math.max(0, Math.min(100, Number(affordabilityScore) || 50));
-  const crowdingBoost = preferLowCrowding ? quiet : 50;
-  if (!hasHistory) {
-    return Math.round(0.55 * quiet + 0.15 * intent + 0.15 * distance + 0.1 * affordability + 0.05 * crowdingBoost);
-  }
-  return Math.round(
-    0.28 * quiet
-    + 0.22 * preference
-    + 0.16 * intent
-    + 0.12 * trip
-    + 0.1 * distance
-    + 0.07 * affordability
-    + 0.05 * crowdingBoost
-  );
+  const quiet = 100 - boundedScore(forecastScore, 0);
+  const inputs = {
+    quiet,
+    preference: scalePreference(preferenceScore),
+    intent: boundedScore(intentQuality, 0),
+    trip: boundedScore(tripMatch, 0),
+    distance: boundedScore(distanceScore, 50),
+    affordability: boundedScore(affordabilityScore, 50),
+    crowdingBoost: preferLowCrowding ? quiet : 50
+  };
+  const mode = hasHistory ? 'personalised' : 'coldStart';
+  const weights = DECISION_WEIGHTS[mode];
+  const raw = Object.entries(weights).map(([factor, weight]) => [factor, inputs[factor] * weight]);
+  const contributions = Object.fromEntries(raw.map(([factor, value]) => [factor, Math.round(value * 100) / 100]));
+  const total = Math.round(raw.reduce((sum, [, value]) => sum + value, 0));
+  return { mode, inputs, weights, contributions, total };
+}
+
+export function computeDecisionScore(options) {
+  return decisionScoreBreakdown(options).total;
 }
 
 export function averageTwoHourCounts(hourlyRows, mallId, weekday, hour) {
@@ -468,7 +484,7 @@ export function scoreCandidate(mall, {
   }
   const affordabilityScore = affordabilityScoreFromRate(mall.rateBundle, preferredMaxCost);
   const highRiskFavourite = isFavourite && levelRank(mall.demand?.level) >= 2;
-  const decisionScore = computeDecisionScore({
+  const scoreBreakdown = decisionScoreBreakdown({
     forecastScore,
     preferenceScore: boostedPreference,
     intentQuality: mall.demand.funnel?.intentQuality || 0,
@@ -478,12 +494,14 @@ export function scoreCandidate(mall, {
     hasHistory: hasHistory || Boolean(isFavourite),
     preferLowCrowding
   });
+  const decisionScore = scoreBreakdown.total;
   return {
     ...mall,
     preferenceScore: boostedPreference,
     distanceScore,
     affordabilityScore,
     highRiskFavourite,
+    scoreBreakdown,
     decisionScore,
     recommendationScore: decisionScore,
     comparedForecast: currentForecastScore
@@ -615,61 +633,140 @@ function formatClockHour(hour) {
   return `${twelve}:00 ${suffix}`;
 }
 
-/** Aggregate popularity across signed-in users only (excludes anonymous seed rows). */
-export async function loadPopularMalls({ limit = 12, days = 30 } = {}) {
+const POPULARITY_FIELD_BY_TYPE = {
+  view: 'distinctViewers',
+  search: 'distinctSearchers',
+  navigation: 'distinctNavigators',
+  planning: 'distinctTrips',
+  arrival: 'distinctTrips',
+  favourite: 'distinctFavourites'
+};
+// Ranking weights favour intent (trips, navigation) over passive browsing.
+export const POPULARITY_RANK_WEIGHTS = {
+  distinctViewers: 1,
+  distinctSearchers: 1.5,
+  distinctNavigators: 3,
+  distinctTrips: 4,
+  distinctFavourites: 2.5
+};
+// A lot must reach this many weighted distinct-user signals to be listed at all.
+const POPULARITY_ELIGIBILITY_WEIGHTS = {
+  distinctViewers: 1,
+  distinctSearchers: 1,
+  distinctNavigators: 2,
+  distinctTrips: 3,
+  distinctFavourites: 2
+};
+export const POPULARITY_MIN_ELIGIBILITY = 2;
+// One person's mix of actions must never list a lot on its own (and would reveal that person's activity).
+export const POPULARITY_MIN_DISTINCT_USERS = 2;
+
+/**
+ * Production Popular Parking uses genuine signed-in activity only. Synthetic/demo
+ * rows are included only when DEMO_MODE is enabled and the caller explicitly asks.
+ */
+export function resolvePopularSource(requested, demoModeEnabled = process.env.DEMO_MODE === 'true') {
+  const value = String(requested || 'real').toLowerCase();
+  if (!demoModeEnabled) return 'real';
+  return ['real', 'synthetic', 'all'].includes(value) ? value : 'real';
+}
+
+function emptyPopularity() {
+  return { distinctViewers: 0, distinctSearchers: 0, distinctNavigators: 0, distinctTrips: 0, distinctFavourites: 0 };
+}
+
+function weightedPopularity(counts, weights) {
+  return Object.entries(weights).reduce((sum, [field, weight]) => sum + (counts[field] || 0) * weight, 0);
+}
+
+/**
+ * Counts each user at most once per (mall, signal group). Anonymous rows have no
+ * identity, so they are only accepted for synthetic/demo data where each row is a
+ * labelled pseudo-user; real anonymous rows cannot be de-duplicated and are skipped.
+ */
+export function aggregatePopularity(events = [], { source = 'real' } = {}) {
+  const allowedSources = source === 'all' ? new Set(['real', 'synthetic']) : new Set([source]);
+  const seen = new Set();
+  const byMall = new Map();
+  const usersByMall = new Map();
+  for (const event of events) {
+    const dataSource = event.dataSource || event.data_source || 'real';
+    if (!allowedSources.has(dataSource)) continue;
+    const field = POPULARITY_FIELD_BY_TYPE[event.type || event.interaction_type];
+    if (!field) continue;
+    const userId = event.userId ?? event.user_id;
+    if (userId == null && dataSource !== 'synthetic') continue;
+    const userKey = userId != null ? `u:${userId}` : `demo:${event.id}`;
+    const mallId = Number(event.mallId ?? event.mall_id);
+    const key = `${mallId}|${field}|${userKey}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const row = byMall.get(mallId) || emptyPopularity();
+    row[field] += 1;
+    byMall.set(mallId, row);
+    const users = usersByMall.get(mallId) || new Set();
+    users.add(userKey);
+    usersByMall.set(mallId, users);
+  }
+  for (const [mallId, row] of byMall) row.distinctUsers = usersByMall.get(mallId).size;
+  return byMall;
+}
+
+export function rankPopularity(byMall, { limit = 12 } = {}) {
+  return [...byMall.entries()]
+    .map(([mallId, counts]) => ({
+      mallId,
+      counts,
+      score: weightedPopularity(counts, POPULARITY_RANK_WEIGHTS),
+      eligibility: weightedPopularity(counts, POPULARITY_ELIGIBILITY_WEIGHTS)
+    }))
+    .filter((row) => row.eligibility >= POPULARITY_MIN_ELIGIBILITY && (row.counts.distinctUsers || 0) >= POPULARITY_MIN_DISTINCT_USERS)
+    .sort((a, b) => b.score - a.score || a.mallId - b.mallId)
+    .slice(0, Math.max(1, Math.min(50, Number(limit) || 12)));
+}
+
+export async function loadPopularMalls({ limit = 12, days = 30, source = 'real' } = {}) {
   const windowDays = Math.max(1, Math.min(90, Number(days) || 30));
-  const [rows] = await db.execute(
+  const sources = source === 'all' ? ['real', 'synthetic'] : [source === 'synthetic' ? 'synthetic' : 'real'];
+  const placeholders = sources.map(() => '?').join(', ');
+  const [events] = await db.execute(
+    `SELECT id, mall_id AS mallId, user_id AS userId, interaction_type AS type, data_source AS dataSource
+      FROM interaction_logs
+      WHERE created_at >= DATE_SUB(NOW(), INTERVAL ${windowDays} DAY)
+        AND interaction_type IN ('search', 'view', 'navigation', 'favourite', 'planning', 'arrival')
+        AND data_source IN (${placeholders})
+        AND (user_id IS NOT NULL OR data_source = 'synthetic')`,
+    sources
+  );
+  const ranked = rankPopularity(aggregatePopularity(events, { source }), { limit });
+  if (!ranked.length) return [];
+  const ids = ranked.map((row) => row.mallId);
+  const [malls] = await db.execute(
     `SELECT m.id, m.name, m.city, m.address, m.latitude, m.longitude, m.opening_hours,
-        p.rate_description AS parking_rate, p.layout_description AS parking_layout,
-        COUNT(DISTINCT CASE WHEN i.interaction_type = 'view' THEN i.user_id END) AS distinctViewers,
-        COUNT(DISTINCT CASE WHEN i.interaction_type = 'search' THEN i.user_id END) AS distinctSearchers,
-        COUNT(DISTINCT CASE WHEN i.interaction_type = 'navigation' THEN i.user_id END) AS distinctNavigators,
-        COUNT(DISTINCT CASE WHEN i.interaction_type IN ('planning', 'arrival') THEN i.user_id END) AS distinctTrips,
-        COUNT(DISTINCT CASE WHEN i.interaction_type = 'favourite' THEN i.user_id END) AS distinctFavourites
+        p.rate_description AS parking_rate, p.layout_description AS parking_layout
       FROM malls m
       LEFT JOIN parking_facilities p ON p.mall_id = m.id AND p.status = 'active'
-      LEFT JOIN interaction_logs i
-        ON i.mall_id = m.id
-        AND i.user_id IS NOT NULL
-        AND i.created_at >= DATE_SUB(NOW(), INTERVAL ${windowDays} DAY)
-        AND i.interaction_type IN ('search', 'view', 'navigation', 'favourite', 'planning', 'arrival')
-      WHERE m.status = 'active'
-      GROUP BY m.id, m.name, m.city, m.address, m.latitude, m.longitude, m.opening_hours, p.rate_description, p.layout_description
-      HAVING (
-        COUNT(DISTINCT CASE WHEN i.interaction_type = 'view' THEN i.user_id END)
-        + COUNT(DISTINCT CASE WHEN i.interaction_type = 'search' THEN i.user_id END)
-        + COUNT(DISTINCT CASE WHEN i.interaction_type = 'navigation' THEN i.user_id END) * 2
-        + COUNT(DISTINCT CASE WHEN i.interaction_type IN ('planning', 'arrival') THEN i.user_id END) * 3
-        + COUNT(DISTINCT CASE WHEN i.interaction_type = 'favourite' THEN i.user_id END) * 2
-      ) >= 2
-      ORDER BY (
-        COUNT(DISTINCT CASE WHEN i.interaction_type = 'view' THEN i.user_id END)
-        + COUNT(DISTINCT CASE WHEN i.interaction_type = 'search' THEN i.user_id END) * 1.5
-        + COUNT(DISTINCT CASE WHEN i.interaction_type = 'navigation' THEN i.user_id END) * 3
-        + COUNT(DISTINCT CASE WHEN i.interaction_type IN ('planning', 'arrival') THEN i.user_id END) * 4
-        + COUNT(DISTINCT CASE WHEN i.interaction_type = 'favourite' THEN i.user_id END) * 2.5
-      ) DESC, m.name ASC
-      LIMIT ${Math.max(1, Math.min(50, Number(limit) || 12))}`
+      WHERE m.status = 'active' AND m.id IN (${ids.map(() => '?').join(', ')})`,
+    ids
   );
-  return rows.map((row) => ({
-    id: Number(row.id),
-    name: row.name,
-    city: row.city,
-    address: row.address,
-    latitude: row.latitude,
-    longitude: row.longitude,
-    opening_hours: row.opening_hours,
-    parking_rate: row.parking_rate,
-    parking_layout: row.parking_layout,
-    popularity: {
-      windowDays,
-      distinctViewers: Number(row.distinctViewers) || 0,
-      distinctSearchers: Number(row.distinctSearchers) || 0,
-      distinctNavigators: Number(row.distinctNavigators) || 0,
-      distinctTrips: Number(row.distinctTrips) || 0,
-      distinctFavourites: Number(row.distinctFavourites) || 0
-    }
-  }));
+  const byId = new Map(malls.map((row) => [Number(row.id), row]));
+  return ranked
+    .filter((row) => byId.has(row.mallId))
+    .map((row) => {
+      const mall = byId.get(row.mallId);
+      return {
+        id: Number(mall.id),
+        name: mall.name,
+        city: mall.city,
+        address: mall.address,
+        latitude: mall.latitude,
+        longitude: mall.longitude,
+        opening_hours: mall.opening_hours,
+        parking_rate: mall.parking_rate,
+        parking_layout: mall.parking_layout,
+        popularity: { windowDays, dataSource: source, score: row.score, ...row.counts }
+      };
+    });
 }
 
 export async function loadDemandContext() {
