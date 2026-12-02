@@ -918,6 +918,7 @@ function App() {
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [compareNames, setCompareNames] = useState<Record<number, string>>({});
   const [compareOpen, setCompareOpen] = useState(false);
+  const [compareDuration, setCompareDuration] = useState(120);
   const [compareItems, setCompareItems] = useState<CompareItem[]>([]);
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareError, setCompareError] = useState('');
@@ -1072,13 +1073,17 @@ function App() {
     });
   }
 
-  async function openCompare() {
+  async function openCompare(durationOverride?: number) {
     if (compareIds.length < 2) return setNotice('Select at least 2 car parks to compare.');
+    const duration = durationOverride ?? compareDuration;
     setCompareOpen(true);
     setCompareLoading(true);
     setCompareError('');
     try {
-      const params = new URLSearchParams({ mallIds: compareIds.join(',') });
+      const params = new URLSearchParams({
+        mallIds: compareIds.join(','),
+        durationMinutes: String(duration)
+      });
       if (userOrigin) {
         params.set('originLat', String(userOrigin.latitude));
         params.set('originLng', String(userOrigin.longitude));
@@ -1886,6 +1891,11 @@ function App() {
         items={compareItems}
         loading={compareLoading}
         error={compareError}
+        durationMinutes={compareDuration}
+        onDurationChange={(minutes) => {
+          setCompareDuration(minutes);
+          openCompare(minutes);
+        }}
         onClose={() => setCompareOpen(false)}
       />
     )}

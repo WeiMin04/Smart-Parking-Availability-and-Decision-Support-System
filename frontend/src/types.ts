@@ -50,6 +50,20 @@ export interface RouteMetrics {
   message?: string;
 }
 
+export interface EstimatedCost {
+  available: boolean;
+  amount: number | null;
+  formatted: string | null;
+  currency?: string;
+  billableHours?: number;
+  durationMinutes?: number;
+  basis?: string;
+  capApplied?: boolean;
+  verified?: boolean;
+  disclaimer?: string;
+  reason?: string;
+}
+
 export interface CompareItem {
   id: number;
   name: string;
@@ -59,6 +73,7 @@ export interface CompareItem {
   crowdingLabel?: string | null;
   crowdingScore?: number | null;
   structuredRate?: StructuredRate | null;
+  estimatedCost?: EstimatedCost | null;
   parking_rate?: string | null;
   distanceKm?: number | null;
   route?: RouteMetrics | null;

@@ -143,8 +143,14 @@ function useAdminLoad(token: string | null | undefined, loader: () => Promise<Lo
 }
 
 function DashboardPage({ token, onOpenMall, onGo }: { token: string | null; onOpenMall: (id: number) => void; onGo: (view: AdminView) => void }) {
-  const { data, error, reload } = useAdminLoad(token, () => adminRequest('/admin/summary', token), []);
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'real' | 'synthetic'>('all');
+  const { data, error, reload } = useAdminLoad(
+    token,
+    () => adminRequest(`/admin/summary?source=${sourceFilter}`, token),
+    [sourceFilter]
+  );
   const kpis = data?.kpis || {};
+  const breakdown = data?.dataSourceBreakdown || {};
   const cards = [
     ['Users', kpis.totalUsers],
     ['Malls', kpis.totalMalls],
@@ -162,9 +168,26 @@ function DashboardPage({ token, onOpenMall, onGo }: { token: string | null; onOp
           <p className="overline">OPERATOR OVERVIEW</p>
           <h2>What is happening in the decision-support system?</h2>
         </div>
-        <RefreshButton onClick={reload} />
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <label htmlFor="admin-source-filter" style={{ fontSize: '0.85rem' }}>Data source:</label>
+          <select
+            id="admin-source-filter"
+            value={sourceFilter}
+            onChange={(event) => setSourceFilter(event.target.value as 'all' | 'real' | 'synthetic')}
+          >
+            <option value="all">All (Real + Synthetic)</option>
+            <option value="real">Real only</option>
+            <option value="synthetic">Synthetic / demo only</option>
+          </select>
+          <RefreshButton onClick={reload} />
+        </div>
       </header>
       <p className="admin-disclaimer">{data?.disclaimer || 'Crowding-risk estimate from unique app users, time decay, and trip pressure. Not live occupancy.'}</p>
+      {data && (
+        <p className="admin-disclaimer">
+          <b>Activity provenance:</b> Real interactions: {breakdown.real1h ?? 0} (1h) / {breakdown.realTotal ?? 0} (all time) · Synthetic demo samples: {breakdown.synthetic1h ?? 0} (1h) / {breakdown.syntheticTotal ?? 0} (all time).
+        </p>
+      )}
       {error && <p className="auth-error" role="alert">{error}</p>}
       {!data && !error && <p className="cold-start">Loading dashboard…</p>}
       {data && <>

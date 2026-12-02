@@ -97,13 +97,32 @@ export function CompareModal({
   items,
   loading,
   error,
+  durationMinutes,
+  onDurationChange,
   onClose
 }: {
   items: CompareItem[];
   loading: boolean;
   error: string;
+  durationMinutes: number;
+  onDurationChange: (minutes: number) => void;
   onClose: () => void;
 }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const durations = [
+    { minutes: 60, label: '1 hr' },
+    { minutes: 120, label: '2 hrs' },
+    { minutes: 180, label: '3 hrs' },
+    { minutes: 240, label: '4 hrs' },
+    { minutes: 360, label: '6 hrs' },
+    { minutes: 600, label: '10 hrs' }
+  ];
   return (
     <aside className="modal" role="dialog" aria-modal="true" aria-labelledby="compare-title">
       <div className="detail-panel compare-panel">
@@ -111,8 +130,20 @@ export function CompareModal({
         <p className="overline">COMPARE</p>
         <h2 id="compare-title">Side-by-side car parks</h2>
         <p className="settings-lead">Crowding risk is a behaviour estimate, not vacant-bay count. Missing values stay “Not available”.</p>
+        <div className="compare-duration" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', marginBottom: '1rem' }}>
+          <label htmlFor="compare-duration-select"><b>Intended stay:</b></label>
+          <select
+            id="compare-duration-select"
+            value={durationMinutes}
+            onChange={(event) => onDurationChange(Number(event.target.value))}
+          >
+            {durations.map((option) => (
+              <option key={option.minutes} value={option.minutes}>{option.label}</option>
+            ))}
+          </select>
+        </div>
         {loading && <p className="empty-state">Loading comparison…</p>}
-        {error && <p className="form-error">{error}</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
         {!loading && !error && (
           <div className="compare-grid">
             {items.map((item) => (
@@ -120,6 +151,20 @@ export function CompareModal({
                 <h3>{item.name}</h3>
                 <p>{item.address}, {item.city}</p>
                 <p><b>Crowding risk:</b> {item.crowdingLabel || 'Not available'}{item.crowdingScore != null ? ` (${item.crowdingScore}/100)` : ''}</p>
+                <p>
+                  <b>Estimated cost ({Math.round(durationMinutes / 60)}h):</b>{' '}
+                  {item.estimatedCost?.available
+                    ? `${item.estimatedCost.formatted} (${item.estimatedCost.basis})`
+                    : 'Not available'}
+                </p>
+                {item.estimatedCost?.available && (
+                  <p className="rate-footnote">
+                    {item.estimatedCost.verified ? 'Verified rate' : 'Unverified rate'} — {item.estimatedCost.disclaimer}
+                  </p>
+                )}
+                {item.estimatedCost && !item.estimatedCost.available && item.estimatedCost.reason && (
+                  <p className="rate-footnote">{item.estimatedCost.reason}</p>
+                )}
                 <p><b>Rate:</b> {item.structuredRate?.summary || item.parking_rate || 'Not available'}</p>
                 <p className="rate-footnote">{item.structuredRate?.freshnessLabel || 'Rate source not available'}</p>
                 <p><b>Hours:</b> {item.opening_hours || 'Not available'}</p>
