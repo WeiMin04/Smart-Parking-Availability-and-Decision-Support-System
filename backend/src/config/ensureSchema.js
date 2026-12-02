@@ -6,18 +6,23 @@ import { ensureCuratedParkingRates } from '../services/parkingRates.js';
 
 export async function ensureAdminUser() {
   const email = (process.env.ADMIN_EMAIL || 'admin@parkwise.local').toLowerCase();
-  const password = process.env.ADMIN_PASSWORD || 'ParkwiseAdmin1';
-  const passwordHash = await bcrypt.hash(password, 12);
-  const [existing] = await db.execute('SELECT id FROM users WHERE email = ?', [email]);
+  const password = process.env.ADMIN_PASSWORD || '';
+  const [existing] = await db.execute('SELECT id, role FROM users WHERE email = ?', [email]);
   if (existing[0]) {
-    await db.execute("UPDATE users SET role = 'admin', password_hash = ? WHERE id = ?", [passwordHash, existing[0].id]);
-    return { created: false, email, password };
+    if (existing[0].role !== 'admin') {
+      await db.execute("UPDATE users SET role = 'admin' WHERE id = ?", [existing[0].id]);
+    }
+    return { created: false, email };
   }
+  if (!password || password.length < 8) {
+    return { created: false, skipped: true };
+  }
+  const passwordHash = await bcrypt.hash(password, 12);
   await db.execute(
     'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)',
     ['Parkwise Admin', email, passwordHash, 'admin']
   );
-  return { created: true, email, password };
+  return { created: true, email };
 }
 
 export async function ensureMallCatalog() {
@@ -110,6 +115,17 @@ export async function ensureAppTables() {
   await db.execute('ALTER TABLE malls ADD COLUMN latitude DECIMAL(10,7) NULL').catch(() => {});
   await db.execute('ALTER TABLE malls ADD COLUMN longitude DECIMAL(10,7) NULL').catch(() => {});
   await db.execute("ALTER TABLE malls ADD COLUMN status ENUM('active', 'inactive') NOT NULL DEFAULT 'active'").catch(() => {});
+  await db.execute(`CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    used_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_reset_token_hash (token_hash),
+    INDEX idx_reset_user_expires (user_id, expires_at)
+  )`);
+  await db.execute('ALTER TABLE password_reset_tokens ADD CONSTRAINT fk_reset_token_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE').catch(() => {});
   await ensureCuratedParkingRates();
   await db.execute(`CREATE TABLE IF NOT EXISTS situation_reports (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -130,6 +146,11 @@ export async function ensureAppTables() {
   await db.execute('ALTER TABLE mall_events ADD CONSTRAINT fk_event_mall FOREIGN KEY (mall_id) REFERENCES malls(id) ON DELETE CASCADE').catch(() => {});
   await db.execute('ALTER TABLE saved_malls ADD CONSTRAINT fk_saved_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE').catch(() => {});
   await db.execute('ALTER TABLE saved_malls ADD CONSTRAINT fk_saved_mall FOREIGN KEY (mall_id) REFERENCES malls(id) ON DELETE CASCADE').catch(() => {});
+  // Phase 2.2: separate real user activity from synthetic/demo samples.
+  await db.execute("ALTER TABLE interaction_logs ADD COLUMN data_source ENUM('real', 'synthetic') NOT NULL DEFAULT 'real'").catch(() => {});
+  await db.execute("ALTER TABLE trip_plans ADD COLUMN data_source ENUM('real', 'synthetic') NOT NULL DEFAULT 'real'").catch(() => {});
+  await db.execute('CREATE INDEX idx_interaction_logs_source_created ON interaction_logs (data_source, created_at)').catch(() => {});
+  await db.execute('CREATE INDEX idx_trip_plans_source_status ON trip_plans (data_source, status)').catch(() => {});
 }
 
 function sampleIntensity(name, hour, weekday) {
@@ -142,18 +163,24 @@ function sampleIntensity(name, hour, weekday) {
 export async function ensureHistoricalDemandSamples() {
   const [malls] = await db.execute('SELECT id, name FROM malls');
   if (!malls.length) return;
+  // Backfill any previously seeded anonymous historical rows as synthetic.
+  await db.execute(
+    `UPDATE interaction_logs
+     SET data_source = 'synthetic'
+     WHERE user_id IS NULL AND data_source = 'real' AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
+  ).catch(() => {});
   const [[{ evening }]] = await db.execute(
     `SELECT COUNT(*) evening FROM interaction_logs
-     WHERE user_id IS NULL AND HOUR(created_at) IN (19, 21)
+     WHERE data_source = 'synthetic' AND HOUR(created_at) IN (19, 21)
        AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
   );
   const [[{ covered }]] = await db.execute(
     `SELECT COUNT(DISTINCT mall_id) covered FROM interaction_logs
-     WHERE user_id IS NULL AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
+     WHERE data_source = 'synthetic' AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
   );
   if (Number(evening) >= 80 && Number(covered) >= malls.length) return;
   await db.execute(
-    `DELETE FROM interaction_logs WHERE user_id IS NULL AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
+    `DELETE FROM interaction_logs WHERE data_source = 'synthetic' AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
   );
   const types = ['search', 'view', 'view', 'navigation', 'favourite', 'planning'];
   const rows = [];
@@ -165,16 +192,16 @@ export async function ensureHistoricalDemandSamples() {
         for (let index = 0; index < count; index += 1) {
           const minute = String(10 + index).padStart(2, '0');
           const clock = `${String(hour).padStart(2, '0')}:${minute}:00`;
-          rows.push([null, mall.id, types[index % types.length], dayShift, clock]);
+          rows.push([null, mall.id, types[index % types.length], 'synthetic', dayShift, clock]);
         }
       }
     }
   }
   for (let offset = 0; offset < rows.length; offset += 80) {
     const chunk = rows.slice(offset, offset + 80);
-    const placeholders = chunk.map(() => '(?, ?, ?, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL ? DAY), ?))').join(', ');
+    const placeholders = chunk.map(() => '(?, ?, ?, ?, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL ? DAY), ?))').join(', ');
     await db.execute(
-      `INSERT INTO interaction_logs (user_id, mall_id, interaction_type, created_at) VALUES ${placeholders}`,
+      `INSERT INTO interaction_logs (user_id, mall_id, interaction_type, data_source, created_at) VALUES ${placeholders}`,
       chunk.flat()
     );
   }

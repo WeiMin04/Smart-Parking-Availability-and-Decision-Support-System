@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../config/db.js';
 import { attachOptionalUser, requireAuth } from '../middleware/auth.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
 import { findActiveTrip } from '../services/trips.js';
 import {
   alternativeReasons,
@@ -22,11 +23,14 @@ import {
   groupSituationNotes,
   mapSituationRow
 } from '../services/situation.js';
-import { displayRateBundle, ratesForMallIds } from '../services/parkingRates.js';
+import { displayRateBundle, estimateParkingCost, ratesForMallIds } from '../services/parkingRates.js';
 import { computeRouteMetrics } from '../services/routeEta.js';
 import { eventTodayForMall } from '../services/events.js';
 
 const router = Router();
+const searchLimiter = createRateLimiter({ windowMs: 60_000, max: 40, keyPrefix: 'mall_search', message: 'Too many searches. Please pause briefly.' });
+const interactionLimiter = createRateLimiter({ windowMs: 60_000, max: 60, keyPrefix: 'mall_interaction', message: 'Too many interaction requests. Please slow down.' });
+const reportLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 15, keyPrefix: 'mall_report', message: 'Too many situation reports. Please try again later.' });
 const MALL_LIST_SQL = `SELECT m.id, m.name, m.address, m.city, m.opening_hours,
     m.latitude, m.longitude, m.status,
     p.rate_description AS parking_rate, p.layout_description AS parking_layout
@@ -227,7 +231,7 @@ router.get('/', attachOptionalUser, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/search', attachOptionalUser, async (req, res, next) => {
+router.post('/search', searchLimiter, attachOptionalUser, async (req, res, next) => {
   try {
     const term = String(req.body.query || '').trim();
     if (!term) return res.status(400).json({ message: 'Enter a mall or city to search.' });
@@ -344,9 +348,14 @@ router.get('/compare', attachOptionalUser, async (req, res, next) => {
     const withScores = await attachRateBundles(
       withDemand(malls, context).map((mall) => withDistance(mall, origin))
     );
+    const rawDuration = req.query.durationMinutes != null ? Number(req.query.durationMinutes) : 120;
+    const durationMinutes = Number.isFinite(rawDuration) && rawDuration >= 1 && rawDuration <= 1440
+      ? Math.round(rawDuration)
+      : 120;
     const items = [];
     for (const mall of withScores) {
       const visitingTime = recommendedVisitingTime(context.hourly, mall.id, mall.opening_hours);
+      const estimatedCost = estimateParkingCost(mall.structuredRate?.primary || null, durationMinutes);
       let route = null;
       if (origin) {
         route = await computeRouteMetrics(
@@ -364,6 +373,7 @@ router.get('/compare', attachOptionalUser, async (req, res, next) => {
         crowdingLabel: mall.demand?.label || 'Crowding risk unavailable',
         crowdingScore: mall.demand?.score ?? null,
         structuredRate: mall.structuredRate,
+        estimatedCost,
         parking_rate: mall.parking_rate || null,
         distanceKm: mall.distanceKm,
         distanceKind: mall.distanceKm != null ? 'straight_line' : null,
@@ -374,6 +384,7 @@ router.get('/compare', attachOptionalUser, async (req, res, next) => {
     }
     res.json({
       maxItems: 3,
+      durationMinutes,
       items: unique.map((id) => items.find((item) => Number(item.id) === id)).filter(Boolean)
     });
   } catch (error) { next(error); }
@@ -434,7 +445,7 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/:id/reports', requireAuth, async (req, res, next) => {
+router.post('/:id/reports', reportLimiter, requireAuth, async (req, res, next) => {
   try {
     const mallId = Number(req.params.id);
     const [malls] = await db.execute("SELECT id, name FROM malls WHERE id = ? AND status = 'active'", [mallId]);
@@ -465,7 +476,7 @@ router.post('/:id/reports', requireAuth, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/:id/interactions', attachOptionalUser, async (req, res, next) => {
+router.post('/:id/interactions', interactionLimiter, attachOptionalUser, async (req, res, next) => {
   try {
     const type = req.body.type;
     if (!['search', 'view', 'navigation', 'favourite'].includes(type)) return res.status(400).json({ message: 'Unsupported interaction type.' });

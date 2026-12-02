@@ -72,7 +72,8 @@ export function mapRateRow(row, steps = []) {
     ...mapped,
     summary: summary.summary,
     available: summary.available,
-    freshnessLabel: freshnessLabel(mapped)
+    freshnessLabel: freshnessLabel(mapped),
+    requiresReview: isRateStaleForReview(mapped)
   };
 }
 
@@ -91,6 +92,110 @@ export function isRateCurrent(rate, today = new Date()) {
   if (rate.validFrom && String(rate.validFrom).slice(0, 10) > day) return false;
   if (rate.validUntil && String(rate.validUntil).slice(0, 10) < day) return false;
   return true;
+}
+
+export function isValidHttpUrl(value) {
+  if (!value) return false;
+  try {
+    const parsed = new URL(String(value));
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function isRateStaleForReview(rate, maxAgeDays = 90, now = new Date()) {
+  if (!rate) return true;
+  if (rate.confidenceStatus === 'expired' || rate.confidenceStatus === 'unverified') return true;
+  if (!rate.lastVerifiedAt) return true;
+  const verified = new Date(rate.lastVerifiedAt);
+  if (Number.isNaN(verified.getTime())) return true;
+  const ageDays = (now.getTime() - verified.getTime()) / 86400000;
+  return ageDays > maxAgeDays;
+}
+
+/**
+ * Estimates parking cost for a chosen duration (in minutes) using explicit
+ * structured rate rules. Never assumes missing steps are free.
+ */
+export function estimateParkingCost(rate, durationMinutes, options = {}) {
+  const { asOfDate = new Date(), dayType = null, vehicleType = null } = options;
+  const mins = Number(durationMinutes);
+  const disclaimer = 'Estimate based on published rate structure; confirm actual charge with the operator on site.';
+
+  if (!Number.isFinite(mins) || mins <= 0 || mins > 1440) {
+    return { available: false, amount: null, formatted: null, reason: 'Duration must be between 1 and 1440 minutes.', disclaimer };
+  }
+  if (!rate) {
+    return { available: false, amount: null, formatted: null, reason: 'No structured rate available.', disclaimer };
+  }
+  if (!isRateCurrent(rate, asOfDate)) {
+    return { available: false, amount: null, formatted: null, reason: 'Rate is expired or outside its effective dates.', disclaimer };
+  }
+  if (vehicleType && rate.vehicleType && rate.vehicleType !== vehicleType) {
+    return { available: false, amount: null, formatted: null, reason: `Rate applies to ${rate.vehicleType}, not ${vehicleType}.`, disclaimer };
+  }
+  if (dayType && rate.dayType && rate.dayType !== 'all_days' && rate.dayType !== dayType) {
+    return { available: false, amount: null, formatted: null, reason: `Rate applies to ${rate.dayType.replace('_', ' ')}, not ${dayType.replace('_', ' ')}.`, disclaimer };
+  }
+
+  const billableHours = Math.ceil(mins / 60);
+  const currency = rate.currency || 'MYR';
+  const verified = rate.confidenceStatus === 'verified';
+  let amount = null;
+  let basis = '';
+  let capApplied = false;
+
+  if (rate.rateType === 'flat' || rate.rateType === 'entry' || rate.rateType === 'overnight') {
+    if (rate.flatAmount == null) {
+      return { available: false, amount: null, formatted: null, reason: 'Flat rate amount is missing.', disclaimer };
+    }
+    amount = Number(rate.flatAmount);
+    basis = `${rate.rateType} rate`;
+  } else {
+    const first = rate.firstHourAmount != null ? Number(rate.firstHourAmount) : null;
+    const next = rate.subsequentHourAmount != null ? Number(rate.subsequentHourAmount) : null;
+    if (billableHours === 1) {
+      if (first != null) {
+        amount = first;
+        basis = 'First-hour rate';
+      } else if (next != null) {
+        amount = next;
+        basis = 'Hourly rate';
+      } else if (rate.flatAmount != null) {
+        amount = Number(rate.flatAmount);
+        basis = 'Flat rate';
+      } else {
+        return { available: false, amount: null, formatted: null, reason: 'First-hour rate is missing.', disclaimer };
+      }
+    } else {
+      if (first == null || next == null) {
+        return { available: false, amount: null, formatted: null, reason: 'Subsequent-hour rate is missing — cannot assume additional hours are free.', disclaimer };
+      }
+      amount = first + (billableHours - 1) * next;
+      basis = `First hour + ${billableHours - 1} subsequent hour(s)`;
+    }
+  }
+
+  if (rate.dailyMaxAmount != null && amount > Number(rate.dailyMaxAmount)) {
+    amount = Number(rate.dailyMaxAmount);
+    capApplied = true;
+    basis = `${basis} (daily max cap applied)`;
+  }
+
+  const rounded = Math.round(amount * 100) / 100;
+  return {
+    available: true,
+    amount: rounded,
+    formatted: formatMoney(rounded, currency),
+    currency,
+    billableHours,
+    durationMinutes: mins,
+    basis,
+    capApplied,
+    verified,
+    disclaimer
+  };
 }
 
 export async function ensureRateTables() {

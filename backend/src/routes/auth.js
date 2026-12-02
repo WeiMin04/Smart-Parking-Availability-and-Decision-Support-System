@@ -3,8 +3,12 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { db } from '../config/db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
+import { generateResetToken, hashResetToken, isResetTokenValid, resetExpiryDate } from '../services/passwordReset.js';
 
 const router = Router();
+const authLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 20, keyPrefix: 'auth', message: 'Too many authentication attempts. Please wait a few minutes.' });
+const resetLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 10, keyPrefix: 'reset', message: 'Too many password reset requests. Please try again later.' });
 const tokenFor = (user) => jwt.sign({ id: user.id, role: user.role, name: user.name }, process.env.JWT_SECRET, { expiresIn: '7d' });
 const USER_SQL = `SELECT u.id, u.name, u.email, u.role, u.usual_mall_id AS usualMallId, m.name AS usualMallName,
     u.preferred_max_cost AS preferredMaxCost,
@@ -17,7 +21,7 @@ async function publicUser(userId) {
   return rows[0] || null;
 }
 
-router.post('/register', async (req, res, next) => {
+router.post('/register', authLimiter, async (req, res, next) => {
   try {
     const { name, email, password } = req.body;
     if (!name || !email || !password || password.length < 8) return res.status(400).json({ message: 'Name, email, and an 8-character password are required.' });
@@ -31,7 +35,7 @@ router.post('/register', async (req, res, next) => {
   }
 });
 
-router.post('/login', async (req, res, next) => {
+router.post('/login', authLimiter, async (req, res, next) => {
   try {
     const [rows] = await db.execute('SELECT id, password_hash FROM users WHERE email = ?', [req.body.email?.toLowerCase() || '']);
     const found = rows[0];
@@ -41,17 +45,61 @@ router.post('/login', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/reset-password', async (req, res, next) => {
+router.post('/forgot-password', resetLimiter, async (req, res, next) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
-    const newPassword = String(req.body.newPassword || '');
-    if (!email) return res.status(400).json({ message: 'Enter the email on your account.' });
-    if (newPassword.length < 8) return res.status(400).json({ message: 'Use a new password with at least 8 characters.' });
+    const generic = { message: 'If an account matches that email, password reset instructions have been prepared.' };
+    if (!email) return res.status(400).json({ message: 'Enter your email address.' });
     const [rows] = await db.execute('SELECT id FROM users WHERE email = ?', [email]);
-    if (!rows[0]) return res.status(404).json({ message: 'No account with that email. Create an account instead.' });
-    await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [await bcrypt.hash(newPassword, 12), rows[0].id]);
-    res.json({ message: 'Your password was reset. Sign in with the new password.' });
+    if (rows[0]) {
+      const rawToken = generateResetToken();
+      const tokenHash = hashResetToken(rawToken);
+      const expiresAt = resetExpiryDate();
+      await db.execute(
+        'INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)',
+        [rows[0].id, tokenHash, expiresAt]
+      );
+      // Note: Do NOT log rawToken or return it in the HTTP response.
+      // Email provider integration (SMTP/API) would dispatch rawToken here when configured.
+    }
+    res.json(generic);
   } catch (error) { next(error); }
+});
+
+router.post('/reset-password', resetLimiter, async (req, res, next) => {
+  const token = String(req.body.token || '').trim();
+  const newPassword = String(req.body.newPassword || '');
+  if (!token) return res.status(400).json({ message: 'A valid password reset token is required.' });
+  if (newPassword.length < 8) return res.status(400).json({ message: 'Use a new password with at least 8 characters.' });
+
+  const tokenHash = hashResetToken(token);
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute(
+      'SELECT id, user_id AS userId, expires_at AS expiresAt, used_at AS usedAt FROM password_reset_tokens WHERE token_hash = ? FOR UPDATE',
+      [tokenHash]
+    );
+    const record = rows[0];
+    if (!isResetTokenValid(record)) {
+      await connection.rollback();
+      return res.status(400).json({ message: 'Reset token is invalid or has expired.' });
+    }
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    await connection.execute('UPDATE users SET password_hash = ? WHERE id = ?', [passwordHash, record.userId]);
+    await connection.execute('UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?', [record.id]);
+    await connection.execute(
+      'UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL',
+      [record.userId]
+    );
+    await connection.commit();
+    res.json({ message: 'Your password has been reset. Sign in with your new password.' });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    next(error);
+  } finally {
+    connection.release();
+  }
 });
 
 router.get('/me', requireAuth, async (req, res, next) => {

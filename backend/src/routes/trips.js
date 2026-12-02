@@ -1,7 +1,15 @@
 import { Router } from 'express';
 import { db } from '../config/db.js';
 import { requireAuth } from '../middleware/auth.js';
-import { cancelTripRecord, findActiveTrip, findTripForUser, listTripsForUser, logBehaviour } from '../services/trips.js';
+import {
+  cancelTripRecord,
+  canTransitionTrip,
+  findActiveTrip,
+  findTripForUser,
+  listTripsForUser,
+  logBehaviour,
+  withUserTripTransaction
+} from '../services/trips.js';
 import { eventTodayForMall, parkingRiskMessage } from '../services/events.js';
 import { demandFor, recommendationText, shouldNotifyForecastChange } from '../services/demand.js';
 
@@ -35,7 +43,8 @@ async function notifyIfDemandRose(userId, mallId, previous, current) {
   if (!demandRose && !forecastRose) return null;
   const [malls] = await db.execute('SELECT name FROM malls WHERE id = ?', [mallId]);
   const name = malls[0]?.name || 'This mall';
-  const eventTitle = await eventTodayForMall(mallId);
+  const event = await eventTodayForMall(mallId);
+  const eventTitle = typeof event === 'string' ? event : event?.title || null;
   const message = forecastRose && !demandRose
     ? `Your planned trip may be affected. ${name} is usually ${current.forecast.label.toUpperCase()} around your arrival window.`
     : parkingRiskMessage({
@@ -66,78 +75,107 @@ router.post('/', async (req, res, next) => {
   try {
     const mallId = Number(req.body.mallId);
     const replace = Boolean(req.body.replace);
-    if (!mallId) return res.status(400).json({ message: 'Choose a mall to plan.' });
+    if (!Number.isFinite(mallId) || mallId <= 0) return res.status(400).json({ message: 'Choose a mall to plan.' });
     const [malls] = await db.execute("SELECT id, name FROM malls WHERE id = ? AND status = 'active'", [mallId]);
     if (!malls[0]) return res.status(404).json({ message: 'Mall not found or inactive.' });
 
-    const active = await findActiveTrip(req.user.id);
-    if (active && Number(active.mallId) === mallId) {
-      return res.json({ trip: await withDemand(active) });
-    }
-    if (active && !replace) {
+    const outcome = await withUserTripTransaction(req.user.id, async (conn) => {
+      const active = await findActiveTrip(req.user.id, conn);
+      if (active && Number(active.mallId) === mallId) {
+        return { status: 200, trip: active };
+      }
+      if (active && !replace) {
+        return { status: 409, conflict: true, trip: active };
+      }
+      if (active && replace) await cancelTripRecord(active, conn);
+
+      const [result] = await conn.execute(
+        'INSERT INTO trip_plans (user_id, mall_id, status) VALUES (?, ?, ?)',
+        [req.user.id, mallId, 'PLANNING']
+      );
+      await logBehaviour(req.user.id, mallId, 'planning', conn);
+      const trip = await findTripForUser(result.insertId, req.user.id, conn);
+      return { status: 201, trip };
+    });
+
+    if (outcome.conflict) {
       return res.status(409).json({
         code: 'ACTIVE_TRIP',
-        message: `You already have an active trip to ${active.mallName}.`,
-        trip: await withDemand(active)
+        message: `You already have an active trip to ${outcome.trip.mallName}.`,
+        trip: await withDemand(outcome.trip)
       });
     }
-    if (active && replace) await cancelTripRecord(active);
-
-    const [result] = await db.execute(
-      'INSERT INTO trip_plans (user_id, mall_id, status) VALUES (?, ?, ?)',
-      [req.user.id, mallId, 'PLANNING']
-    );
-    await logBehaviour(req.user.id, mallId, 'planning');
-    const trip = await findTripForUser(result.insertId, req.user.id);
-    res.status(201).json({ trip: await withDemand(trip) });
+    res.status(outcome.status).json({ trip: await withDemand(outcome.trip) });
   } catch (error) { next(error); }
 });
 
 router.post('/:id/navigate', async (req, res, next) => {
   try {
-    const trip = await findTripForUser(req.params.id, req.user.id);
-    if (!trip) return res.status(404).json({ message: 'Trip not found.' });
-    if (trip.status === 'CANCELLED') return res.status(400).json({ message: 'This trip was cancelled.' });
-    if (trip.status === 'ARRIVED') return res.status(400).json({ message: 'Arrival is already confirmed for this trip.' });
-    if (trip.status !== 'PLANNING' && trip.status !== 'NAVIGATING') {
-      return res.status(400).json({ message: 'Plan this trip before starting navigation.' });
-    }
-    const previous = await demandFor(trip.mallId);
-    if (trip.status === 'PLANNING') {
-      await db.execute("UPDATE trip_plans SET status = 'NAVIGATING', navigation_at = CURRENT_TIMESTAMP WHERE id = ?", [trip.id]);
-      await logBehaviour(req.user.id, trip.mallId, 'navigation');
-    }
-    const demand = await demandFor(trip.mallId);
-    const notification = trip.status === 'PLANNING'
-      ? await notifyIfDemandRose(req.user.id, trip.mallId, previous, demand)
+    const tripId = Number(req.params.id);
+    if (!Number.isFinite(tripId)) return res.status(400).json({ message: 'Invalid trip id.' });
+    const existing = await findTripForUser(tripId, req.user.id);
+    if (!existing) return res.status(404).json({ message: 'Trip not found.' });
+    const previous = await demandFor(existing.mallId);
+
+    const outcome = await withUserTripTransaction(req.user.id, async (conn) => {
+      const trip = await findTripForUser(tripId, req.user.id, conn);
+      if (!trip) return { error: 404, message: 'Trip not found.' };
+      if (trip.status === 'CANCELLED') return { error: 400, message: 'This trip was cancelled.' };
+      if (trip.status === 'ARRIVED') return { error: 400, message: 'Arrival is already confirmed for this trip.' };
+      if (trip.status === 'NAVIGATING') return { trip, transitioned: false };
+      if (!canTransitionTrip(trip.status, 'NAVIGATING')) {
+        return { error: 400, message: 'Plan this trip before starting navigation.' };
+      }
+      await conn.execute("UPDATE trip_plans SET status = 'NAVIGATING', navigation_at = CURRENT_TIMESTAMP WHERE id = ?", [trip.id]);
+      await logBehaviour(req.user.id, trip.mallId, 'navigation', conn);
+      return { trip: await findTripForUser(trip.id, req.user.id, conn), transitioned: true };
+    });
+
+    if (outcome.error) return res.status(outcome.error).json({ message: outcome.message });
+    const demand = await demandFor(outcome.trip.mallId);
+    const notification = outcome.transitioned
+      ? await notifyIfDemandRose(req.user.id, outcome.trip.mallId, previous, demand)
       : null;
-    const next = await findTripForUser(trip.id, req.user.id);
-    res.json({ trip: await withDemand(next), demand, notification });
+    res.json({ trip: await withDemand(outcome.trip), demand, notification });
   } catch (error) { next(error); }
 });
 
 router.post('/:id/arrive', async (req, res, next) => {
   try {
-    const trip = await findTripForUser(req.params.id, req.user.id);
-    if (!trip) return res.status(404).json({ message: 'Trip not found.' });
-    if (trip.status === 'CANCELLED') return res.status(400).json({ message: 'This trip was cancelled.' });
-    if (trip.status === 'ARRIVED') return res.json({ trip: await withDemand(trip) });
-    if (trip.status !== 'NAVIGATING') return res.status(400).json({ message: 'Start navigation before confirming arrival.' });
-    await db.execute("UPDATE trip_plans SET status = 'ARRIVED', arrived_at = CURRENT_TIMESTAMP WHERE id = ?", [trip.id]);
-    await logBehaviour(req.user.id, trip.mallId, 'arrival');
-    const next = await findTripForUser(trip.id, req.user.id);
-    res.json({ trip: await withDemand(next) });
+    const tripId = Number(req.params.id);
+    if (!Number.isFinite(tripId)) return res.status(400).json({ message: 'Invalid trip id.' });
+    const outcome = await withUserTripTransaction(req.user.id, async (conn) => {
+      const trip = await findTripForUser(tripId, req.user.id, conn);
+      if (!trip) return { error: 404, message: 'Trip not found.' };
+      if (trip.status === 'CANCELLED') return { error: 400, message: 'This trip was cancelled.' };
+      if (trip.status === 'ARRIVED') return { trip };
+      if (!canTransitionTrip(trip.status, 'ARRIVED')) {
+        return { error: 400, message: 'Start navigation before confirming arrival.' };
+      }
+      await conn.execute("UPDATE trip_plans SET status = 'ARRIVED', arrived_at = CURRENT_TIMESTAMP WHERE id = ?", [trip.id]);
+      await logBehaviour(req.user.id, trip.mallId, 'arrival', conn);
+      return { trip: await findTripForUser(trip.id, req.user.id, conn) };
+    });
+    if (outcome.error) return res.status(outcome.error).json({ message: outcome.message });
+    res.json({ trip: await withDemand(outcome.trip) });
   } catch (error) { next(error); }
 });
 
 router.post('/:id/cancel', async (req, res, next) => {
   try {
-    const trip = await findTripForUser(req.params.id, req.user.id);
-    if (!trip) return res.status(404).json({ message: 'Trip not found.' });
-    if (trip.status === 'ARRIVED') return res.status(400).json({ message: 'An arrived trip cannot be cancelled.' });
-    if (trip.status !== 'CANCELLED') await cancelTripRecord(trip);
-    const next = await findTripForUser(trip.id, req.user.id);
-    res.json({ trip: next });
+    const tripId = Number(req.params.id);
+    if (!Number.isFinite(tripId)) return res.status(400).json({ message: 'Invalid trip id.' });
+    const outcome = await withUserTripTransaction(req.user.id, async (conn) => {
+      const trip = await findTripForUser(tripId, req.user.id, conn);
+      if (!trip) return { error: 404, message: 'Trip not found.' };
+      if (trip.status === 'ARRIVED') return { error: 400, message: 'An arrived trip cannot be cancelled.' };
+      if (trip.status !== 'CANCELLED' && canTransitionTrip(trip.status, 'CANCELLED')) {
+        await cancelTripRecord(trip, conn);
+      }
+      return { trip: await findTripForUser(trip.id, req.user.id, conn) };
+    });
+    if (outcome.error) return res.status(outcome.error).json({ message: outcome.message });
+    res.json({ trip: outcome.trip });
   } catch (error) { next(error); }
 });
 

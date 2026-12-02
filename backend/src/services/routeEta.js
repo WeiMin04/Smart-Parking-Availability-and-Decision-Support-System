@@ -4,19 +4,32 @@
  */
 
 const ROUTES_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
+const ROUTE_CACHE_TTL_MS = 3 * 60 * 1000;
+const ROUTE_FETCH_TIMEOUT_MS = 4500;
+const routeCache = new Map();
+
+export function isValidLatLng(lat, lng) {
+  return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+}
+
+export function clearRouteCache() {
+  routeCache.clear();
+}
+
+function cacheKey(oLat, oLng, dLat, dLng) {
+  return `${oLat.toFixed(4)},${oLng.toFixed(4)}->${dLat.toFixed(4)},${dLng.toFixed(4)}`;
+}
 
 export function straightLineDistanceKm(from, to) {
-  if (![from?.latitude ?? from?.lat, from?.longitude ?? from?.lng, to?.latitude ?? to?.lat, to?.longitude ?? to?.lng].every((v) => Number.isFinite(Number(v)))) {
+  const fromLat = Number(from?.latitude ?? from?.lat);
+  const fromLng = Number(from?.longitude ?? from?.lng);
+  const toLat = Number(to?.latitude ?? to?.lat);
+  const toLng = Number(to?.longitude ?? to?.lng);
+  if (!isValidLatLng(fromLat, fromLng) || !isValidLatLng(toLat, toLng)) {
     return null;
   }
-  const a = {
-    lat: Number(from.latitude ?? from.lat),
-    lng: Number(from.longitude ?? from.lng)
-  };
-  const b = {
-    lat: Number(to.latitude ?? to.lat),
-    lng: Number(to.longitude ?? to.lng)
-  };
+  const a = { lat: fromLat, lng: fromLng };
+  const b = { lat: toLat, lng: toLng };
   const earthKm = 6371;
   const dLat = ((b.lat - a.lat) * Math.PI) / 180;
   const dLng = ((b.lng - a.lng) * Math.PI) / 180;
@@ -62,8 +75,8 @@ export async function computeRouteMetrics(origin, destination) {
   const oLng = Number(origin?.longitude ?? origin?.lng);
   const dLat = Number(destination?.latitude ?? destination?.lat);
   const dLng = Number(destination?.longitude ?? destination?.lng);
-  if (![oLat, oLng, dLat, dLng].every(Number.isFinite)) {
-    return { ...base, message: 'Coordinates are required for route calculation.' };
+  if (!isValidLatLng(oLat, oLng) || !isValidLatLng(dLat, dLng)) {
+    return { ...base, message: 'Valid latitude (-90..90) and longitude (-180..180) are required.' };
   }
   const key = routeKey();
   if (!key) {
@@ -72,9 +85,15 @@ export async function computeRouteMetrics(origin, destination) {
       message: 'Driving ETA unavailable — Google Routes is not configured.'
     };
   }
+  const ck = cacheKey(oLat, oLng, dLat, dLng);
+  const cached = routeCache.get(ck);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { ...cached.value, cached: true };
+  }
   try {
     const response = await fetch(ROUTES_URL, {
       method: 'POST',
+      signal: AbortSignal.timeout(ROUTE_FETCH_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': key,
@@ -115,7 +134,7 @@ export async function computeRouteMetrics(origin, destination) {
     };
     const durationMinutes = parseDuration(route.staticDuration || route.duration);
     const durationInTrafficMinutes = parseDuration(route.duration);
-    return {
+    const result = {
       available: durationMinutes != null || durationInTrafficMinutes != null,
       straightLineKm,
       routeDistanceKm,
@@ -131,11 +150,17 @@ export async function computeRouteMetrics(origin, destination) {
           : null,
       method: 'google_routes'
     };
-  } catch {
+    if (routeCache.size > 500) routeCache.clear();
+    routeCache.set(ck, { value: result, expiresAt: Date.now() + ROUTE_CACHE_TTL_MS });
+    return result;
+  } catch (err) {
+    const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';
     return {
       ...base,
-      method: 'routes_exception',
-      message: 'Driving ETA unavailable — route request failed.'
+      method: isTimeout ? 'routes_timeout' : 'routes_exception',
+      message: isTimeout
+        ? 'Driving ETA timed out — falling back to straight-line distance.'
+        : 'Driving ETA unavailable — route request failed.'
     };
   }
 }

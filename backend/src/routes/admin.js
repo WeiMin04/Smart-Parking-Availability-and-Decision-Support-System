@@ -30,26 +30,41 @@ function mapEvent(row) {
   return { ...row, eventDate: sqlDate(row.eventDate), createdAt: isoStamp(row.createdAt) };
 }
 
-router.get('/summary', async (_req, res, next) => {
+router.get('/summary', async (req, res, next) => {
   try {
+    const rawSource = String(req.query.source || 'all').toLowerCase();
+    const sourceFilter = rawSource === 'real' || rawSource === 'synthetic' ? rawSource : 'all';
+    const sourceSql = sourceFilter === 'all' ? '' : ` AND data_source = '${sourceFilter}'`;
+    const sourceWhere = sourceFilter === 'all' ? '' : ` WHERE data_source = '${sourceFilter}'`;
+
     const [[users]] = await db.execute('SELECT COUNT(*) totalUsers FROM users');
     const [[malls]] = await db.execute('SELECT COUNT(*) totalMalls FROM malls');
-    const [[today]] = await db.execute('SELECT COUNT(*) interactionsToday FROM interaction_logs WHERE DATE(created_at) = CURDATE()');
+    const [[today]] = await db.execute(
+      `SELECT COUNT(*) interactionsToday FROM interaction_logs WHERE DATE(created_at) = CURDATE()${sourceSql}`
+    );
     const [[recent]] = await db.execute(`SELECT
       SUM(created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)) interactions1h,
       SUM(created_at >= DATE_SUB(NOW(), INTERVAL 2 HOUR)) interactions2h
       FROM interaction_logs
-      WHERE created_at >= DATE_SUB(NOW(), INTERVAL 2 HOUR)`);
+      WHERE created_at >= DATE_SUB(NOW(), INTERVAL 2 HOUR)${sourceSql}`);
+    const [[sourceBreakdown]] = await db.execute(`SELECT
+      SUM(data_source = 'real') realTotal,
+      SUM(data_source = 'synthetic') syntheticTotal,
+      SUM(data_source = 'real' AND created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)) real1h,
+      SUM(data_source = 'synthetic' AND created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)) synthetic1h
+      FROM interaction_logs`);
     const [[unread]] = await db.execute('SELECT COUNT(*) unreadNotifications FROM notifications WHERE is_read = 0');
-    const [[active]] = await db.execute("SELECT COUNT(*) activeTrips FROM trip_plans WHERE status IN ('PLANNING', 'NAVIGATING')");
+    const [[active]] = await db.execute(
+      `SELECT COUNT(*) activeTrips FROM trip_plans WHERE status IN ('PLANNING', 'NAVIGATING')${sourceSql}`
+    );
     const [tripToday] = await db.execute(`SELECT
       SUM(DATE(planned_at) = CURDATE()) plannedToday,
       SUM(DATE(navigation_at) = CURDATE()) navigatingToday,
       SUM(DATE(arrived_at) = CURDATE()) arrivedToday,
       SUM(DATE(cancelled_at) = CURDATE()) cancelledToday
-      FROM trip_plans`);
+      FROM trip_plans${sourceWhere}`);
     const [mixRows] = await db.execute(`SELECT interaction_type, COUNT(*) count
-      FROM interaction_logs WHERE DATE(created_at) = CURDATE() GROUP BY interaction_type`);
+      FROM interaction_logs WHERE DATE(created_at) = CURDATE()${sourceSql} GROUP BY interaction_type`);
     const [funnelRows] = await db.execute(`SELECT
       SUM(interaction_type = 'search') searches,
       SUM(interaction_type = 'view') views,
@@ -57,7 +72,7 @@ router.get('/summary', async (_req, res, next) => {
       SUM(interaction_type = 'planning') planning,
       SUM(interaction_type = 'navigation') navigationRequests,
       SUM(interaction_type = 'arrival') arrivals
-      FROM interaction_logs WHERE DATE(created_at) = CURDATE()`);
+      FROM interaction_logs WHERE DATE(created_at) = CURDATE()${sourceSql}`);
     const [catalog] = await db.execute('SELECT id, name FROM malls ORDER BY name');
     const context = await loadDemandContext();
     const demandRanking = catalog.map((mall) => analyticsForMall(context, mall))
@@ -68,6 +83,13 @@ router.get('/summary', async (_req, res, next) => {
     );
     res.json({
       window: '1 hour',
+      dataSourceFilter: sourceFilter,
+      dataSourceBreakdown: {
+        realTotal: Number(sourceBreakdown?.realTotal) || 0,
+        syntheticTotal: Number(sourceBreakdown?.syntheticTotal) || 0,
+        real1h: Number(sourceBreakdown?.real1h) || 0,
+        synthetic1h: Number(sourceBreakdown?.synthetic1h) || 0
+      },
       disclaimer: 'Crowding-risk estimate from unique app users, time decay, and trip pressure. Not live occupancy or empty bays.',
       kpis: {
         totalUsers: Number(users.totalUsers) || 0,

@@ -252,6 +252,7 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode
   const isReset = mode === 'reset';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [resetToken, setResetToken] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -260,6 +261,7 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode
   useEffect(() => {
     setError('');
     setInfo('');
+    setResetToken('');
     setPassword('');
     setConfirmPassword('');
   }, [mode]);
@@ -269,18 +271,28 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode
     setError('');
     setInfo('');
     if (isRegister && !name.trim()) return setError('Enter your name.');
-    if (!email.trim()) return setError('Enter your email.');
-    if (password.length < 8) return setError('Use a password with at least 8 characters.');
-    if ((isRegister || isReset) && password !== confirmPassword) return setError('Passwords do not match.');
+    if (!isReset && !email.trim()) return setError('Enter your email.');
+    if (isReset && !resetToken.trim() && !email.trim()) return setError('Enter your email to request a reset, or paste your reset token.');
+    if (!isReset && password.length < 8) return setError('Use a password with at least 8 characters.');
+    if (isReset && resetToken.trim() && password.length < 8) return setError('Use a new password with at least 8 characters.');
+    if ((isRegister || (isReset && resetToken.trim())) && password !== confirmPassword) return setError('Passwords do not match.');
     setSubmitting(true);
     try {
       if (isReset) {
-        const response = await apiFetch('/auth/reset-password', { method: 'POST', body: JSON.stringify({ email, newPassword: password }) });
+        if (!resetToken.trim()) {
+          const response = await apiFetch('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+          const data = await readJson<{ message?: string }>(response);
+          if (!response.ok) throw new Error(data.message || 'Unable to request a password reset.');
+          setInfo(data.message || 'If an account matches that email, password reset instructions have been prepared.');
+          return;
+        }
+        const response = await apiFetch('/auth/reset-password', { method: 'POST', body: JSON.stringify({ token: resetToken.trim(), newPassword: password }) });
         const data = await readJson<{ message?: string }>(response);
         if (!response.ok) throw new Error(data.message || 'Unable to reset your password.');
+        setResetToken('');
         setPassword('');
         setConfirmPassword('');
-        setInfo(data.message || 'Your password was reset. Sign in with the new password.');
+        setInfo(data.message || 'Your password has been reset. Sign in with your new password.');
         return;
       }
       const path = isRegister ? '/auth/register' : '/auth/login';
@@ -304,7 +316,7 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode
         <p className="overline">{isReset ? 'RESET PASSWORD' : isRegister ? 'NEW DRIVER ACCOUNT' : 'WELCOME BACK'}</p>
         <h2 id="auth-dialog-title">{isReset ? 'Forgot your password?' : isRegister ? 'Create your account' : 'Sign in to Parkwise'}</h2>
         <p className="auth-lead">{isReset
-          ? 'Enter the email on your account and choose a new password. This prototype resets it in the app (no email is sent).'
+          ? 'Request reset instructions with your email, or enter a single-use reset token to set a new password.'
           : 'Signed-in activity is used to personalise recommendations and demand-change alerts.'}</p>
         {!isReset && (
           <div className="auth-tabs" role="tablist">
@@ -319,9 +331,15 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode
           </>}
           <label htmlFor="auth-email">Email</label>
           <input id="auth-email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" />
-          <label htmlFor="auth-password">{isReset ? 'New password' : 'Password'}</label>
-          <input id="auth-password" type="password" autoComplete={isRegister || isReset ? 'new-password' : 'current-password'} value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters" />
-          {(isRegister || isReset) && <>
+          {isReset && <>
+            <label htmlFor="auth-reset-token">Reset token (optional until received)</label>
+            <input id="auth-reset-token" value={resetToken} onChange={event => setResetToken(event.target.value)} placeholder="Paste single-use reset token" />
+          </>}
+          {(!isReset || resetToken.trim()) && <>
+            <label htmlFor="auth-password">{isReset ? 'New password' : 'Password'}</label>
+            <input id="auth-password" type="password" autoComplete={isRegister || isReset ? 'new-password' : 'current-password'} value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters" />
+          </>}
+          {(isRegister || (isReset && resetToken.trim())) && <>
             <label htmlFor="auth-confirm">Confirm password</label>
             <input id="auth-confirm" type="password" autoComplete="new-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} placeholder="Re-enter your password" />
           </>}
