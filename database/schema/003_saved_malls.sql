@@ -1,5 +1,3 @@
-USE smart_parking;
-
 CREATE TABLE IF NOT EXISTS saved_malls (
   user_id BIGINT UNSIGNED NOT NULL,
   mall_id BIGINT UNSIGNED NOT NULL,

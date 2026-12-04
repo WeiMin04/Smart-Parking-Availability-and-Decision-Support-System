@@ -24,7 +24,7 @@ import {
   groupSituationNotes,
   mapSituationRow
 } from '../services/situation.js';
-import { dayTypeFor, displayRateBundle, estimateParkingCost, ratesForMallIds, selectRateForDay } from '../services/parkingRates.js';
+import { displayRateBundle, estimateParkingCost, noRateReason, pricingContext, ratesForMallIds, selectRate } from '../services/parkingRates.js';
 import { computeRouteMetrics } from '../services/routeEta.js';
 import { eventTodayForMall } from '../services/events.js';
 
@@ -359,20 +359,19 @@ router.get('/compare', attachOptionalUser, async (req, res, next) => {
       : 120;
     const items = [];
     const now = new Date();
-    const dayType = dayTypeFor(now);
+    const pricing = pricingContext(now);
+    const { dayType } = pricing;
     for (const mall of withScores) {
       const visitingTime = recommendedVisitingTime(context.hourly, mall.id, mall.opening_hours);
-      const rateForToday = selectRateForDay(mall.rateBundle?.rates || [], dayType);
-      const estimatedCost = rateForToday
-        ? estimateParkingCost(rateForToday, durationMinutes, { asOfDate: now, dayType })
-        : {
-          available: false,
-          amount: null,
-          formatted: null,
-          reason: mall.rateBundle?.rates?.length
-            ? `No structured ${dayType} rate is recorded for this car park.`
-            : 'No structured rate available — only a free-text description exists.'
-        };
+      const rates = mall.rateBundle?.rates || [];
+      const rateForToday = selectRate(rates, { dayType, at: now });
+      const estimatedCost = {
+        ...(rateForToday
+          ? estimateParkingCost(rateForToday, durationMinutes, { asOfDate: now, dayType, arrival: now })
+          : { available: false, amount: null, formatted: null, reason: noRateReason(rates, dayType) }),
+        dayType,
+        holidayNote: pricing.holidayNote
+      };
       let route = null;
       if (origin) {
         route = await computeRouteMetrics(
@@ -402,6 +401,7 @@ router.get('/compare', attachOptionalUser, async (req, res, next) => {
     res.json({
       maxItems: 3,
       durationMinutes,
+      pricingContext: pricing,
       items: unique.map((id) => items.find((item) => Number(item.id) === id)).filter(Boolean)
     });
   } catch (error) { next(error); }

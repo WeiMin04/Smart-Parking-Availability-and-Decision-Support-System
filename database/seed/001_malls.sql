@@ -1,5 +1,3 @@
-USE smart_parking;
-
 INSERT INTO malls (name, address, city, opening_hours, description)
 SELECT v.name, v.address, v.city, v.opening_hours, v.description
 FROM (

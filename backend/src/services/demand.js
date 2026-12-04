@@ -1,4 +1,5 @@
 import { db } from '../config/db.js';
+import { activeDataSources, dataSourceLabel } from '../config/dataPolicy.js';
 
 export const PDI_WINDOW_HOURS = 1;
 export const DWELL_HOURS = 2;
@@ -32,6 +33,19 @@ export function classifyByScore(score) {
   const bounded = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
   const classification = LEVELS.find(({ max }) => bounded <= max);
   return { score: bounded, level: classification.level, label: classification.label };
+}
+
+/** Shown instead of a score when no recorded activity or trip signal exists in the window. */
+export const INSUFFICIENT_DATA = Object.freeze({
+  score: null,
+  level: 'insufficient_data',
+  label: 'Insufficient activity data'
+});
+
+export function hasDemandEvidence(counts = {}, tripPressure = {}) {
+  const signals = (counts.searches || 0) + (counts.views || 0) + (counts.navigationRequests || 0) + (counts.favourites || 0);
+  const trips = (tripPressure.inbound || 0) + (tripPressure.occupying || 0) + (tripPressure.cancelled || 0);
+  return signals > 0 || trips > 0;
 }
 
 export function interestScore({ searches = 0, views = 0, navigationRequests = 0, favourites = 0 }) {
@@ -194,6 +208,14 @@ export function funnelFromRow(row = {}) {
 }
 
 export function leaveHomeDecision(demand, forecast) {
+  if (demand?.level === INSUFFICIENT_DATA.level) {
+    return {
+      action: 'no_estimate',
+      label: 'No estimate yet',
+      text: 'Not enough recent Parkwise activity to estimate crowding risk here. Actual occupancy data is unavailable.',
+      timingHint: null
+    };
+  }
   const nowRank = levelRank(demand?.level);
   const laterRank = levelRank(forecast?.level || demand?.level);
   const when = forecast?.at ? formatHourLabel(forecast.at) : null;
@@ -237,10 +259,14 @@ export function leaveHomeDecision(demand, forecast) {
 export function demandFromCounts(counts, extras = {}) {
   const interest = interestScore(counts);
   const tripPressure = extras.tripPressure || { ...emptyTripPressure(), proxy: Number(extras.tripProxy) || 0 };
-  const classified = classifyByScore(interest + (Number(tripPressure.proxy) || 0));
+  const sufficientData = hasDemandEvidence(counts, tripPressure) || Number(tripPressure.proxy) !== 0;
+  const classified = sufficientData
+    ? classifyByScore(interest + (Number(tripPressure.proxy) || 0))
+    : { ...INSUFFICIENT_DATA };
   const events = Number(extras.events) || (counts.searches + counts.views + counts.navigationRequests + counts.favourites);
   return {
     ...classified,
+    sufficientData,
     counts,
     interestScore: Math.round(interest),
     tripPressure,
@@ -250,8 +276,10 @@ export function demandFromCounts(counts, extras = {}) {
     events,
     funnel: extras.funnel || funnelFromRow(extras),
     confidence: extras.confidence || confidenceFromActivity(extras.uniqueUsers, events),
+    confidenceMeaning: 'data_sufficiency',
     method: 'unique_decay_trip_pressure',
     isOccupancy: false,
+    ...(extras.dataPolicy || dataSourceLabel()),
     calculatedAt: new Date().toISOString()
   };
 }
@@ -272,8 +300,8 @@ function boundedScore(value, fallback) {
 }
 
 /**
- * Per-factor contributions (0-100 inputs x weight). Unknown distance/affordability
- * stay neutral at 50 with their original weight; weights are not redistributed.
+ * Per-factor contributions (0-100 inputs x weight). Unknown crowding, distance and
+ * affordability stay neutral at 50 with their original weight; weights are not redistributed.
  */
 export function decisionScoreBreakdown({
   forecastScore = 0,
@@ -285,7 +313,7 @@ export function decisionScoreBreakdown({
   hasHistory = true,
   preferLowCrowding = false
 }) {
-  const quiet = 100 - boundedScore(forecastScore, 0);
+  const quiet = 100 - boundedScore(forecastScore, 50);
   const inputs = {
     quiet,
     preference: scalePreference(preferenceScore),
@@ -339,8 +367,9 @@ export function forecastFromHistory(hourlyRows, mallId, horizonHours, currentDem
   const historicalClass = classifyDemand(historical.counts);
   const weakHistory = historical.sampleDays < 2 || historicalClass.score < 1;
   if (weakHistory) {
+    const current = currentDemand.score == null ? { ...INSUFFICIENT_DATA } : classifyByScore(currentDemand.score);
     return {
-      ...classifyByScore(currentDemand.score),
+      ...current,
       at: target.toISOString(),
       horizonHours: Number(horizonHours) || 0,
       confidence: 'low',
@@ -348,7 +377,10 @@ export function forecastFromHistory(hourlyRows, mallId, horizonHours, currentDem
       historicalScore: null
     };
   }
-  const blended = Math.round(0.6 * historicalClass.score + 0.4 * currentDemand.score);
+  // No current signal: the forecast rests on history alone rather than treating "no data" as 0.
+  const blended = currentDemand.score == null
+    ? historicalClass.score
+    : Math.round(0.6 * historicalClass.score + 0.4 * currentDemand.score);
   return {
     ...classifyByScore(blended),
     at: target.toISOString(),
@@ -369,6 +401,11 @@ function formatHourLabel(iso) {
 
 export function recommendationText(demand, forecast) {
   const decision = demand?.decision || leaveHomeDecision(demand, forecast);
+  if (demand?.level === INSUFFICIENT_DATA.level) {
+    return forecast?.method === 'historical_hour'
+      ? `${decision.label}: no recent activity here. Around ${formatHourLabel(forecast.at)} it is usually ${forecast.level.replace('_', ' ')} based on past activity. Not empty bays.`
+      : `${decision.label}: ${decision.text}`;
+  }
   if (forecast?.method === 'historical_hour' && forecast.level && forecast.level !== demand.level) {
     const when = formatHourLabel(forecast.at);
     const nowLabel = demand.level.replace('_', ' ');
@@ -430,7 +467,8 @@ export function snapshotForMall(context, mallId, horizonHours = 1) {
     uniqueUsers: recent.uniqueUsers,
     events: recent.events,
     funnel: funnelFromRow(funnelRow),
-    tripPressure
+    tripPressure,
+    dataPolicy: context.dataPolicy
   });
   const forecast = forecastFromHistory(context.hourly, mallId, horizonHours, demand);
   const decision = leaveHomeDecision(demand, forecast);
@@ -454,6 +492,8 @@ export function affordabilityScoreFromRate(rateBundle, preferredMaxCost = null) 
   if (preferredMaxCost == null || preferredMaxCost === '') return 50;
   const maxCost = Number(preferredMaxCost);
   if (!Number.isFinite(maxCost) || maxCost < 0) return 50;
+  const status = rateBundle?.primary?.verificationStatus;
+  if (status === 'needs_review' || status === 'expired') return 40;
   const amount = Number(
     rateBundle?.primary?.dailyMaxAmount
     ?? rateBundle?.primary?.firstHourAmount
@@ -769,25 +809,33 @@ export async function loadPopularMalls({ limit = 12, days = 30, source = 'real' 
     });
 }
 
-export async function loadDemandContext() {
+/**
+ * Every PDI, funnel, forecast-history and trip-pressure query is restricted to the active
+ * data sources: 'real' only in production, regardless of timestamps; synthetic rows are
+ * added only when DEMO_MODE=true, and the context carries that label for the responses.
+ */
+export async function loadDemandContext(env = process.env) {
+  const sources = activeDataSources(env);
+  const sourceSql = `data_source IN (${sources.map((s) => `'${s}'`).join(', ')})`;
   const [events] = await db.execute(`SELECT id, mall_id AS mallId, user_id AS userId,
       interaction_type AS type, created_at AS createdAt
     FROM interaction_logs
     WHERE created_at >= DATE_SUB(NOW(), INTERVAL ${PDI_WINDOW_HOURS} HOUR)
-      AND interaction_type IN ('search', 'view', 'navigation', 'favourite')`);
+      AND interaction_type IN ('search', 'view', 'navigation', 'favourite')
+      AND ${sourceSql}`);
   const [tripRows] = await db.execute(`SELECT mall_id AS mallId, status,
       arrived_at AS arrivedAt, cancelled_at AS cancelledAt
     FROM trip_plans
-    WHERE status IN ('PLANNING', 'NAVIGATING')
+    WHERE ${sourceSql} AND (status IN ('PLANNING', 'NAVIGATING')
       OR (status = 'ARRIVED' AND arrived_at >= DATE_SUB(NOW(), INTERVAL ${DWELL_HOURS} HOUR))
-      OR (status = 'CANCELLED' AND cancelled_at >= DATE_SUB(NOW(), INTERVAL ${PDI_WINDOW_HOURS} HOUR))`);
+      OR (status = 'CANCELLED' AND cancelled_at >= DATE_SUB(NOW(), INTERVAL ${PDI_WINDOW_HOURS} HOUR)))`);
   const [funnel] = await db.execute(`SELECT mall_id AS mallId,
       COUNT(DISTINCT CASE WHEN interaction_type = 'view' THEN user_id END) viewers,
       COUNT(DISTINCT CASE WHEN interaction_type = 'planning' THEN user_id END) planners,
       COUNT(DISTINCT CASE WHEN interaction_type = 'navigation' THEN user_id END) navigators,
       COUNT(DISTINCT CASE WHEN interaction_type = 'arrival' THEN user_id END) arriverUsers
     FROM interaction_logs
-    WHERE created_at >= DATE_SUB(NOW(), INTERVAL ${PDI_WINDOW_HOURS} HOUR)
+    WHERE created_at >= DATE_SUB(NOW(), INTERVAL ${PDI_WINDOW_HOURS} HOUR) AND ${sourceSql}
     GROUP BY mall_id`);
   const [funnel7d] = await db.execute(`SELECT mall_id AS mallId,
       SUM(interaction_type = 'search') searches,
@@ -801,7 +849,7 @@ export async function loadDemandContext() {
       COUNT(DISTINCT CASE WHEN interaction_type = 'navigation' THEN user_id END) navigators,
       COUNT(DISTINCT CASE WHEN interaction_type = 'arrival' THEN user_id END) arriverUsers
     FROM interaction_logs
-    WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+    WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) AND ${sourceSql}
     GROUP BY mall_id`);
   const [hourly] = await db.execute(`SELECT mall_id AS mallId,
       DAYOFWEEK(created_at) weekday,
@@ -817,13 +865,15 @@ export async function loadDemandContext() {
     WHERE created_at >= DATE_SUB(NOW(), INTERVAL 28 DAY)
       AND created_at < DATE_SUB(NOW(), INTERVAL ${PDI_WINDOW_HOURS} HOUR)
       AND interaction_type IN ('search', 'view', 'navigation', 'favourite')
+      AND ${sourceSql}
     GROUP BY mall_id, weekday, hour`);
   return {
     recent: uniqueDecayedCounts(events),
     trips: tripPressureFromRows(tripRows),
     funnel: new Map(funnel.map((row) => [Number(row.mallId), row])),
     funnel7d: new Map(funnel7d.map((row) => [Number(row.mallId), row])),
-    hourly
+    hourly,
+    dataPolicy: dataSourceLabel(env)
   };
 }
 

@@ -1,8 +1,6 @@
 -- Structured parking rates + optional driver preference fields + optional event descriptions.
 -- Backward compatible: keeps parking_facilities.rate_description unchanged.
 
-USE smart_parking;
-
 CREATE TABLE IF NOT EXISTS parking_rate_sources (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(120) NOT NULL,
@@ -57,10 +55,34 @@ CREATE TABLE IF NOT EXISTS parking_rate_steps (
   INDEX idx_rate_steps_rate (parking_rate_id, step_order)
 );
 
-ALTER TABLE users
-  ADD COLUMN preferred_max_cost DECIMAL(8,2) NULL,
-  ADD COLUMN preferred_max_distance_km DECIMAL(6,2) NULL,
-  ADD COLUMN prefer_low_crowding TINYINT(1) NOT NULL DEFAULT 0;
+SET @ddl := IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'preferred_max_cost') = 0,
+  'ALTER TABLE users ADD COLUMN preferred_max_cost DECIMAL(8,2) NULL',
+  'DO 0');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
-ALTER TABLE mall_events
-  ADD COLUMN description VARCHAR(280) NULL;
+SET @ddl := IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'preferred_max_distance_km') = 0,
+  'ALTER TABLE users ADD COLUMN preferred_max_distance_km DECIMAL(6,2) NULL',
+  'DO 0');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @ddl := IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'prefer_low_crowding') = 0,
+  'ALTER TABLE users ADD COLUMN prefer_low_crowding TINYINT(1) NOT NULL DEFAULT 0',
+  'DO 0');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @ddl := IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mall_events' AND COLUMN_NAME = 'description') = 0,
+  'ALTER TABLE mall_events ADD COLUMN description VARCHAR(280) NULL',
+  'DO 0');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;

@@ -2,9 +2,15 @@ import { Router } from 'express';
 import { db } from '../config/db.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import {
+  VERIFICATION_RANK,
   displayRateBundle,
+  isValidHttpUrl,
+  rateById,
+  rateCoverageSummary,
+  ratesForAdmin,
   ratesForFacility,
   ratesForMallIds,
+  saveRate,
   validateRateBody
 } from '../services/parkingRates.js';
 
@@ -45,6 +51,18 @@ router.get('/compare', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.get('/admin', requireAuth, requireAdmin, async (_req, res, next) => {
+  try {
+    res.json({ rates: await ratesForAdmin(), coverage: await rateCoverageSummary() });
+  } catch (error) { next(error); }
+});
+
+router.get('/coverage', requireAuth, requireAdmin, async (_req, res, next) => {
+  try {
+    res.json(await rateCoverageSummary());
+  } catch (error) { next(error); }
+});
+
 router.get('/sources', requireAuth, requireAdmin, async (_req, res, next) => {
   try {
     const [rows] = await db.execute(
@@ -55,27 +73,43 @@ router.get('/sources', requireAuth, requireAdmin, async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.post('/sources', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    const sourceType = String(req.body.sourceType || 'official_website');
+    const baseUrl = String(req.body.baseUrl || '').trim() || null;
+    const notes = String(req.body.notes || '').trim() || null;
+    if (name.length < 3 || name.length > 120) return res.status(400).json({ message: 'Source name must be 3–120 characters.' });
+    if (!['official_api', 'official_website', 'directory', 'manual', 'dataset'].includes(sourceType)) {
+      return res.status(400).json({ message: 'Unsupported source type.' });
+    }
+    if (baseUrl && !isValidHttpUrl(baseUrl)) return res.status(400).json({ message: 'Source URL must be an http(s) URL.' });
+    if (sourceType.startsWith('official_') && !baseUrl) return res.status(400).json({ message: 'An official source needs its URL.' });
+    const [existing] = await db.execute('SELECT id FROM parking_rate_sources WHERE name = ?', [name]);
+    if (existing[0]) return res.status(409).json({ message: 'A source with that name already exists.' });
+    const [result] = await db.execute(
+      'INSERT INTO parking_rate_sources (name, source_type, base_url, notes, is_active) VALUES (?, ?, ?, ?, 1)',
+      [name, sourceType, baseUrl, notes]
+    );
+    res.status(201).json({ id: result.insertId, name, sourceType, baseUrl, notes, isActive: 1 });
+  } catch (error) { next(error); }
+});
+
+async function sourceUrlFor(sourceId) {
+  const [rows] = await db.execute('SELECT base_url AS baseUrl FROM parking_rate_sources WHERE id = ?', [sourceId]);
+  return rows[0] ? (rows[0].baseUrl || '') : null;
+}
+
 router.post('/', requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const parsed = validateRateBody(req.body);
+    const sourceUrl = await sourceUrlFor(Number(req.body.sourceId ?? req.body.source_id));
+    if (sourceUrl === null) return res.status(400).json({ message: 'A valid rate source is required.' });
+    const parsed = validateRateBody(req.body, { sourceUrl });
     if (parsed.error) return res.status(400).json({ message: parsed.error });
-    const value = parsed.value;
-    const [result] = await db.execute(
-      `INSERT INTO parking_rates (
-        parking_facility_id, source_id, rate_type, day_type, vehicle_type,
-        first_hour_amount, subsequent_hour_amount, flat_amount, daily_max_amount,
-        currency, rate_description_original, valid_from, valid_until, last_verified_at,
-        confidence_status, notes, is_active
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        value.parkingFacilityId, value.sourceId, value.rateType, value.dayType, value.vehicleType,
-        value.firstHourAmount, value.subsequentHourAmount, value.flatAmount, value.dailyMaxAmount,
-        value.currency, value.rateDescriptionOriginal, value.validFrom, value.validUntil, value.lastVerifiedAt,
-        value.confidenceStatus, value.notes, value.isActive
-      ]
-    );
-    const rates = await ratesForFacility(value.parkingFacilityId);
-    res.status(201).json({ id: result.insertId, rates });
+    const [facility] = await db.execute('SELECT id FROM parking_facilities WHERE id = ?', [parsed.value.parkingFacilityId]);
+    if (!facility[0]) return res.status(400).json({ message: 'A valid parking facility is required.' });
+    const id = await saveRate(parsed.value);
+    res.status(201).json({ id, rate: await rateById(id), rates: await ratesForFacility(parsed.value.parkingFacilityId) });
   } catch (error) { next(error); }
 });
 
@@ -83,38 +117,21 @@ router.patch('/:id', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) return res.status(400).json({ message: 'Invalid rate id.' });
-    const [existing] = await db.execute('SELECT id, parking_facility_id AS facilityId, confidence_status AS confidenceStatus FROM parking_rates WHERE id = ?', [id]);
-    if (!existing[0]) return res.status(404).json({ message: 'Rate record not found.' });
-    const parsed = validateRateBody({
-      parkingFacilityId: req.body.parkingFacilityId ?? existing[0].facilityId,
-      sourceId: req.body.sourceId ?? req.body.source_id,
-      ...req.body
-    });
+    const existing = await rateById(id);
+    if (!existing) return res.status(404).json({ message: 'Rate record not found.' });
+    const { steps: existingSteps, ...stored } = existing;
+    const merged = { ...stored, isActive: existing.isActive, ...req.body };
+    const sourceUrl = await sourceUrlFor(Number(merged.sourceId));
+    if (sourceUrl === null) return res.status(400).json({ message: 'A valid rate source is required.' });
+    const parsed = validateRateBody(merged, { sourceUrl, existingSteps });
     if (parsed.error) return res.status(400).json({ message: parsed.error });
-    if (!req.body.sourceId && !req.body.source_id) {
-      const [row] = await db.execute('SELECT source_id AS sourceId FROM parking_rates WHERE id = ?', [id]);
-      parsed.value.sourceId = row[0].sourceId;
-    }
-    const value = parsed.value;
-    const nextConfidence = value.confidenceStatus;
-    const existingRank = { verified: 4, reported: 3, unverified: 2, expired: 1 }[existing[0].confidenceStatus] || 0;
-    const nextRank = { verified: 4, reported: 3, unverified: 2, expired: 1 }[nextConfidence] || 0;
+    const existingRank = VERIFICATION_RANK[existing.verificationStatus] || 0;
+    const nextRank = VERIFICATION_RANK[parsed.value.verificationStatus] || 0;
     if (existingRank > nextRank && req.body.force !== true) {
-      return res.status(409).json({ message: 'Refusing to overwrite a higher-confidence rate without force=true.' });
+      return res.status(409).json({ message: 'Refusing to downgrade a better-evidenced rate without force=true.' });
     }
-    await db.execute(
-      `UPDATE parking_rates SET parking_facility_id = ?, source_id = ?, rate_type = ?, day_type = ?, vehicle_type = ?,
-        first_hour_amount = ?, subsequent_hour_amount = ?, flat_amount = ?, daily_max_amount = ?,
-        currency = ?, rate_description_original = ?, valid_from = ?, valid_until = ?, last_verified_at = ?,
-        confidence_status = ?, notes = ?, is_active = ? WHERE id = ?`,
-      [
-        value.parkingFacilityId, value.sourceId, value.rateType, value.dayType, value.vehicleType,
-        value.firstHourAmount, value.subsequentHourAmount, value.flatAmount, value.dailyMaxAmount,
-        value.currency, value.rateDescriptionOriginal, value.validFrom, value.validUntil, value.lastVerifiedAt,
-        value.confidenceStatus, value.notes, value.isActive, id
-      ]
-    );
-    res.json({ id, rates: await ratesForFacility(value.parkingFacilityId) });
+    await saveRate(parsed.value, id);
+    res.json({ id, rate: await rateById(id), rates: await ratesForFacility(parsed.value.parkingFacilityId) });
   } catch (error) { next(error); }
 });
 

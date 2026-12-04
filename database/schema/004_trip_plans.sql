@@ -1,5 +1,3 @@
-USE smart_parking;
-
 ALTER TABLE interaction_logs
   MODIFY interaction_type ENUM('search', 'view', 'navigation', 'favourite', 'planning', 'arrival', 'trip_cancelled') NOT NULL;
 

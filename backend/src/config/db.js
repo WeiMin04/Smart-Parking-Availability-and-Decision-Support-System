@@ -8,13 +8,28 @@ dotenv.config({ path: envPath, override: true });
 
 const host = process.env.DB_HOST === 'localhost' ? '127.0.0.1' : process.env.DB_HOST;
 
+/**
+ * TEST_DB_NAME lets integration tests and migration checks target a disposable database.
+ * Under the Node test runner without TEST_DB_NAME no database is selected, so a test that
+ * reaches the pool by mistake fails with "No database selected" instead of touching DB_NAME.
+ */
+export function resolveDatabaseName(env = process.env) {
+  const live = env.DB_NAME;
+  const test = env.TEST_DB_NAME;
+  if (test && live && test === live) throw new Error('TEST_DB_NAME must name a disposable database, not DB_NAME.');
+  if (test) return test;
+  if (env.NODE_TEST_CONTEXT) return undefined;
+  return live;
+}
+
+export const activeDatabaseName = resolveDatabaseName();
+
 export const db = mysql.createPool({
   host,
   port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
-  // TEST_DB_NAME lets integration tests and migration checks target a disposable database.
-  database: process.env.TEST_DB_NAME || process.env.DB_NAME,
+  database: activeDatabaseName,
   timezone: '+08:00',
   waitForConnections: true,
   connectionLimit: 10

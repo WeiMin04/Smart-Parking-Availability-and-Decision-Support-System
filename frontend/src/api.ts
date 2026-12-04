@@ -11,7 +11,23 @@ export async function apiFetch(path: string, options: RequestInit = {}, token?: 
   const headers = new Headers(options.headers || {});
   if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  return fetch(`${API}${path}`, { ...options, headers });
+  const response = await fetch(`${API}${path}`, { ...options, headers });
+  if (token && response.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  return response;
+}
+
+export const SESSION_EXPIRED_EVENT = 'parkwise:session-expired';
+
+/** Reads a reset token from a `#reset=` link and removes it from the address bar and history. */
+export function takeResetTokenFromUrl() {
+  const match = window.location.hash.match(/^#reset=([^&]+)/);
+  if (!match) return '';
+  window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return '';
+  }
 }
 
 export async function readJson<T = Record<string, unknown>>(response: Response): Promise<T> {

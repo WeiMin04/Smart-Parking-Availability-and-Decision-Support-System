@@ -13,6 +13,8 @@ import placeRoutes from './routes/places.js';
 import parkingRateRoutes from './routes/parkingRates.js';
 import { createRateLimiter } from './middleware/rateLimit.js';
 import { runBootstrap } from './config/ensureSchema.js';
+import { db } from './config/db.js';
+import { isDemoMode } from './config/dataPolicy.js';
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env'), override: true });
 
@@ -64,10 +66,13 @@ app.use((error, _req, res, _next) => {
 
 const port = process.env.PORT || 4000;
 runBootstrap()
-  .then((admin) => app.listen(port, () => {
-    console.log(`API listening on ${port}`);
-    if (admin?.created) console.log(`Initial admin account created for ${admin.email}.`);
-  }))
+  .then(async (admin) => {
+    const [[connected]] = await db.query('SELECT DATABASE() AS name');
+    app.listen(port, () => {
+      console.log(`API listening on ${port} (database: ${connected.name}${isDemoMode() ? ', DEMO_MODE' : ''})`);
+      if (admin?.created) console.log(`Initial admin account created for ${admin.email}.`);
+    });
+  })
   .catch((error) => {
     console.error('Unable to prepare database tables.', error?.message || error);
     process.exit(1);

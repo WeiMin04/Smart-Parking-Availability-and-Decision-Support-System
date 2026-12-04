@@ -35,6 +35,8 @@ let bcrypt;
 let trips;
 let demand;
 let passwordReset;
+let ensureHistoricalDemandSamples;
+let syntheticAfterProductionBootstrap = null;
 const users = {};
 let mallIds = [];
 
@@ -83,8 +85,12 @@ before(async () => {
   await admin.end();
 
   ({ db } = await import('../src/config/db.js'));
-  const { runBootstrap } = await import('../src/config/ensureSchema.js');
-  await runBootstrap();
+  const schemaModule = await import('../src/config/ensureSchema.js');
+  ensureHistoricalDemandSamples = schemaModule.ensureHistoricalDemandSamples;
+  await schemaModule.runBootstrap();
+  syntheticAfterProductionBootstrap = await scalar("SELECT COUNT(*) FROM interaction_logs WHERE data_source = 'synthetic'");
+  // Labelled demo history, as a DEMO_MODE deployment would have, for the separation tests.
+  await ensureHistoricalDemandSamples({ ...process.env, DEMO_MODE: 'true' });
   jwt = (await import('jsonwebtoken')).default;
   bcrypt = (await import('bcryptjs')).default;
   trips = await import('../src/services/trips.js');
@@ -99,6 +105,7 @@ before(async () => {
   app.use('/api/trips', (await import('../src/routes/trips.js')).default);
   app.use('/api/saved', (await import('../src/routes/saved.js')).default);
   app.use('/api/admin', (await import('../src/routes/admin.js')).default);
+  app.use('/api/parking-rates', (await import('../src/routes/parkingRates.js')).default);
   app.use((error, _req, res, _next) => res.status(500).json({ message: 'An unexpected server error occurred.', debug: error.message }));
   server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -170,6 +177,103 @@ test('Popular Parking (HTTP): ?source=synthetic is ignored without DEMO_MODE and
   } finally {
     delete process.env.DEMO_MODE;
   }
+});
+
+// ---------- PDI data-source separation ----------
+
+async function quietMallId(offset = 12) {
+  return scalar(`SELECT id FROM malls WHERE status = 'active' ORDER BY id LIMIT 1 OFFSET ${offset}`);
+}
+
+test('PDI (DB): production bootstrap seeds no synthetic rows; relabelling touches only seeder-fingerprint rows', async () => {
+  assert.equal(syntheticAfterProductionBootstrap, 0, 'without DEMO_MODE the bootstrap does not generate synthetic history');
+  const mall = await quietMallId(15);
+  const [realAnon] = await db.execute(
+    "INSERT INTO interaction_logs (user_id, mall_id, interaction_type, created_at) VALUES (NULL, ?, 'search', TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 5 DAY), '19:12:37'))",
+    [mall]
+  );
+  const [seedLike] = await db.execute(
+    "INSERT INTO interaction_logs (user_id, mall_id, interaction_type, created_at) VALUES (NULL, ?, 'navigation', TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 5 DAY), '19:13:00'))",
+    [mall]
+  );
+  const result = await ensureHistoricalDemandSamples({ ...process.env, DEMO_MODE: '' });
+  assert.equal(result.seeded, 0);
+  assert.equal(await scalar('SELECT COUNT(*) FROM interaction_logs WHERE id = ? AND data_source = ?', [realAnon.insertId, 'real']), 1,
+    'genuine signed-out activity (irregular seconds) stays real');
+  assert.equal(await scalar('SELECT COUNT(*) FROM interaction_logs WHERE id = ? AND data_source = ?', [seedLike.insertId, 'synthetic']), 1,
+    'a row with the seeder fingerprint is labelled synthetic');
+  await db.execute('DELETE FROM interaction_logs WHERE id IN (?, ?)', [realAnon.insertId, seedLike.insertId]);
+});
+
+test('PDI (DB): recent synthetic interactions and synthetic trips never affect production PDI; DEMO_MODE includes and labels them', async () => {
+  const mall = await quietMallId(12);
+  await createUser('synthdriver');
+  const production = () => demand.loadDemandContext({ ...process.env, DEMO_MODE: '' });
+  const demo = () => demand.loadDemandContext({ ...process.env, DEMO_MODE: 'true' });
+
+  const empty = demand.snapshotForMall(await production(), mall, 1);
+  assert.equal(empty.level, 'insufficient_data');
+  assert.equal(empty.score, null, 'no fabricated score without activity');
+  assert.equal(empty.decision.action, 'no_estimate');
+  assert.equal(empty.isOccupancy, false);
+
+  const synthIds = [];
+  for (let i = 0; i < 6; i += 1) {
+    const [row] = await db.execute(
+      "INSERT INTO interaction_logs (user_id, mall_id, interaction_type, data_source, created_at) VALUES (NULL, ?, 'navigation', 'synthetic', DATE_SUB(NOW(), INTERVAL 2 MINUTE))",
+      [mall]
+    );
+    synthIds.push(row.insertId);
+  }
+  const [synthTrip] = await db.execute(
+    "INSERT INTO trip_plans (user_id, mall_id, status, data_source) VALUES (?, ?, 'NAVIGATING', 'synthetic')",
+    [users.synthdriver.id, mall]
+  );
+
+  const prod = demand.snapshotForMall(await production(), mall, 1);
+  assert.equal(prod.level, 'insufficient_data', 'recent synthetic rows are excluded regardless of timestamp');
+  assert.equal(prod.tripPressure.inbound, 0, 'synthetic trips add no production trip pressure');
+  assert.equal(prod.dataSource, 'real');
+  assert.equal(prod.isDemo, false);
+
+  const withDemo = demand.snapshotForMall(await demo(), mall, 1);
+  assert.equal(withDemo.tripPressure.inbound, 1);
+  assert.ok(withDemo.score > 0);
+  assert.equal(withDemo.isDemo, true);
+  assert.equal(withDemo.dataSource, 'real+synthetic');
+  assert.match(withDemo.dataNote, /synthetic/i);
+
+  await db.execute(
+    "INSERT INTO interaction_logs (user_id, mall_id, interaction_type) VALUES (?, ?, 'view'), (?, ?, 'navigation')",
+    [users.alice.id, mall, users.bob.id, mall]
+  );
+  for (let i = 0; i < 5; i += 1) {
+    await db.execute("INSERT INTO interaction_logs (user_id, mall_id, interaction_type) VALUES (?, ?, 'view')", [users.alice.id, mall]);
+  }
+  const real = demand.snapshotForMall(await production(), mall, 1);
+  assert.equal(real.score, 10, 'view (3) + navigation (7); alice\'s repeated views count once');
+  assert.equal(real.level, 'low');
+  assert.equal(real.uniqueUsers, 2);
+  assert.equal(real.confidence, 'low');
+  assert.equal(real.confidenceMeaning, 'data_sufficiency');
+
+  await db.execute(`DELETE FROM interaction_logs WHERE id IN (${synthIds.map(() => '?').join(', ')})`, synthIds);
+  await db.execute('DELETE FROM trip_plans WHERE id = ?', [synthTrip.insertId]);
+});
+
+test('PDI (HTTP): a car park without real activity reports insufficient data instead of a low score', async () => {
+  const mall = await quietMallId(18);
+  const detail = await api('GET', `/api/malls/${mall}`);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.demand.score, null);
+  assert.equal(detail.body.demand.level, 'insufficient_data');
+  assert.equal(detail.body.demand.label, 'Insufficient activity data');
+  assert.equal(detail.body.demand.dataSource, 'real');
+  assert.equal(detail.body.demand.isOccupancy, false);
+  assert.equal(detail.body.visitingTime.available, false, 'synthetic history does not produce a visiting time in production');
+  const list = await api('GET', '/api/malls');
+  const row = list.body.find((m) => Number(m.id) === Number(mall));
+  assert.equal(row.demand.score, null);
 });
 
 // ---------- Trip concurrency ----------
@@ -292,14 +396,13 @@ test('Authorisation: admin endpoints require an admin token on the server', asyn
 
 // ---------- Password reset ----------
 
-test('Password reset: generic response for known/unknown email; raw token never returned; only hash stored', async () => {
+test('Password reset: generic response for known/unknown email; without SMTP no undeliverable token is created', async () => {
   const unknown = await api('POST', '/api/auth/forgot-password', { body: { email: 'nobody@itest.local' } });
   const known = await api('POST', '/api/auth/forgot-password', { body: { email: 'erin@itest.local' } });
   assert.equal(unknown.status, 200);
   assert.deepEqual(known.body, unknown.body);
-  const [[row]] = await db.execute('SELECT token_hash FROM password_reset_tokens WHERE user_id = ? ORDER BY id DESC LIMIT 1', [users.erin.id]);
-  assert.match(row.token_hash, /^[a-f0-9]{64}$/);
-  assert.equal(known.raw.includes(row.token_hash), false);
+  assert.equal(known.body.deliveryConfigured, false);
+  assert.equal(await scalar('SELECT COUNT(*) FROM password_reset_tokens WHERE user_id = ?', [users.erin.id]), 0);
 });
 
 test('Password reset: invalid, expired, valid, reused and concurrent tokens; brute force hits 429', async () => {
@@ -354,4 +457,112 @@ test('Compare (HTTP): duration cost uses the structured stepped tariff end-to-en
 
   const short = await api('GET', `/api/malls/compare?mallIds=${utama},${pyramid}&durationMinutes=90`);
   assert.equal(short.body.items.find((item) => Number(item.id) === Number(utama)).estimatedCost.amount, 4);
+});
+
+// ---------- Rate provenance, review status and the admin rate workflow ----------
+
+test('Rates (DB): curated seeds are manually_curated, never official; Suria KLCC is flagged for review and not priced', async () => {
+  const official = await scalar("SELECT COUNT(*) FROM parking_rates WHERE verification_status IN ('official_verified', 'operator_confirmed')");
+  assert.equal(official, 0, 'no seeded rate has a recorded official source, so none is labelled confirmed');
+  const [suria] = await db.execute(
+    `SELECT r.verification_status AS status, r.confidence_status AS confidence, r.notes, r.first_hour_amount AS first, r.subsequent_hour_amount AS next
+     FROM parking_rates r JOIN parking_facilities p ON p.id = r.parking_facility_id JOIN malls m ON m.id = p.mall_id
+     WHERE m.name = 'Suria KLCC Parking'`
+  );
+  assert.equal(suria.length, 1);
+  assert.equal(suria[0].status, 'needs_review');
+  assert.equal(suria[0].confidence, 'unverified');
+  assert.match(suria[0].notes, /RM9/);
+  assert.deepEqual([Number(suria[0].first), Number(suria[0].next)], [5, 4], 'the conflicting amounts are kept, not silently replaced');
+
+  const suriaId = await scalar("SELECT id FROM malls WHERE name = 'Suria KLCC Parking'");
+  const utama = await scalar("SELECT id FROM malls WHERE name LIKE '1 Utama%' LIMIT 1");
+  const compare = await api('GET', `/api/malls/compare?mallIds=${suriaId},${utama}&durationMinutes=120`);
+  assert.equal(compare.status, 200);
+  assert.ok(compare.body.pricingContext.dayType);
+  const suriaItem = compare.body.items.find((item) => Number(item.id) === Number(suriaId));
+  assert.equal(suriaItem.estimatedCost.available, false);
+  assert.equal(suriaItem.estimatedCost.amount, null);
+  assert.match(suriaItem.estimatedCost.reason, /review/);
+  assert.equal(suriaItem.structuredRate.verificationStatus, 'needs_review');
+  const utamaItem = compare.body.items.find((item) => Number(item.id) === Number(utama));
+  assert.equal(utamaItem.estimatedCost.verified, false, 'a curated price is shown but not claimed as verified');
+});
+
+test('Rates (DB): upgrade reclassifies legacy labels once; re-bootstrap is insert-only and preserves admin edits', async () => {
+  const { ensureCuratedParkingRates } = await import('../src/services/parkingRates.js');
+  await db.execute('ALTER TABLE parking_rates DROP COLUMN verification_status');
+  await db.execute(`UPDATE parking_rates r JOIN parking_facilities p ON p.id = r.parking_facility_id JOIN malls m ON m.id = p.mall_id
+    SET r.confidence_status = IF(m.name = 'Suria KLCC Parking', 'reported', 'verified')`);
+  const before = await scalar('SELECT COUNT(*) FROM parking_rates');
+  await ensureCuratedParkingRates();
+  assert.equal(await scalar('SELECT COUNT(*) FROM parking_rates'), before, 'upgrade adds no rows');
+  assert.equal(await scalar("SELECT COUNT(*) FROM parking_rates WHERE confidence_status = 'verified'"), 0,
+    'legacy "verified" without an official source URL is downgraded to manually curated');
+  assert.equal(await scalar("SELECT COUNT(*) FROM parking_rates WHERE verification_status = 'needs_review'"), 1);
+
+  const rateId = await scalar(`SELECT r.id FROM parking_rates r JOIN parking_facilities p ON p.id = r.parking_facility_id
+    JOIN malls m ON m.id = p.mall_id WHERE m.name LIKE '1 Utama%' LIMIT 1`);
+  const otherId = await scalar(`SELECT r.id FROM parking_rates r JOIN parking_facilities p ON p.id = r.parking_facility_id
+    JOIN malls m ON m.id = p.mall_id WHERE m.name LIKE 'Mid Valley%' LIMIT 1`);
+  const edit = await api('PATCH', `/api/parking-rates/${rateId}`, {
+    token: users.admin.token,
+    body: { notes: 'Admin edit — keep', verificationStatus: 'operator_confirmed', sourceReference: 'Operator email 2026-11-30', lastVerifiedAt: '2026-11-30' }
+  });
+  assert.equal(edit.status, 200, edit.raw);
+  assert.equal(edit.body.rate.steps.length > 0, true, 'a partial PATCH keeps the existing tariff steps');
+  assert.equal(edit.body.rate.confidenceStatus, 'verified');
+  assert.equal((await api('POST', `/api/parking-rates/${otherId}/deactivate`, { token: users.admin.token })).status, 200);
+
+  await ensureCuratedParkingRates();
+  assert.equal(await scalar('SELECT COUNT(*) FROM parking_rates'), before, 'restart inserts nothing for facilities that already have rates');
+  const [[kept]] = await db.execute('SELECT notes, verification_status AS status FROM parking_rates WHERE id = ?', [rateId]);
+  assert.deepEqual([kept.notes, kept.status], ['Admin edit — keep', 'operator_confirmed']);
+  assert.equal(await scalar('SELECT is_active FROM parking_rates WHERE id = ?', [otherId]), 0, 'a deactivated rate is not resurrected');
+});
+
+test('Rates (HTTP): admin rate workflow validates evidence, steps and downgrades; coverage is measured', async () => {
+  const facility = await scalar(`SELECT p.id FROM parking_facilities p WHERE p.status = 'active' AND NOT EXISTS (
+    SELECT 1 FROM parking_rates r WHERE r.parking_facility_id = p.id) LIMIT 1`);
+  const manual = await scalar("SELECT id FROM parking_rate_sources WHERE source_type = 'manual' LIMIT 1");
+  const token = users.admin.token;
+  assert.equal((await api('GET', '/api/parking-rates/admin', { token: users.alice.token })).status, 403);
+  const base = { parkingFacilityId: facility, sourceId: manual, rateType: 'progressive', dayType: 'all_days' };
+
+  const noEvidence = await api('POST', '/api/parking-rates', { token, body: { ...base, verificationStatus: 'official_verified', lastVerifiedAt: '2026-11-30', steps: [{ fromHour: 0, toHour: null, amount: 3 }] } });
+  assert.equal(noEvidence.status, 400);
+  assert.match(noEvidence.body.message, /official source URL/);
+  const gap = await api('POST', '/api/parking-rates', { token, body: { ...base, steps: [{ fromHour: 0, toHour: 2, amount: 3 }, { fromHour: 3, toHour: null, amount: 1 }] } });
+  assert.equal(gap.status, 400);
+  assert.match(gap.body.message, /no gaps/);
+
+  const created = await api('POST', '/api/parking-rates', {
+    token,
+    body: { ...base, verificationStatus: 'official_verified', sourceReference: 'https://example.test/tariff.pdf', lastVerifiedAt: '2026-11-30',
+      steps: [{ fromHour: 0, toHour: 2, amount: 3 }, { fromHour: 2, toHour: null, amount: 1.5 }] }
+  });
+  assert.equal(created.status, 201, created.raw);
+  assert.equal(created.body.rate.verificationStatus, 'official_verified');
+  assert.equal(created.body.rate.freshnessLabel, 'Official source verified 2026-11-30');
+  assert.equal(created.body.rate.steps.length, 2);
+
+  const downgrade = await api('PATCH', `/api/parking-rates/${created.body.id}`, { token, body: { verificationStatus: 'user_reported' } });
+  assert.equal(downgrade.status, 409);
+  const forced = await api('PATCH', `/api/parking-rates/${created.body.id}`, { token, body: { verificationStatus: 'needs_review', force: true } });
+  assert.equal(forced.status, 200);
+  assert.equal(forced.body.rate.confidenceStatus, 'unverified');
+
+  const badSource = await api('POST', '/api/parking-rates/sources', { token, body: { name: 'Some official page', sourceType: 'official_website' } });
+  assert.equal(badSource.status, 400);
+
+  const admin = await api('GET', '/api/parking-rates/admin', { token });
+  assert.equal(admin.status, 200);
+  const coverage = admin.body.coverage;
+  const activeMalls = await scalar("SELECT COUNT(*) FROM malls WHERE status = 'active'");
+  assert.equal(coverage.totalActiveCarParks, activeMalls);
+  assert.equal(coverage.carParksWithStructuredRates + coverage.carParksWithoutStructuredRates, activeMalls);
+  assert.equal(coverage.activeRateRecords,
+    coverage.officialSourceVerified + coverage.operatorConfirmed + coverage.manuallyCurated + coverage.userReported + coverage.needsReview
+    + admin.body.rates.filter((rate) => rate.isActive && rate.verificationStatus === 'expired').length);
+  assert.ok(admin.body.rates.some((rate) => rate.mallName && rate.facilityName));
 });

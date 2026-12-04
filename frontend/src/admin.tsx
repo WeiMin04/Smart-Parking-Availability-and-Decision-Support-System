@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { adminRequest, apiFetch, errorMessage, readJson } from './api';
 import type { Session, User } from './types';
 
-type AdminView = 'dashboard' | 'demand' | 'interactions' | 'trips' | 'malls' | 'parking' | 'events' | 'users' | 'profile' | 'mall';
+type AdminView = 'dashboard' | 'demand' | 'interactions' | 'trips' | 'malls' | 'parking' | 'rates' | 'events' | 'users' | 'profile' | 'mall';
 type LooseRecord = Record<string, any>;
 type FormFieldEvent = React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>;
 
@@ -34,6 +34,7 @@ const NAV: Array<[Exclude<AdminView, 'mall'>, string]> = [
   ['trips', 'Trips'],
   ['malls', 'Malls'],
   ['parking', 'Parking'],
+  ['rates', 'Rates'],
   ['events', 'Events'],
   ['users', 'Users'],
   ['profile', 'Profile']
@@ -41,6 +42,7 @@ const NAV: Array<[Exclude<AdminView, 'mall'>, string]> = [
 
 const demandClass = (level?: string) => `demand-chip ${String(level || 'low').replace('_', '-')}`;
 const confidenceLabel = (value?: string) => value === 'high' ? 'High confidence' : value === 'medium' ? 'Medium confidence' : 'Low confidence';
+const pdiText = (value?: number | string | null) => (value == null || value === '' ? 'no estimate' : String(value));
 const scoreText = (value?: number | string | null) => {
   const number = Number(value);
   if (!Number.isFinite(number)) return '0';
@@ -166,7 +168,7 @@ function DashboardPage({ token, onOpenMall, onGo }: { token: string | null; onOp
       <header className="admin-heading">
         <div>
           <p className="overline">OPERATOR OVERVIEW</p>
-          <h2>What is happening in the decision-support system?</h2>
+          <h2>System Overview</h2>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
           <label htmlFor="admin-source-filter" style={{ fontSize: '0.85rem' }}>Data source:</label>
@@ -208,9 +210,9 @@ function DashboardPage({ token, onOpenMall, onGo }: { token: string | null; onOp
                   <button type="button" onClick={() => onOpenMall(mall.id)}>
                     <span>
                       <b>{mall.name}</b>
-                      <em className={demandClass(mall.level)}>{mall.label} · {mall.score}</em>
+                      <em className={demandClass(mall.level)}>{mall.label} · {pdiText(mall.score)}</em>
                     </span>
-                    <span className="admin-bar" aria-hidden="true"><i className={mall.level?.replace('_', '-')} style={{ width: `${mall.score}%` }} /></span>
+                    <span className="admin-bar" aria-hidden="true"><i className={mall.level?.replace('_', '-')} style={{ width: `${Number(mall.score) || 0}%` }} /></span>
                     <small>
                       Interest {scoreText(mall.interestScore)} · Trip pressure {scoreText(mall.tripPressure?.proxy)}
                       {' · '}
@@ -272,7 +274,7 @@ function DemandPage({ token, onOpenMall }: { token: string | null; onOpenMall: (
       <header className="admin-heading">
         <div>
           <p className="overline">CROWDING-RISK ANALYTICS</p>
-          <h2>The same 1-hour method drivers see</h2>
+          <h2>Crowding-Risk Analytics</h2>
         </div>
         <RefreshButton onClick={reload} />
       </header>
@@ -310,8 +312,8 @@ function DemandPage({ token, onOpenMall }: { token: string | null; onOpenMall: (
               <option value="very_high">Very high</option>
             </select>
           </label>
-          {highest && <p>Highest: {highest.name} ({highest.demand.score})</p>}
-          {lowest && visible.length > 1 && <p>Lowest: {lowest.name} ({lowest.demand.score})</p>}
+          {highest && <p>Highest: {highest.name} ({pdiText(highest.demand.score)})</p>}
+          {lowest && visible.length > 1 && <p>Lowest: {lowest.name} ({pdiText(lowest.demand.score)})</p>}
         </div>
         <div className="analytics-table-wrap">
           <table className="analytics-table">
@@ -339,8 +341,8 @@ function DemandPage({ token, onOpenMall }: { token: string | null; onOpenMall: (
                   <td><button type="button" className="text-link" onClick={() => onOpenMall(mall.id)}>{mall.name}</button></td>
                   <td>{mall.status || 'active'}</td>
                   <td>{mall.city}</td>
-                  <td>{mall.demand?.label} · {mall.demand?.score}</td>
-                  <td>{mall.forecast?.label} · {mall.forecast?.score}</td>
+                  <td>{mall.demand?.label} · {pdiText(mall.demand?.score)}</td>
+                  <td>{mall.forecast?.label} · {pdiText(mall.forecast?.score)}</td>
                   <td>{scoreText(mall.demand?.interestScore)}</td>
                   <td>{scoreText(mall.demand?.tripPressure?.proxy)}</td>
                   <td><DecisionChip decision={mall.demand?.decision} /></td>
@@ -368,7 +370,7 @@ function InteractionsPage({ token }: { token: string | null }) {
       <header className="admin-heading">
         <div>
           <p className="overline">INTERACTION ANALYTICS</p>
-          <h2>Proof that behaviour logs are used</h2>
+          <h2>Driver Interaction Logs</h2>
         </div>
         <div className="admin-filters compact">
           <label>Window
@@ -419,7 +421,7 @@ function TripsPage({ token, onOpenMall }: { token: string | null; onOpenMall: (i
       <header className="admin-heading">
         <div>
           <p className="overline">TRIP BEHAVIOUR</p>
-          <h2>Intention quality, not occupancy</h2>
+          <h2>Trip Intent &amp; Funnel</h2>
         </div>
       </header>
       {error && <p className="auth-error" role="alert">{error}</p>}
@@ -482,8 +484,8 @@ function MallInsightPage({ token, mallId, onBack }: { token: string | null; mall
         <p className="admin-disclaimer">{mall.address}, {mall.city}{mall.openingHours ? ` · ${mall.openingHours}` : ''}{mall.status ? ` · ${mall.status}` : ''}</p>
         {mall.description && <p className="settings-lead">{mall.description}</p>}
         <div className="admin-kpis">
-          <article><small>Crowding risk now</small><b>{data.demand?.score}</b><em className={demandClass(data.demand?.level)}>{data.demand?.label}</em></article>
-          <article><small>Forecast 1h</small><b>{data.forecast?.score}</b><em>{data.forecast?.label}</em></article>
+          <article><small>Crowding risk now</small><b>{pdiText(data.demand?.score)}</b><em className={demandClass(data.demand?.level)}>{data.demand?.label}</em></article>
+          <article><small>Forecast 1h</small><b>{pdiText(data.forecast?.score)}</b><em>{data.forecast?.label}</em></article>
           <article><small>Interest + trip pressure</small><b>{scoreText(data.demand?.interestScore)} + {scoreText(data.demand?.tripPressure?.proxy)}</b></article>
           <article><small>Confidence</small><b>{confidenceLabel(data.confidence)}</b></article>
         </div>
@@ -568,7 +570,7 @@ function UsersPage({ token, currentUserId, onNotice }: { token: string | null; c
       <header className="admin-heading">
         <div>
           <p className="overline">USER MANAGEMENT</p>
-          <h2>Accounts, roles, and activity</h2>
+          <h2>User Accounts &amp; Roles</h2>
         </div>
         <input className="admin-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name or email" />
       </header>
@@ -584,7 +586,7 @@ function UsersPage({ token, currentUserId, onNotice }: { token: string | null; c
                 <td>{user.name}</td>
                 <td>{user.email}</td>
                 <td>
-                  <select value={user.role} onChange={(event) => changeRole(user, event.target.value)} disabled={Number(user.id) === Number(currentUserId) && user.role === 'admin'}>
+                  <select aria-label={`Role for ${user.name}`} value={user.role} onChange={(event) => changeRole(user, event.target.value)} disabled={Number(user.id) === Number(currentUserId) && user.role === 'admin'}>
                     <option value="driver">driver</option>
                     <option value="admin">admin</option>
                   </select>
@@ -699,7 +701,7 @@ function MallsPage({ token, onOpenMall, onNotice }: { token: string | null; onOp
       <header className="admin-heading">
         <div>
           <p className="overline">CAR PARK DIRECTORY</p>
-          <h2>Klang Valley lots, not occupancy</h2>
+          <h2>Car Park Directory</h2>
         </div>
         <button type="button" className="navigate-button" onClick={() => { setCreating(true); setEditing(null); }}>Add mall</button>
       </header>
@@ -821,7 +823,7 @@ function ParkingPage({ token, onNotice }: { token: string | null; onNotice: (not
       <header className="admin-heading">
         <div>
           <p className="overline">PARKING MANAGEMENT</p>
-          <h2>Static facility information</h2>
+          <h2>Parking Facilities</h2>
         </div>
         <button type="button" className="navigate-button" onClick={() => { setCreating(true); setEditing(null); }}>Add facility</button>
       </header>
@@ -859,6 +861,278 @@ function ParkingPage({ token, onNotice }: { token: string | null; onNotice: (not
                 </td>
               </tr>
             ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+const VERIFICATION_OPTIONS: Array<[string, string]> = [
+  ['official_verified', 'Official source verified'],
+  ['operator_confirmed', 'Operator confirmed'],
+  ['manually_curated', 'Manually curated'],
+  ['user_reported', 'User reported'],
+  ['needs_review', 'Needs review'],
+  ['expired', 'Expired']
+];
+const verificationText = (value?: string) => VERIFICATION_OPTIONS.find(([key]) => key === value)?.[1] || value || '—';
+const optionalNumber = (value: unknown) => (value === '' || value == null ? null : Number(value));
+
+const verificationBadgeClass = (value?: string) => {
+  if (value === 'needs_review') return 'rate-badge needs-review';
+  if (value === 'expired') return 'rate-badge expired';
+  if (value === 'official_verified' || value === 'operator_confirmed') return 'rate-badge confirmed';
+  return 'rate-badge unverified';
+};
+
+function RateForm({ item, facilities, sources, onCancel, onSave }: { item?: LooseRecord | null; facilities: LooseRecord[]; sources: LooseRecord[]; onCancel: () => void; onSave: (form: LooseRecord) => Promise<void> }) {
+  const [form, setForm] = useState({
+    parkingFacilityId: item?.parkingFacilityId || facilities[0]?.id || '',
+    sourceId: item?.sourceId || sources[0]?.id || '',
+    verificationStatus: item?.verificationStatus || 'manually_curated',
+    sourceReference: item?.sourceReference || '',
+    lastVerifiedAt: item?.lastVerifiedAt || '',
+    rateType: item?.rateType || 'hourly',
+    dayType: item?.dayType || 'all_days',
+    startTime: item?.startTime || '',
+    endTime: item?.endTime || '',
+    firstHourAmount: item?.firstHourAmount ?? '',
+    subsequentHourAmount: item?.subsequentHourAmount ?? '',
+    flatAmount: item?.flatAmount ?? '',
+    dailyMaxAmount: item?.dailyMaxAmount ?? '',
+    validFrom: item?.validFrom || '',
+    validUntil: item?.validUntil || '',
+    rateDescriptionOriginal: item?.rateDescriptionOriginal || '',
+    notes: item?.notes || ''
+  });
+  const [steps, setSteps] = useState<Array<{ fromHour: string; toHour: string; amount: string }>>(
+    asList(item?.steps).map((step) => ({ fromHour: String(step.fromHour), toHour: step.toHour == null ? '' : String(step.toHour), amount: String(step.amount) }))
+  );
+  const [force, setForce] = useState(false);
+  const [error, setError] = useState('');
+  const set = fieldSetter(setForm);
+  const setStep = (index: number, key: 'fromHour' | 'toHour' | 'amount') => (event: React.ChangeEvent<HTMLInputElement>) =>
+    setSteps((current) => current.map((step, i) => (i === index ? { ...step, [key]: event.target.value } : step)));
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError('');
+    try {
+      await onSave({
+        ...form,
+        parkingFacilityId: Number(form.parkingFacilityId),
+        sourceId: Number(form.sourceId),
+        firstHourAmount: optionalNumber(form.firstHourAmount),
+        subsequentHourAmount: optionalNumber(form.subsequentHourAmount),
+        flatAmount: optionalNumber(form.flatAmount),
+        dailyMaxAmount: optionalNumber(form.dailyMaxAmount),
+        lastVerifiedAt: form.lastVerifiedAt || null,
+        validFrom: form.validFrom || null,
+        validUntil: form.validUntil || null,
+        startTime: form.startTime || null,
+        endTime: form.endTime || null,
+        steps: steps.map((step) => ({ fromHour: optionalNumber(step.fromHour), toHour: optionalNumber(step.toHour), amount: optionalNumber(step.amount) })),
+        ...(force ? { force: true } : {})
+      });
+    } catch (err) { setError(errorMessage(err)); }
+  }
+  const confirmed = form.verificationStatus === 'official_verified' || form.verificationStatus === 'operator_confirmed';
+  return (
+    <form className="admin-form admin-rate-form" onSubmit={submit} aria-labelledby="rate-form-title">
+      <h3 id="rate-form-title">{item ? 'Edit parking rate' : 'Add parking rate'}</h3>
+
+      <fieldset className="admin-fieldset">
+        <legend>Facility &amp; Source</legend>
+        <div className="admin-fieldset-grid">
+          <label>Facility
+            <select value={form.parkingFacilityId} onChange={set('parkingFacilityId')} disabled={Boolean(item)}>
+              {facilities.map((facility) => <option key={facility.id} value={facility.id}>{facility.mallName} — {facility.name}</option>)}
+            </select>
+          </label>
+          <label>Source record
+            <select value={form.sourceId} onChange={set('sourceId')}>
+              {sources.map((source) => <option key={source.id} value={source.id}>{source.name}{source.baseUrl ? '' : ' (no URL)'}</option>)}
+            </select>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset className="admin-fieldset">
+        <legend>Verification Evidence</legend>
+        <div className="admin-fieldset-grid">
+          <label>Verification status
+            <select value={form.verificationStatus} onChange={set('verificationStatus')}>
+              {VERIFICATION_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <label>Last verified{confirmed ? ' (required)' : ''}<input type="date" value={form.lastVerifiedAt} onChange={set('lastVerifiedAt')} /></label>
+          <label className="admin-span-2">Source reference{confirmed ? ' (required)' : ''}
+            <input value={form.sourceReference} onChange={set('sourceReference')} placeholder="Official URL, document or correspondence reference" />
+          </label>
+        </div>
+        {item && (
+          <label className="admin-checkbox"><input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} /> Allow downgrading the verification status</label>
+        )}
+      </fieldset>
+
+      <fieldset className="admin-fieldset">
+        <legend>Tariff Schedule</legend>
+        <div className="admin-fieldset-grid">
+          <label>Rate type
+            <select value={form.rateType} onChange={set('rateType')}>
+              {['hourly', 'progressive', 'flat', 'daily_max', 'entry', 'overnight', 'other'].map((value) => <option key={value} value={value}>{value.replace('_', ' ')}</option>)}
+            </select>
+          </label>
+          <label>Day type
+            <select value={form.dayType} onChange={set('dayType')}>
+              {['all_days', 'weekday', 'weekend', 'public_holiday'].map((value) => <option key={value} value={value}>{value.replace('_', ' ')}</option>)}
+            </select>
+          </label>
+          <label>Applies from (HH:MM)<input type="time" value={form.startTime} onChange={set('startTime')} /></label>
+          <label>Applies until (HH:MM)<input type="time" value={form.endTime} onChange={set('endTime')} /></label>
+          <label>First hour (RM)<input type="number" min="0" step="0.01" value={form.firstHourAmount} onChange={set('firstHourAmount')} /></label>
+          <label>Each later hour (RM)<input type="number" min="0" step="0.01" value={form.subsequentHourAmount} onChange={set('subsequentHourAmount')} /></label>
+          <label>Flat amount (RM)<input type="number" min="0" step="0.01" value={form.flatAmount} onChange={set('flatAmount')} /></label>
+          <label>Daily maximum (RM)<input type="number" min="0" step="0.01" value={form.dailyMaxAmount} onChange={set('dailyMaxAmount')} /></label>
+        </div>
+        <fieldset className="admin-steps">
+          <legend>Tariff steps (hours from arrival)</legend>
+          {steps.map((step, index) => (
+            <div key={index} className="admin-step-row">
+              <label>From hour<input type="number" min="0" step="1" value={step.fromHour} onChange={setStep(index, 'fromHour')} /></label>
+              <label>To hour (blank = onwards)<input type="number" min="0" step="1" value={step.toHour} onChange={setStep(index, 'toHour')} /></label>
+              <label>Amount (RM)<input type="number" min="0" step="0.01" value={step.amount} onChange={setStep(index, 'amount')} /></label>
+              <button type="button" className="text-link" onClick={() => setSteps((current) => current.filter((_, i) => i !== index))} aria-label={`Remove step ${index + 1}`}>Remove</button>
+            </div>
+          ))}
+          <button type="button" className="text-link" onClick={() => setSteps((current) => [...current, { fromHour: current.length ? current[current.length - 1].toHour : '0', toHour: '', amount: '' }])}>Add step</button>
+        </fieldset>
+      </fieldset>
+
+      <fieldset className="admin-fieldset">
+        <legend>Validity &amp; Notes</legend>
+        <div className="admin-fieldset-grid">
+          <label>Valid from<input type="date" value={form.validFrom} onChange={set('validFrom')} /></label>
+          <label>Valid until<input type="date" value={form.validUntil} onChange={set('validUntil')} /></label>
+          <label className="admin-span-2">Tariff as published<input value={form.rateDescriptionOriginal} onChange={set('rateDescriptionOriginal')} maxLength={500} /></label>
+          <label className="admin-span-2">Notes<input value={form.notes} onChange={set('notes')} maxLength={500} /></label>
+        </div>
+      </fieldset>
+
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      <div className="admin-form-actions">
+        <button className="navigate-button" type="submit">Save rate</button>
+        <button type="button" className="text-link" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function RatesPage({ token, onNotice }: { token: string | null; onNotice: (notice: string) => void }) {
+  const { data, error, reload } = useAdminLoad(token, () => adminRequest('/parking-rates/admin', token));
+  const [facilities, setFacilities] = useState<LooseRecord[]>([]);
+  const [sources, setSources] = useState<LooseRecord[]>([]);
+  const [editing, setEditing] = useState<LooseRecord | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('all');
+  useEffect(() => {
+    adminRequest('/admin/parking', token).then((payload) => setFacilities(asList(payload.parking))).catch(() => {});
+    adminRequest<LooseRecord[]>('/parking-rates/sources', token).then((payload) => setSources(asList(payload))).catch(() => {});
+  }, [token]);
+  const coverage = data?.coverage || {};
+  const rates = asList(data?.rates).filter((rate) => statusFilter === 'all' || rate.verificationStatus === statusFilter);
+  async function save(body: LooseRecord) {
+    if (editing) await adminRequest(`/parking-rates/${editing.id}`, token, { method: 'PATCH', body: JSON.stringify(body) });
+    else await adminRequest('/parking-rates', token, { method: 'POST', body: JSON.stringify(body) });
+    onNotice(editing ? 'Parking rate updated.' : 'Parking rate added.');
+    setEditing(null);
+    setCreating(false);
+    reload();
+  }
+  async function deactivate(rate: LooseRecord) {
+    try {
+      await adminRequest(`/parking-rates/${rate.id}/deactivate`, token, { method: 'POST' });
+      onNotice(`Rate for ${rate.mallName} deactivated.`);
+      reload();
+    } catch (err) {
+      onNotice(errorMessage(err));
+    }
+  }
+  const cards: Array<[string, unknown, string]> = [
+    ['Active car parks', coverage.totalActiveCarParks, 'neutral'],
+    ['With structured rates', coverage.carParksWithStructuredRates, 'confirmed'],
+    ['Without structured rates', coverage.carParksWithoutStructuredRates, 'unverified'],
+    ['Official source verified', coverage.officialSourceVerified, 'confirmed'],
+    ['Operator confirmed', coverage.operatorConfirmed, 'confirmed'],
+    ['Manually curated', coverage.manuallyCurated, 'unverified'],
+    ['User reported', coverage.userReported, 'unverified'],
+    ['Needs review', coverage.needsReview, 'needs-review'],
+    ['Expired', coverage.expired, 'expired'],
+    ['No source reference', coverage.withoutSourceReference, 'needs-review']
+  ];
+  return (
+    <section className="admin-page">
+      <header className="admin-heading">
+        <div>
+          <p className="overline">PARKING RATES</p>
+          <h2>Parking Rates &amp; Verification</h2>
+        </div>
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <RefreshButton onClick={reload} />
+          <button type="button" className="navigate-button" onClick={() => { setCreating(true); setEditing(null); }}>Add rate</button>
+        </div>
+      </header>
+      <p className="admin-disclaimer">Only official-source or operator-confirmed rates count as confirmed, and both need a source reference. Rates marked “Needs review” or “Expired” are shown to drivers with that label and are not used for cost estimates.</p>
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      {!data && !error && <p className="cold-start">Loading rates…</p>}
+      {data && (
+        <div className="admin-kpis admin-rate-kpis" aria-label="Rate coverage">
+          {cards.map(([label, value, tone]) => (
+            <article key={label} className={`kpi-tone-${tone}`}>
+              <small>{label}</small>
+              <b>{String(value ?? 0)}</b>
+            </article>
+          ))}
+        </div>
+      )}
+      <div className="admin-filters">
+        <label>
+          Verification status
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="all">All statuses</option>
+            {VERIFICATION_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+      </div>
+      {(creating || editing) && (
+        <RateForm key={editing?.id || 'new'} item={editing} facilities={facilities} sources={sources} onCancel={() => { setCreating(false); setEditing(null); }} onSave={save} />
+      )}
+      <div className="analytics-table-wrap">
+        <table className="analytics-table">
+          <caption className="sr-only">Parking rates</caption>
+          <thead>
+            <tr><th>Car park</th><th>Rate</th><th>Day</th><th>Verification</th><th>Source</th><th>Last verified</th><th>Active</th><th></th></tr>
+          </thead>
+          <tbody>
+            {rates.map((rate) => (
+              <tr key={rate.id} className={rate.verificationStatus === 'needs_review' || rate.verificationStatus === 'expired' ? 'rate-row-attention' : ''}>
+                <td>{rate.mallName}<br /><small>{rate.facilityName}</small></td>
+                <td>{rate.summary}{rate.steps?.length ? <><br /><small>{rate.steps.length} step(s)</small></> : null}</td>
+                <td>{String(rate.dayType || '').replace('_', ' ')}{rate.startTime ? ` ${rate.startTime}–${rate.endTime}` : ''}</td>
+                <td>
+                  <span className={verificationBadgeClass(rate.verificationStatus)}>{verificationText(rate.verificationStatus)}</span>
+                  {rate.verificationStatus === 'needs_review' && rate.notes ? <><br /><small>{rate.notes}</small></> : null}
+                </td>
+                <td>{rate.sourceReference || rate.sourceUrl || rate.sourceName || '—'}</td>
+                <td>{rate.lastVerifiedAt || '—'}</td>
+                <td>{rate.isActive ? 'yes' : 'no'}</td>
+                <td className="admin-row-actions">
+                  <button type="button" className="text-link" onClick={() => { setEditing(rate); setCreating(false); }} aria-label={`Edit rate for ${rate.mallName}`}>Edit</button>
+                  {rate.isActive && <button type="button" className="text-link" onClick={() => deactivate(rate)} aria-label={`Deactivate rate for ${rate.mallName}`}>Deactivate</button>}
+                </td>
+              </tr>
+            ))}
+            {!rates.length && data && <tr><td colSpan={8}>No rates match this filter.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -931,7 +1205,7 @@ function EventsPage({ token, onNotice }: { token: string | null; onNotice: (noti
       <header className="admin-heading">
         <div>
           <p className="overline">MALL EVENTS</p>
-          <h2>{scope === 'upcoming' ? 'Today and upcoming demand context' : 'All mall events'}</h2>
+          <h2>{scope === 'upcoming' ? 'Upcoming Mall Events' : 'All Mall Events'}</h2>
         </div>
         <button type="button" className="navigate-button" onClick={() => { setCreating(true); setEditing(null); }}>Add event</button>
       </header>
@@ -1002,12 +1276,13 @@ function AdminProfilePage({ user, token, onUpdated, onNotice }: { user: User; to
     if (newPassword !== confirmPassword) return setPasswordError('New passwords do not match.');
     try {
       const response = await apiFetch('/auth/password', { method: 'PATCH', body: JSON.stringify({ currentPassword, newPassword }) }, token);
-      const data = await readJson<{ message?: string }>(response);
+      const data = await readJson<{ message?: string; token?: string; user?: User }>(response);
       if (!response.ok) throw new Error(data.message || 'Unable to change your password.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      onNotice('Your password was changed.');
+      if (data.token) onUpdated({ token: data.token, user: data.user ? { ...user, ...data.user } : user });
+      onNotice('Your password was changed. Other signed-in devices have been signed out.');
     } catch (err) {
       setPasswordError(errorMessage(err));
     }
@@ -1018,7 +1293,7 @@ function AdminProfilePage({ user, token, onUpdated, onNotice }: { user: User; to
       <header className="admin-heading">
         <div>
           <p className="overline">ADMIN PROFILE</p>
-          <h2>Name and password</h2>
+          <h2>Administrator Profile</h2>
         </div>
       </header>
       <div className="settings-grid">
@@ -1084,6 +1359,7 @@ export function AdminApp({ user, token, notice, onNotice, onSignOut, onUpdated, 
         {view === 'users' && <UsersPage token={token} currentUserId={user.id} onNotice={onNotice} />}
         {view === 'malls' && <MallsPage token={token} onOpenMall={openMall} onNotice={onNotice} />}
         {view === 'parking' && <ParkingPage token={token} onNotice={onNotice} />}
+        {view === 'rates' && <RatesPage token={token} onNotice={onNotice} />}
         {view === 'events' && <EventsPage token={token} onNotice={onNotice} />}
         {view === 'profile' && <AdminProfilePage user={user} token={token} onUpdated={onUpdated} onNotice={onNotice} />}
       </div>

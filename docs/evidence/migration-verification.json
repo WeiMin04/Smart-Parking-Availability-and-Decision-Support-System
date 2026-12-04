@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T14:08:34.928Z",
+  "generatedAt": "2026-12-03T14:23:04.215Z",
   "mysqlVersion": "8.4.5",
   "liveDatabase": "smart_parking",
   "sqlChain": [
@@ -10,10 +10,8 @@
     },
     {
       "file": "002_add_interaction_index.sql",
-      "ok": false,
-      "failures": [
-        "ER_DUP_KEYNAME: Duplicate key name 'idx_interaction_user_time'"
-      ]
+      "ok": true,
+      "failures": []
     },
     {
       "file": "003_saved_malls.sql",
@@ -32,38 +30,23 @@
     },
     {
       "file": "006_parking_layout.sql",
-      "ok": false,
-      "failures": [
-        "ER_DUP_FIELDNAME: Duplicate column name 'layout_description'"
-      ]
+      "ok": true,
+      "failures": []
     },
     {
       "file": "007_usual_lot_and_reports.sql",
-      "ok": false,
-      "failures": [
-        "ER_DUP_FIELDNAME: Duplicate column name 'usual_mall_id'",
-        "ER_FK_DUP_NAME: Duplicate foreign key constraint name 'fk_users_usual_mall'"
-      ]
+      "ok": true,
+      "failures": []
     },
     {
       "file": "008_active_status.sql",
-      "ok": false,
-      "failures": [
-        "ER_DUP_FIELDNAME: Duplicate column name 'status'",
-        "ER_DUP_FIELDNAME: Duplicate column name 'status'"
-      ]
+      "ok": true,
+      "failures": []
     },
     {
       "file": "009_add_missing_foreign_keys.sql",
-      "ok": false,
-      "failures": [
-        "ER_FK_DUP_NAME: Duplicate foreign key constraint name 'fk_users_usual_mall'",
-        "ER_FK_DUP_NAME: Duplicate foreign key constraint name 'fk_trip_user'",
-        "ER_FK_DUP_NAME: Duplicate foreign key constraint name 'fk_trip_mall'",
-        "ER_FK_DUP_NAME: Duplicate foreign key constraint name 'fk_situation_user'",
-        "ER_FK_DUP_NAME: Duplicate foreign key constraint name 'fk_situation_mall'",
-        "ER_FK_DUP_NAME: Duplicate foreign key constraint name 'fk_event_mall'"
-      ]
+      "ok": true,
+      "failures": []
     },
     {
       "file": "010_parking_rates_and_preferences.sql",
@@ -79,8 +62,101 @@
       "file": "012_data_source_separation.sql",
       "ok": true,
       "failures": []
+    },
+    {
+      "file": "013_rate_provenance_and_session_version.sql",
+      "ok": true,
+      "failures": []
     }
   ],
+  "sqlChainRerun": [
+    {
+      "file": "001_initial.sql",
+      "ok": false,
+      "failures": [
+        "ER_TABLE_EXISTS_ERROR: Table 'users' already exists",
+        "ER_TABLE_EXISTS_ERROR: Table 'malls' already exists",
+        "ER_FK_DUP_NAME: Duplicate foreign key constraint name 'fk_users_usual_mall'",
+        "ER_TABLE_EXISTS_ERROR: Table 'parking_facilities' already exists",
+        "ER_TABLE_EXISTS_ERROR: Table 'interaction_logs' already exists",
+        "ER_TABLE_EXISTS_ERROR: Table 'notifications' already exists"
+      ]
+    },
+    {
+      "file": "002_add_interaction_index.sql",
+      "ok": true,
+      "failures": []
+    },
+    {
+      "file": "003_saved_malls.sql",
+      "ok": true,
+      "failures": []
+    },
+    {
+      "file": "004_trip_plans.sql",
+      "ok": true,
+      "failures": []
+    },
+    {
+      "file": "005_mall_events.sql",
+      "ok": true,
+      "failures": []
+    },
+    {
+      "file": "006_parking_layout.sql",
+      "ok": true,
+      "failures": []
+    },
+    {
+      "file": "007_usual_lot_and_reports.sql",
+      "ok": true,
+      "failures": []
+    },
+    {
+      "file": "008_active_status.sql",
+      "ok": true,
+      "failures": []
+    },
+    {
+      "file": "009_add_missing_foreign_keys.sql",
+      "ok": true,
+      "failures": []
+    },
+    {
+      "file": "010_parking_rates_and_preferences.sql",
+      "ok": true,
+      "failures": []
+    },
+    {
+      "file": "011_password_reset_tokens.sql",
+      "ok": true,
+      "failures": []
+    },
+    {
+      "file": "012_data_source_separation.sql",
+      "ok": true,
+      "failures": []
+    },
+    {
+      "file": "013_rate_provenance_and_session_version.sql",
+      "ok": true,
+      "failures": []
+    }
+  ],
+  "sqlChainRerunSchemaDiff": {
+    "columns": {
+      "onlyFresh": [],
+      "onlyUpgrade": []
+    },
+    "indexes": {
+      "onlyFresh": [],
+      "onlyUpgrade": []
+    },
+    "foreignKeys": {
+      "onlyFresh": [],
+      "onlyUpgrade": []
+    }
+  },
   "fresh": {
     "bootstrapRun1": {
       "ok": true,
@@ -94,7 +170,7 @@
       "users": 0,
       "malls": 23,
       "parking_facilities": 23,
-      "interaction_logs": 12047,
+      "interaction_logs": 0,
       "notifications": 0,
       "saved_malls": 0,
       "trip_plans": 0,
@@ -105,16 +181,14 @@
       "parking_rate_steps": 11,
       "password_reset_tokens": 0,
       "interaction_logs_signed_in": 0,
-      "interaction_logs_anonymous": 12047,
-      "interaction_logs_by_source": {
-        "synthetic": 12047
-      }
+      "interaction_logs_anonymous": 0,
+      "interaction_logs_by_source": {}
     },
     "countsAfterRun2": {
       "users": 0,
       "malls": 23,
       "parking_facilities": 23,
-      "interaction_logs": 12047,
+      "interaction_logs": 0,
       "notifications": 0,
       "saved_malls": 0,
       "trip_plans": 0,
@@ -125,10 +199,8 @@
       "parking_rate_steps": 11,
       "password_reset_tokens": 0,
       "interaction_logs_signed_in": 0,
-      "interaction_logs_anonymous": 12047,
-      "interaction_logs_by_source": {
-        "synthetic": 12047
-      }
+      "interaction_logs_anonymous": 0,
+      "interaction_logs_by_source": {}
     }
   },
   "upgrade": {
@@ -175,8 +247,8 @@
       "interaction_logs_signed_in": 44,
       "interaction_logs_anonymous": 11919,
       "interaction_logs_by_source": {
-        "real": 44,
-        "synthetic": 11919
+        "real": 100,
+        "synthetic": 11863
       }
     },
     "countsAfterRun2": {
@@ -196,8 +268,8 @@
       "interaction_logs_signed_in": 44,
       "interaction_logs_anonymous": 11919,
       "interaction_logs_by_source": {
-        "real": 44,
-        "synthetic": 11919
+        "real": 100,
+        "synthetic": 11863
       }
     },
     "schemaAddedByUpgrade": {
@@ -205,13 +277,16 @@
         "onlyFresh": [],
         "onlyUpgrade": [
           "interaction_logs.data_source enum('real','synthetic') null=NO default=real",
+          "parking_rates.source_reference varchar(500) null=YES default=null",
+          "parking_rates.verification_status enum('official_verified','operator_confirmed','manually_curated','user_reported','needs_review','expired') null=NO default=manually_curated",
           "password_reset_tokens.created_at timestamp null=NO default=CURRENT_TIMESTAMP",
           "password_reset_tokens.expires_at timestamp null=NO default=null",
           "password_reset_tokens.id bigint unsigned null=NO default=null",
           "password_reset_tokens.token_hash char(64) null=NO default=null",
           "password_reset_tokens.used_at timestamp null=YES default=null",
           "password_reset_tokens.user_id bigint unsigned null=NO default=null",
-          "trip_plans.data_source enum('real','synthetic') null=NO default=real"
+          "trip_plans.data_source enum('real','synthetic') null=NO default=real",
+          "users.session_version int unsigned null=NO default=0"
         ]
       },
       "indexes": {
@@ -246,6 +321,20 @@
       "onlyUpgrade": [
         "interaction_logs.fk_log_user unique=no (user_id)"
       ]
+    },
+    "foreignKeys": {
+      "onlyFresh": [],
+      "onlyUpgrade": []
+    }
+  },
+  "sqlChainVsBootstrapSchemaDiff": {
+    "columns": {
+      "onlyFresh": [],
+      "onlyUpgrade": []
+    },
+    "indexes": {
+      "onlyFresh": [],
+      "onlyUpgrade": []
     },
     "foreignKeys": {
       "onlyFresh": [],
@@ -321,12 +410,14 @@
       "parking_rates.rate_description_original varchar(500) null=YES default=null",
       "parking_rates.rate_type enum('hourly','flat','progressive','daily_max','entry','overnight','other') null=NO default=hourly",
       "parking_rates.source_id bigint unsigned null=NO default=null",
+      "parking_rates.source_reference varchar(500) null=YES default=null",
       "parking_rates.start_time time null=YES default=null",
       "parking_rates.subsequent_hour_amount decimal(8,2) null=YES default=null",
       "parking_rates.updated_at timestamp null=NO default=CURRENT_TIMESTAMP",
       "parking_rates.valid_from date null=YES default=null",
       "parking_rates.valid_until date null=YES default=null",
       "parking_rates.vehicle_type enum('car','motorcycle','other') null=YES default=null",
+      "parking_rates.verification_status enum('official_verified','operator_confirmed','manually_curated','user_reported','needs_review','expired') null=NO default=manually_curated",
       "password_reset_tokens.created_at timestamp null=NO default=CURRENT_TIMESTAMP",
       "password_reset_tokens.expires_at timestamp null=NO default=null",
       "password_reset_tokens.id bigint unsigned null=NO default=null",
@@ -362,6 +453,7 @@
       "users.preferred_max_cost decimal(8,2) null=YES default=null",
       "users.preferred_max_distance_km decimal(6,2) null=YES default=null",
       "users.role enum('driver','admin') null=NO default=driver",
+      "users.session_version int unsigned null=NO default=0",
       "users.usual_mall_id bigint unsigned null=YES default=null"
     ],
     "indexes": [

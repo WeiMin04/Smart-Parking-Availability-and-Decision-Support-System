@@ -1,6 +1,7 @@
 // Browser end-to-end checks for the Parkwise driver UI.
 // Requires a running frontend (E2E_BASE_URL) and backend (E2E_API_URL) pointed at a
-// disposable database, plus an existing driver account (E2E_EMAIL / E2E_PASSWORD).
+// disposable database, plus a driver account: E2E_EMAIL / E2E_PASSWORD, or the accounts file
+// written by `cd backend && node scripts/prepare-e2e-db.js`.
 // Writes observations to docs/evidence/browser/browser-e2e-results.json and screenshots.
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
@@ -9,10 +10,13 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(here, '../docs/evidence/browser');
+const REDESIGN_OUT = path.resolve(here, '../docs/evidence/browser/ui-redesign');
 const BASE = process.env.E2E_BASE_URL || 'http://localhost:5173';
 const API = process.env.E2E_API_URL || 'http://localhost:4000/api';
-const EMAIL = process.env.E2E_EMAIL;
-const PASSWORD = process.env.E2E_PASSWORD;
+const accountsFile = path.join(here, '.e2e-accounts.json');
+const accounts = fs.existsSync(accountsFile) ? JSON.parse(fs.readFileSync(accountsFile, 'utf8')) : null;
+const EMAIL = process.env.E2E_EMAIL || accounts?.driver?.email;
+const PASSWORD = process.env.E2E_PASSWORD || accounts?.driver?.password;
 if (!EMAIL || !PASSWORD) {
   console.error('Set E2E_EMAIL and E2E_PASSWORD for a driver account in the disposable database.');
   process.exit(2);
@@ -21,7 +25,8 @@ if (!EMAIL || !PASSWORD) {
 const VIEWPORTS = {
   desktop: { width: 1440, height: 900 },
   tablet: { width: 820, height: 1180 },
-  mobile: { width: 390, height: 844, mobile: true }
+  mobile: { width: 390, height: 844, mobile: true },
+  'small-phone': { width: 320, height: 640, mobile: true }
 };
 const results = [];
 const shots = [];
@@ -42,6 +47,12 @@ async function guarded(viewport, area, check, fn) {
 
 async function shot(page, name) {
   const file = path.join(OUT, `${name}.png`);
+  await page.screenshot({ path: file });
+  shots.push(path.relative(path.resolve(here, '..'), file));
+}
+
+async function redesignShot(page, name) {
+  const file = path.join(REDESIGN_OUT, `${name}.png`);
   await page.screenshot({ path: file });
   shots.push(path.relative(path.resolve(here, '..'), file));
 }
@@ -160,6 +171,8 @@ async function layoutPass(browser, name, session) {
   await guarded(name, 'layout', 'home renders without horizontal overflow', async () => {
     await ready(page);
     await shot(page, `${name}-01-home`);
+    if (name === 'desktop') await redesignShot(page, 'desktop-dashboard');
+    if (name === 'mobile') await redesignShot(page, 'mobile-dashboard');
     const overflow = await page.evaluate(() => {
       const width = window.innerWidth;
       const offenders = [...document.querySelectorAll('body *')]
@@ -195,6 +208,8 @@ async function layoutPass(browser, name, session) {
       return { right: Math.round(panel.right), left: Math.round(panel.left), width: window.innerWidth, columnsSideBySide: new Set(lefts).size > 1 };
     });
     await shot(page, `${name}-04-compare`);
+    if (name === 'desktop') await redesignShot(page, 'desktop-comparison');
+    if (name === 'mobile') await redesignShot(page, 'mobile-comparison');
     record(name, 'layout', 'comparison modal fits the viewport', fit.left >= 0 && fit.right <= fit.width,
       `panel ${fit.left}–${fit.right}px of ${fit.width}px; columns ${fit.columnsSideBySide ? 'side by side' : 'stacked'}`);
     await page.keyboard.press('Escape');
@@ -260,7 +275,7 @@ async function functionalPass(browser, session) {
     const expanded = await button.getAttribute('aria-expanded');
     await button.click();
     const collapsed = await page.locator('.map-choice').count();
-    record(vp, 'see-more', 'nearby list See more / Show less', after > before && collapsed === before && expanded === 'true' && expandedLabel === 'Show less',
+    record(vp, 'see-more', 'nearby list See more / Show less', after > before && collapsed === before && expanded === 'true' && /Show [Ll]ess/.test(expandedLabel),
       `"${label}" ${before}→${after} (aria-expanded=${expanded}), "${expandedLabel}" →${collapsed}`);
   });
   await guarded(vp, 'map', 'nearby detail popup', async () => {
@@ -272,14 +287,43 @@ async function functionalPass(browser, session) {
     await first.click();
     const popup = page.locator('[role="dialog"][aria-label="Nearby parking details"]');
     await popup.waitFor({ timeout: 5000 });
-    await page.waitForTimeout(4000);
+    await page.waitForTimeout(3000);
     const text = (await popup.innerText()).replace(/\s+/g, ' ');
-    const hasFields = ['Rate:', 'Crowding risk / PDI:', 'Distance:', 'ETA:'].every((field) => text.includes(field));
+    const hasFields = ['Rate:', 'Distance:', 'ETA:', 'Estimated Crowding Risk', 'Nearby Alternatives'].every((field) => text.includes(field));
+    const hasSecondMap = (await popup.locator('.google-traffic-map').count()) > 0;
     await popup.scrollIntoViewIfNeeded();
     await shot(page, 'desktop-07-nearby-popup');
-    record(vp, 'map', 'nearby detail popup shows rate, PDI, distance, ETA fields', hasFields, text.slice(0, 300));
+    await redesignShot(page, 'desktop-map-nearby');
+    record(vp, 'map', 'nearby detail popup shows rate, PDI, distance, ETA, actions and no second map', hasFields && !hasSecondMap, text.slice(0, 300));
     await popup.locator('button[aria-label="Close nearby details"]').click();
     record(vp, 'map', 'nearby popup closes', (await popup.count()) === 0);
+  });
+
+  // ---------- Preferences section & modal underneath the map ----------
+  await guarded(vp, 'preferences', 'Your Parking Preferences section & Manage Preferences modal', async () => {
+    const prefSection = page.locator('#parking-preferences');
+    await prefSection.scrollIntoViewIfNeeded();
+    const visible = await prefSection.isVisible();
+    await prefSection.locator('button', { hasText: 'Manage Preferences' }).click();
+    const modal = page.locator('[aria-labelledby="preferences-modal-title"]');
+    await modal.waitFor({ timeout: 5000 });
+    await modal.locator('#pref-max-cost').fill('15');
+    await modal.locator('button[type="submit"]').click();
+    await modal.waitFor({ state: 'detached', timeout: 8000 });
+    const summaryText = (await prefSection.innerText()).replace(/\s+/g, ' ');
+    record(vp, 'preferences', 'preferences modal saves via PATCH /auth/profile and updates summary', visible && summaryText.includes('RM 15'), summaryText.slice(0, 180));
+  });
+
+  // ---------- Recommendations & Your Favourites sections ----------
+  await guarded(vp, 'recommendations', 'Recommended for You and Your Favourites sections', async () => {
+    const rec = page.locator('#recommendations');
+    if (await rec.count()) {
+      await rec.scrollIntoViewIfNeeded();
+      await redesignShot(page, 'desktop-recommendations');
+    }
+    const fav = page.locator('#your-favourites');
+    const favVisible = await fav.isVisible();
+    record(vp, 'recommendations', 'Your Favourites section visible on dashboard', favVisible, (await fav.innerText()).replace(/\s+/g, ' ').slice(0, 140));
   });
 
   // ---------- Directory See more / View more ----------
@@ -314,7 +358,7 @@ async function functionalPass(browser, session) {
 
   // ---------- Empty state ----------
   await guarded(vp, 'states', 'empty search result', async () => {
-    const box = page.getByRole('textbox', { name: 'Search malls' });
+    const box = page.getByRole('textbox', { name: 'Search destination or location' });
     await box.fill('zzqx no such mall');
     await box.press('Enter');
     const empty = page.locator('.empty-state', { hasText: 'No car parks match' });
@@ -399,15 +443,15 @@ async function functionalPass(browser, session) {
   await guarded(vp, 'compare', 'remove from compare inside the modal', async () => {
     await trayButton.click();
     await waitCompareLoaded(page);
+    const trayHiddenWhileOpen = (await page.locator('.compare-tray').count()) === 0;
     await page.locator('.compare-column button', { hasText: 'Remove from compare' }).first().click();
     const columns = await page.locator('.compare-column').count();
-    const tray = (await page.locator('.compare-tray strong').textContent()).trim();
-    record(vp, 'compare', 'remove from compare inside the modal', columns === 2 && tray === 'Compare (2/3)', `${columns} columns; ${tray}`);
     await page.locator('.compare-column button', { hasText: 'Remove from compare' }).first().click();
     const one = await page.locator('.compare-column').count();
-    const disabled = await trayButton.isDisabled();
-    record(vp, 'compare', 'removing down to one car park inside the open modal', null, `${one} column left in the open modal; tray Compare disabled=${disabled}`);
     await page.keyboard.press('Escape');
+    const trayAfter = (await page.locator('.compare-tray strong').textContent()).trim();
+    const disabled = await trayButton.isDisabled();
+    record(vp, 'compare', 'remove from compare inside the modal (tray hidden while open)', trayHiddenWhileOpen && columns === 2 && trayAfter === 'Compare (1/3)' && disabled, `trayHidden=${trayHiddenWhileOpen}; 3→${columns}→${one}; after close: ${trayAfter} disabled=${disabled}`);
   });
   await guarded(vp, 'states', 'comparison error state', async () => {
     await add.nth(0).click();
@@ -474,7 +518,7 @@ async function functionalPass(browser, session) {
     record(vp, 'keyboard', 'Enter expands a card', expanded === 'true');
     record(vp, 'keyboard', 'Enter opens the mall detail dialog with focus inside it', focus.inDialog, `focused on open: ${focus.label}`);
     record(vp, 'keyboard', 'Escape closes the mall detail dialog', closed);
-    record(vp, 'keyboard', 'focus returns to "View parking info" after closing', after.label.startsWith('View parking info'), `focused after close: ${after.label}`);
+    record(vp, 'keyboard', 'focus returns to "View Details" after closing', after.label.startsWith('View Details'), `focused after close: ${after.label}`);
   });
 
   // ---------- Stacked dialogs: trip conflict over mall details ----------
@@ -623,6 +667,7 @@ async function functionalPass(browser, session) {
 }
 
 fs.mkdirSync(OUT, { recursive: true });
+fs.mkdirSync(REDESIGN_OUT, { recursive: true });
 const session = await login();
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const startedAt = new Date().toISOString();

@@ -1,0 +1,74 @@
+
+> verify:migrations
+> node scripts/verify-migrations.js
+
+{
+  "sqlChain": [
+    "001_initial.sql: ok",
+    "002_add_interaction_index.sql: ok",
+    "003_saved_malls.sql: ok",
+    "004_trip_plans.sql: ok",
+    "005_mall_events.sql: ok",
+    "006_parking_layout.sql: ok",
+    "007_usual_lot_and_reports.sql: ok",
+    "008_active_status.sql: ok",
+    "009_add_missing_foreign_keys.sql: ok",
+    "010_parking_rates_and_preferences.sql: ok",
+    "011_password_reset_tokens.sql: ok",
+    "012_data_source_separation.sql: ok",
+    "013_rate_provenance_and_session_version.sql: ok"
+  ],
+  "sqlChainRerunFailures": [
+    {
+      "file": "001_initial.sql",
+      "failures": [
+        "ER_TABLE_EXISTS_ERROR: Table 'users' already exists",
+        "ER_TABLE_EXISTS_ERROR: Table 'malls' already exists",
+        "ER_FK_DUP_NAME: Duplicate foreign key constraint name 'fk_users_usual_mall'",
+        "ER_TABLE_EXISTS_ERROR: Table 'parking_facilities' already exists",
+        "ER_TABLE_EXISTS_ERROR: Table 'interaction_logs' already exists",
+        "ER_TABLE_EXISTS_ERROR: Table 'notifications' already exists"
+      ]
+    }
+  ],
+  "sqlChainRerunSchemaChanged": false,
+  "sqlChainVsBootstrapDiffCounts": {
+    "columns": {
+      "onlyChain": 0,
+      "onlyBootstrap": 0
+    },
+    "indexes": {
+      "onlyChain": 0,
+      "onlyBootstrap": 0
+    },
+    "foreignKeys": {
+      "onlyChain": 0,
+      "onlyBootstrap": 0
+    }
+  },
+  "freshBootstrap": [
+    true,
+    true
+  ],
+  "upgradeBootstrap": [
+    true,
+    true
+  ],
+  "freshIdempotent": true,
+  "upgradeIdempotent": true,
+  "freshVsUpgradeDiffCounts": {
+    "columns": {
+      "onlyFresh": 0,
+      "onlyUpgrade": 2
+    },
+    "indexes": {
+      "onlyFresh": 0,
+      "onlyUpgrade": 1
+    },
+    "foreignKeys": {
+      "onlyFresh": 0,
+      "onlyUpgrade": 0
+    }
+  },
+  "orphanRelationsWithRows": []
+}

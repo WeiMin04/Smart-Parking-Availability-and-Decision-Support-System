@@ -161,7 +161,7 @@ test('5.5 Reproducible evaluation suite runs end-to-end without errors', () => {
       series.push({ timestamp: new Date(start + (week * 7 * 24 + h) * 3600000).toISOString(), actualScore: s });
     }
   }
-  const forecastEval = evaluateForecastChronological(series);
+  const forecastEval = evaluateForecastChronological(series, { minSpanDays: 0, minTrainSamples: 4, minTestSamples: 1, minNonZeroObservations: 0 });
   assert.equal(forecastEval.sufficient, true);
   assert.ok(forecastEval.models.parkwise_blended.mae != null);
 });

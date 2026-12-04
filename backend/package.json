@@ -2,13 +2,23 @@
   "name": "smart-parking-api",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "node --watch src/server.js", "start": "node src/server.js", "test": "node --test", "test:integration": "node --test --test-concurrency=1 integration/*.itest.js", "verify:migrations": "node scripts/verify-migrations.js" },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "node --test",
+    "test:integration": "node --test --test-concurrency=1 integration/*.itest.js",
+    "verify:migrations": "node scripts/verify-migrations.js",
+    "backup:live": "node scripts/backup-live-db.js",
+    "openapi:build": "node scripts/build-openapi.js",
+    "openapi:check": "node scripts/build-openapi.js --check"
+  },
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
-    "mysql2": "^3.12.0"
+    "mysql2": "^3.12.0",
+    "nodemailer": "^10.6.3"
   }
 }

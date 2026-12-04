@@ -26,8 +26,19 @@ export interface StructuredRate {
   sourceName?: string | null;
   lastVerifiedAt?: string | null;
   confidenceStatus?: string | null;
+  verificationStatus?: RateVerificationStatus | null;
+  sourceReference?: string | null;
+  requiresReview?: boolean;
   legacyRate?: string | null;
 }
+
+export type RateVerificationStatus =
+  | 'official_verified'
+  | 'operator_confirmed'
+  | 'manually_curated'
+  | 'user_reported'
+  | 'needs_review'
+  | 'expired';
 
 export interface VisitingTime {
   available: boolean;
@@ -60,8 +71,11 @@ export interface EstimatedCost {
   basis?: string;
   capApplied?: boolean;
   verified?: boolean;
+  verificationStatus?: RateVerificationStatus | null;
   disclaimer?: string;
   reason?: string;
+  dayType?: string;
+  holidayNote?: string | null;
 }
 
 export interface CompareItem {
@@ -86,7 +100,8 @@ export interface Session {
 }
 
 export interface DemandForecast {
-  score: number;
+  /** null when there is insufficient activity data for an estimate. */
+  score: number | null;
   level: DemandLevel;
   label: string;
   horizonHours?: number;
@@ -116,7 +131,8 @@ export interface TripPressure {
 }
 
 export interface Demand {
-  score: number;
+  /** null with level 'insufficient_data' when no recorded activity or trip signal exists. */
+  score: number | null;
   level: DemandLevel;
   label: string;
   forecast?: DemandForecast;
@@ -131,6 +147,11 @@ export interface Demand {
   tripPressure?: TripPressure;
   decision?: LeaveHomeDecision;
   isOccupancy?: boolean;
+  sufficientData?: boolean;
+  confidenceMeaning?: 'data_sufficiency' | string;
+  dataSource?: 'real' | 'real+synthetic' | string;
+  isDemo?: boolean;
+  dataNote?: string;
 }
 
 export interface ParkingLot {

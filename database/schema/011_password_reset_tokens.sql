@@ -1,6 +1,4 @@
 -- Single-use hashed password reset tokens with short expiry.
-USE smart_parking;
-
 CREATE TABLE IF NOT EXISTS password_reset_tokens (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id BIGINT UNSIGNED NOT NULL,

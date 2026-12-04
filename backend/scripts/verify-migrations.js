@@ -129,20 +129,27 @@ async function main() {
   const [[version]] = await admin.query('SELECT VERSION() v');
   const report = { generatedAt: new Date().toISOString(), mysqlVersion: version.v, liveDatabase: LIVE_DB };
 
-  // 1. Plain SQL chain on an empty database.
+  // 1. Plain SQL chain on an empty database, applied twice: the second pass proves re-runs are safe.
   await recreate(admin, DBS.sqlchain);
   await admin.changeUser({ database: DBS.sqlchain });
   const files = fs.readdirSync(path.join(root, 'database/schema')).filter((f) => f.endsWith('.sql')).sort();
-  report.sqlChain = [];
-  for (const file of files) {
-    const failures = [];
-    for (const statement of statements(sqlFor(path.join(root, 'database/schema', file)))) {
-      try { await admin.query(statement); } catch (error) {
-        failures.push(`${error.code}: ${error.sqlMessage || error.message}`);
+  const applyChain = async () => {
+    const results = [];
+    for (const file of files) {
+      const failures = [];
+      for (const statement of statements(sqlFor(path.join(root, 'database/schema', file)))) {
+        try { await admin.query(statement); } catch (error) {
+          failures.push(`${error.code}: ${error.sqlMessage || error.message}`);
+        }
       }
+      results.push({ file, ok: failures.length === 0, failures });
     }
-    report.sqlChain.push({ file, ok: failures.length === 0, failures });
-  }
+    return results;
+  };
+  report.sqlChain = await applyChain();
+  const chainSchemaRun1 = await schema(admin, DBS.sqlchain);
+  report.sqlChainRerun = await applyChain();
+  report.sqlChainRerunSchemaDiff = diff(chainSchemaRun1, await schema(admin, DBS.sqlchain));
 
   // 2. Fresh install via the documented path.
   await recreate(admin, DBS.fresh);
@@ -184,6 +191,7 @@ async function main() {
   const freshSchema = await schema(admin, DBS.fresh);
   const upgradeSchema = await schema(admin, DBS.upgrade);
   report.freshVsUpgradeSchemaDiff = diff(freshSchema, upgradeSchema);
+  report.sqlChainVsBootstrapSchemaDiff = diff(await schema(admin, DBS.sqlchain), freshSchema);
   report.freshSchema = freshSchema;
   report.orphans = {
     fresh: await orphanCheck(admin, DBS.fresh, freshSchema.foreignKeys),
@@ -201,6 +209,10 @@ async function main() {
 
   const summary = {
     sqlChain: report.sqlChain.map((r) => `${r.file}: ${r.ok ? 'ok' : `FAILED (${r.failures.length})`}`),
+    sqlChainRerunFailures: report.sqlChainRerun.filter((r) => !r.ok).map((r) => ({ file: r.file, failures: r.failures })),
+    sqlChainRerunSchemaChanged: Object.values(report.sqlChainRerunSchemaDiff).some((v) => v.onlyFresh.length || v.onlyUpgrade.length),
+    sqlChainVsBootstrapDiffCounts: Object.fromEntries(Object.entries(report.sqlChainVsBootstrapSchemaDiff)
+      .map(([k, v]) => [k, { onlyChain: v.onlyFresh.length, onlyBootstrap: v.onlyUpgrade.length }])),
     freshBootstrap: [freshRun1.ok, freshRun2.ok],
     upgradeBootstrap: [upgradeRun1.ok, upgradeRun2.ok],
     freshIdempotent: JSON.stringify(freshAfter1) === JSON.stringify(freshAfter2),

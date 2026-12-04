@@ -1,6 +1,31 @@
 import { db } from '../config/db.js';
+import { configuredHolidayDates, holidayCalendarStatus } from '../config/publicHolidays.js';
 
 export const CONFIDENCE_ORDER = { verified: 4, reported: 3, unverified: 2, expired: 1 };
+
+/**
+ * Per-rate provenance. Only official_verified / operator_confirmed count as confirmed, and
+ * both require a source reference. needs_review and expired rates are shown with their
+ * label but are never priced.
+ */
+export const VERIFICATION_STATUSES = ['official_verified', 'operator_confirmed', 'manually_curated', 'user_reported', 'needs_review', 'expired'];
+export const VERIFICATION_RANK = { official_verified: 6, operator_confirmed: 5, manually_curated: 4, user_reported: 3, needs_review: 2, expired: 1 };
+export const LEGACY_CONFIDENCE_FOR = {
+  official_verified: 'verified',
+  operator_confirmed: 'verified',
+  manually_curated: 'unverified',
+  user_reported: 'reported',
+  needs_review: 'unverified',
+  expired: 'expired'
+};
+
+export function isConfirmedStatus(status) {
+  return status === 'official_verified' || status === 'operator_confirmed';
+}
+
+export function isPriceableStatus(status) {
+  return status !== 'needs_review' && status !== 'expired';
+}
 
 const KL_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit' });
 
@@ -20,6 +45,16 @@ export function formatMoney(amount, currency = 'MYR') {
   return currency === 'MYR' ? `RM${rounded}` : `${currency} ${rounded}`;
 }
 
+function describeSteps(steps, currency) {
+  const hours = (n) => `${n} hour${Number(n) === 1 ? '' : 's'}`;
+  return [...steps].sort((a, b) => Number(a.fromHour) - Number(b.fromHour)).map((step, index) => {
+    const amount = formatMoney(step.amount, currency);
+    if (step.toHour == null) return index === 0 ? `${amount}/hour` : `then ${amount}/hour`;
+    if (index === 0) return `${amount} first ${hours(step.toHour)}`;
+    return `${amount} for hour ${step.toHour}`;
+  }).join(', ');
+}
+
 export function summariseRate(rate) {
   if (!rate) return { summary: 'Rate unavailable', available: false };
   const parts = [];
@@ -31,6 +66,7 @@ export function summariseRate(rate) {
   if (first && next) parts.push(`${first} first hour, then ${next}/hour`);
   else if (first) parts.push(`${first} first hour`);
   else if (next) parts.push(`${next}/hour`);
+  if (!first && !next && !flat && Array.isArray(rate.steps) && rate.steps.length) parts.push(describeSteps(rate.steps, rate.currency));
   if (max) parts.push(`max ${max}`);
   if (!parts.length && rate.rateDescriptionOriginal) parts.push(rate.rateDescriptionOriginal);
   if (!parts.length) return { summary: 'Rate unavailable', available: false };
@@ -52,6 +88,8 @@ export function mapRateRow(row, steps = []) {
     sourceName: row.sourceName || row.source_name || null,
     sourceType: row.sourceType || row.source_type || null,
     sourceUrl: row.sourceUrl || row.base_url || null,
+    sourceReference: row.sourceReference || row.source_reference || null,
+    verificationStatus: row.verificationStatus || row.verification_status || null,
     rateType: row.rateType || row.rate_type,
     dayType: row.dayType || row.day_type,
     vehicleType: row.vehicleType || row.vehicle_type || null,
@@ -89,6 +127,18 @@ export function mapRateRow(row, steps = []) {
 
 export function freshnessLabel(rate) {
   if (!rate) return 'Rate unavailable';
+  if (rate.verificationStatus) {
+    const date = dateOnly(rate.lastVerifiedAt) || '(date not recorded)';
+    switch (rate.verificationStatus) {
+      case 'official_verified': return `Official source verified ${date}`;
+      case 'operator_confirmed': return `Operator-confirmed ${date}`;
+      case 'manually_curated': return 'Manually curated — not officially verified';
+      case 'user_reported': return 'User-reported — not verified';
+      case 'needs_review': return 'Needs review — tariff not confirmed';
+      case 'expired': return 'Rate expired — confirm on site';
+      default: break;
+    }
+  }
   if (rate.confidenceStatus === 'expired') return 'Rate expired — confirm on site';
   if (rate.confidenceStatus === 'unverified') return 'Rate not verified';
   if (!rate.lastVerifiedAt) return rate.confidenceStatus === 'verified' ? 'Verified (date not recorded)' : 'Rate not verified';
@@ -97,7 +147,7 @@ export function freshnessLabel(rate) {
 
 export function isRateCurrent(rate, today = new Date()) {
   if (!rate || rate.isActive === false) return false;
-  if (rate.confidenceStatus === 'expired') return false;
+  if (rate.confidenceStatus === 'expired' || rate.verificationStatus === 'expired') return false;
   const day = dateOnly(today);
   const from = dateOnly(rate.validFrom);
   const until = dateOnly(rate.validUntil);
@@ -118,7 +168,11 @@ export function isValidHttpUrl(value) {
 
 export function isRateStaleForReview(rate, maxAgeDays = 90, now = new Date()) {
   if (!rate) return true;
-  if (rate.confidenceStatus === 'expired' || rate.confidenceStatus === 'unverified') return true;
+  if (rate.verificationStatus) {
+    if (!isConfirmedStatus(rate.verificationStatus)) return true;
+  } else if (rate.confidenceStatus === 'expired' || rate.confidenceStatus === 'unverified') {
+    return true;
+  }
   if (!rate.lastVerifiedAt) return true;
   const verified = new Date(rate.lastVerifiedAt);
   if (Number.isNaN(verified.getTime())) return true;
@@ -174,17 +228,85 @@ export function costFromSteps(steps, billableHours) {
   return { amount, basis: `Stepped tariff: ${parts.join(' + ')}` };
 }
 
-/** Weekday/weekend in Asia/Kuala_Lumpur. Public holidays are not known to the system. */
-export function dayTypeFor(date = new Date()) {
+/**
+ * weekday / weekend / public_holiday in Asia/Kuala_Lumpur. A date is a public holiday only
+ * when it is listed in PUBLIC_HOLIDAY_DATES (see config/publicHolidays.js).
+ */
+export function dayTypeFor(date = new Date(), env = process.env) {
+  if (configuredHolidayDates(env).has(dateOnly(date))) return 'public_holiday';
   const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'Asia/Kuala_Lumpur' }).format(date);
   return weekday === 'Sat' || weekday === 'Sun' ? 'weekend' : 'weekday';
 }
 
+export function pricingContext(date = new Date(), env = process.env) {
+  const calendar = holidayCalendarStatus(env);
+  return {
+    dayType: dayTypeFor(date, env),
+    holidayCalendar: calendar,
+    holidayNote: calendar === 'configured'
+      ? null
+      : 'Public holidays are not configured in Parkwise; on a public holiday the actual tariff may differ.'
+  };
+}
+
+const KL_CLOCK = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+export function klMinuteOfDay(date) {
+  const [hour, minute] = KL_CLOCK.format(date).split(':').map(Number);
+  return hour * 60 + minute;
+}
+
+function clockMinutes(value) {
+  const match = String(value || '').match(/^(\d{1,2}):(\d{2})/);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+function hasTimeWindow(rate) {
+  return clockMinutes(rate?.startTime) != null && clockMinutes(rate?.endTime) != null;
+}
+
+/** Minutes from `minute` until the window closes, or null when outside it. Handles windows that wrap midnight. */
+function minutesLeftInWindow(rate, minute) {
+  const start = clockMinutes(rate.startTime);
+  const end = clockMinutes(rate.endTime);
+  const length = (end - start + 1440) % 1440 || 1440;
+  const offset = (minute - start + 1440) % 1440;
+  return offset < length ? length - offset : null;
+}
+
+/**
+ * Picks the rate for the day type (exact match first, then all_days) and, when an arrival
+ * time is given, a time-of-day rate whose window contains it. Never applies a weekday-only
+ * rate on a weekend or a weekday/weekend rate on a configured public holiday. Within a group
+ * a priceable rate is preferred over one flagged for review.
+ */
+export function selectRate(rates = [], { dayType = 'weekday', at = null } = {}) {
+  const minute = at ? klMinuteOfDay(at) : null;
+  const pick = (group) => group.find((rate) => isPriceableStatus(rate.verificationStatus)) || group[0] || null;
+  const groups = [
+    rates.filter((rate) => rate.dayType === dayType),
+    rates.filter((rate) => !rate.dayType || rate.dayType === 'all_days')
+  ];
+  for (const group of groups) {
+    if (!group.length) continue;
+    if (minute == null) return pick(group);
+    const windowed = group.filter((rate) => hasTimeWindow(rate) && minutesLeftInWindow(rate, minute) != null);
+    if (windowed.length) return pick(windowed);
+    const plain = group.filter((rate) => !hasTimeWindow(rate));
+    if (plain.length) return pick(plain);
+  }
+  return null;
+}
+
 /** Picks the rate for the given day type; never applies a weekday-only rate on a weekend or vice versa. */
 export function selectRateForDay(rates = [], dayType = 'weekday') {
-  return rates.find((rate) => rate.dayType === dayType)
-    || rates.find((rate) => !rate.dayType || rate.dayType === 'all_days')
-    || null;
+  return selectRate(rates, { dayType });
+}
+
+export function noRateReason(rates = [], dayType) {
+  if (!rates.length) return 'No structured rate available — only a free-text description exists.';
+  if (dayType === 'public_holiday') return 'No public-holiday tariff is recorded for this car park; the weekday/weekend rate may not apply today.';
+  return `No structured ${dayType.replace('_', ' ')} rate is recorded for this car park at this time.`;
 }
 
 /**
@@ -192,7 +314,7 @@ export function selectRateForDay(rates = [], dayType = 'weekday') {
  * structured rate rules. Never assumes missing steps are free.
  */
 export function estimateParkingCost(rate, durationMinutes, options = {}) {
-  const { asOfDate = new Date(), dayType = null, vehicleType = null } = options;
+  const { asOfDate = new Date(), dayType = null, vehicleType = null, arrival = null } = options;
   const mins = Number(durationMinutes);
   const disclaimer = 'Estimate based on published rate structure; confirm actual charge with the operator on site.';
 
@@ -205,6 +327,25 @@ export function estimateParkingCost(rate, durationMinutes, options = {}) {
   if (!isRateCurrent(rate, asOfDate)) {
     return { available: false, amount: null, formatted: null, reason: 'Rate is expired or outside its effective dates.', disclaimer };
   }
+  if (rate.verificationStatus === 'needs_review') {
+    return {
+      available: false,
+      amount: null,
+      formatted: null,
+      verificationStatus: rate.verificationStatus,
+      reason: 'This tariff is flagged for review (conflicting or unconfirmed source), so no estimate is shown until an administrator confirms it.',
+      disclaimer
+    };
+  }
+  if (hasTimeWindow(rate) && arrival) {
+    const left = minutesLeftInWindow(rate, klMinuteOfDay(arrival));
+    if (left == null) {
+      return { available: false, amount: null, formatted: null, reason: `This rate applies only between ${rate.startTime.slice(0, 5)} and ${rate.endTime.slice(0, 5)}.`, disclaimer };
+    }
+    if (mins > left) {
+      return { available: false, amount: null, formatted: null, reason: `The stay runs past ${rate.endTime.slice(0, 5)}, when a different tariff applies that is not modelled.`, disclaimer };
+    }
+  }
   if (vehicleType && rate.vehicleType && rate.vehicleType !== vehicleType) {
     return { available: false, amount: null, formatted: null, reason: `Rate applies to ${rate.vehicleType}, not ${vehicleType}.`, disclaimer };
   }
@@ -214,7 +355,9 @@ export function estimateParkingCost(rate, durationMinutes, options = {}) {
 
   const billableHours = Math.ceil(mins / 60);
   const currency = rate.currency || 'MYR';
-  const verified = rate.confidenceStatus === 'verified';
+  const verified = rate.verificationStatus
+    ? isConfirmedStatus(rate.verificationStatus)
+    : rate.confidenceStatus === 'verified';
   let amount = null;
   let basis = '';
   let capApplied = false;
@@ -274,6 +417,7 @@ export function estimateParkingCost(rate, durationMinutes, options = {}) {
     basis,
     capApplied,
     verified,
+    verificationStatus: rate.verificationStatus || null,
     disclaimer
   };
 }
@@ -295,6 +439,7 @@ export async function ensureRateTables() {
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     parking_facility_id BIGINT UNSIGNED NOT NULL,
     source_id BIGINT UNSIGNED NOT NULL,
+    source_reference VARCHAR(500) NULL,
     rate_type ENUM('hourly', 'flat', 'progressive', 'daily_max', 'entry', 'overnight', 'other') NOT NULL DEFAULT 'hourly',
     day_type ENUM('weekday', 'weekend', 'public_holiday', 'all_days') NOT NULL DEFAULT 'all_days',
     vehicle_type ENUM('car', 'motorcycle', 'other') NULL,
@@ -310,6 +455,7 @@ export async function ensureRateTables() {
     valid_until DATE NULL,
     last_verified_at DATE NULL,
     confidence_status ENUM('verified', 'reported', 'unverified', 'expired') NOT NULL DEFAULT 'unverified',
+    verification_status ENUM('official_verified', 'operator_confirmed', 'manually_curated', 'user_reported', 'needs_review', 'expired') NOT NULL DEFAULT 'manually_curated',
     notes VARCHAR(500) NULL,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -330,10 +476,60 @@ export async function ensureRateTables() {
   await db.execute('ALTER TABLE parking_rates ADD CONSTRAINT fk_rates_facility FOREIGN KEY (parking_facility_id) REFERENCES parking_facilities(id) ON DELETE CASCADE').catch(() => {});
   await db.execute('ALTER TABLE parking_rates ADD CONSTRAINT fk_rates_source FOREIGN KEY (source_id) REFERENCES parking_rate_sources(id) ON DELETE RESTRICT').catch(() => {});
   await db.execute('ALTER TABLE parking_rate_steps ADD CONSTRAINT fk_rate_steps_rate FOREIGN KEY (parking_rate_id) REFERENCES parking_rates(id) ON DELETE CASCADE').catch(() => {});
+  await db.execute('ALTER TABLE parking_rates ADD COLUMN source_reference VARCHAR(500) NULL AFTER source_id').catch(() => {});
+  const [[{ hasStatus }]] = await db.execute(
+    `SELECT COUNT(*) hasStatus FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'parking_rates' AND COLUMN_NAME = 'verification_status'`
+  );
+  if (!Number(hasStatus)) {
+    await db.execute(`ALTER TABLE parking_rates ADD COLUMN verification_status
+      ENUM('official_verified', 'operator_confirmed', 'manually_curated', 'user_reported', 'needs_review', 'expired')
+      NOT NULL DEFAULT 'manually_curated' AFTER confidence_status`);
+    await reclassifyLegacyRates();
+  }
   await db.execute('ALTER TABLE users ADD COLUMN preferred_max_cost DECIMAL(8,2) NULL').catch(() => {});
   await db.execute('ALTER TABLE users ADD COLUMN preferred_max_distance_km DECIMAL(6,2) NULL').catch(() => {});
   await db.execute('ALTER TABLE users ADD COLUMN prefer_low_crowding TINYINT(1) NOT NULL DEFAULT 0').catch(() => {});
   await db.execute('ALTER TABLE mall_events ADD COLUMN description VARCHAR(280) NULL').catch(() => {});
+}
+
+export const SURIA_REVIEW_NOTE = 'Needs review: structured RM5 first hour + RM4/hour (RM9 for 2 h) conflicts with the free-text source '
+  + '(Mon–Sat before noon: RM5 first hour, RM5 second, then RM4/hour; Sat after noon / Sun / PH: RM5 first 3 hours). '
+  + 'Confirm with the operator before pricing.';
+
+/**
+ * One-time relabel when verification_status is first added. A legacy 'verified' label is kept
+ * as official_verified only when its source is an official source with a URL; otherwise it
+ * becomes manually_curated. Legacy 'unverified' becomes needs_review. The Suria KLCC rate
+ * whose amounts contradict its own source text is flagged needs_review. Amounts are unchanged.
+ */
+export async function reclassifyLegacyRates() {
+  await db.execute(`UPDATE parking_rates r
+    INNER JOIN parking_rate_sources s ON s.id = r.source_id
+    SET r.verification_status = CASE
+      WHEN r.confidence_status = 'expired' THEN 'expired'
+      WHEN r.confidence_status = 'verified' AND s.source_type IN ('official_api', 'official_website') AND s.base_url IS NOT NULL THEN 'official_verified'
+      WHEN r.confidence_status = 'unverified' THEN 'needs_review'
+      ELSE 'manually_curated'
+    END`);
+  await db.execute(`UPDATE parking_rates r
+    INNER JOIN parking_facilities p ON p.id = r.parking_facility_id
+    INNER JOIN malls m ON m.id = p.mall_id
+    SET r.verification_status = 'needs_review', r.notes = LEFT(CONCAT_WS(' ', r.notes, ?), 500)
+    WHERE m.name = 'Suria KLCC Parking' AND r.first_hour_amount = 5 AND r.subsequent_hour_amount = 4`, [SURIA_REVIEW_NOTE]);
+  await syncLegacyConfidence();
+}
+
+async function syncLegacyConfidence(rateId = null) {
+  await db.execute(
+    `UPDATE parking_rates SET confidence_status = CASE verification_status
+      WHEN 'official_verified' THEN 'verified'
+      WHEN 'operator_confirmed' THEN 'verified'
+      WHEN 'user_reported' THEN 'reported'
+      WHEN 'expired' THEN 'expired'
+      ELSE 'unverified' END${rateId ? ' WHERE id = ?' : ''}`,
+    rateId ? [rateId] : []
+  );
 }
 
 async function ensureSource(name, sourceType, baseUrl, notes) {
@@ -357,8 +553,7 @@ async function facilityIdForMallName(mallName) {
   return rows[0]?.id || null;
 }
 
-async function upsertCuratedRate({
-  mallName,
+async function insertCuratedRate(facilityId, {
   sourceId,
   rateType,
   dayType,
@@ -368,46 +563,18 @@ async function upsertCuratedRate({
   dailyMaxAmount,
   original,
   verifiedAt,
-  confidence = 'verified',
+  verificationStatus = 'manually_curated',
   notes = null,
   steps = []
 }) {
-  const facilityId = await facilityIdForMallName(mallName);
-  if (!facilityId) return null;
-  const [existing] = await db.execute(
-    `SELECT id, confidence_status AS confidenceStatus FROM parking_rates
-     WHERE parking_facility_id = ? AND day_type = ? AND rate_type = ? AND is_active = 1
-     ORDER BY id LIMIT 1`,
-    [facilityId, dayType, rateType]
-  );
-  if (existing[0]) {
-    const existingRank = CONFIDENCE_ORDER[existing[0].confidenceStatus] || 0;
-    const nextRank = CONFIDENCE_ORDER[confidence] || 0;
-    if (existingRank > nextRank) return existing[0].id;
-    await db.execute(
-      `UPDATE parking_rates SET source_id = ?, first_hour_amount = ?, subsequent_hour_amount = ?,
-        flat_amount = ?, daily_max_amount = ?, rate_description_original = ?, last_verified_at = ?,
-        confidence_status = ?, notes = ?, currency = 'MYR' WHERE id = ?`,
-      [sourceId, firstHourAmount, subsequentHourAmount, flatAmount, dailyMaxAmount, original, verifiedAt, confidence, notes, existing[0].id]
-    );
-    if (steps.length) {
-      await db.execute('DELETE FROM parking_rate_steps WHERE parking_rate_id = ?', [existing[0].id]);
-      for (const [index, step] of steps.entries()) {
-        await db.execute(
-          'INSERT INTO parking_rate_steps (parking_rate_id, step_order, from_hour, to_hour, amount) VALUES (?, ?, ?, ?, ?)',
-          [existing[0].id, index + 1, step.fromHour, step.toHour ?? null, step.amount]
-        );
-      }
-    }
-    return existing[0].id;
-  }
   const [result] = await db.execute(
     `INSERT INTO parking_rates (
       parking_facility_id, source_id, rate_type, day_type, vehicle_type,
       first_hour_amount, subsequent_hour_amount, flat_amount, daily_max_amount,
-      currency, rate_description_original, last_verified_at, confidence_status, notes, is_active
-    ) VALUES (?, ?, ?, ?, 'car', ?, ?, ?, ?, 'MYR', ?, ?, ?, ?, 1)`,
-    [facilityId, sourceId, rateType, dayType, firstHourAmount, subsequentHourAmount, flatAmount, dailyMaxAmount, original, verifiedAt, confidence, notes]
+      currency, rate_description_original, last_verified_at, confidence_status, verification_status, notes, is_active
+    ) VALUES (?, ?, ?, ?, 'car', ?, ?, ?, ?, 'MYR', ?, ?, ?, ?, ?, 1)`,
+    [facilityId, sourceId, rateType, dayType, firstHourAmount, subsequentHourAmount, flatAmount ?? null, dailyMaxAmount,
+      original, verifiedAt, LEGACY_CONFIDENCE_FOR[verificationStatus], verificationStatus, notes]
   );
   for (const [index, step] of steps.entries()) {
     await db.execute(
@@ -418,9 +585,16 @@ async function upsertCuratedRate({
   return result.insertId;
 }
 
-/** Seed only curated, source-labelled rates. Does not scrape external sites. */
+/**
+ * Seeds curated rates only into facilities that have no rate rows at all (active or not), so
+ * a restart never overwrites or resurrects rates edited or deactivated by an administrator.
+ * Curated rates are labelled manually_curated: no source URL or document was recorded for
+ * them, so they are not presented as officially verified. Does not scrape external sites.
+ */
 export async function ensureCuratedParkingRates() {
   await ensureRateTables();
+  const [rated] = await db.execute('SELECT DISTINCT parking_facility_id AS id FROM parking_rates');
+  const facilitiesWithRates = new Set(rated.map((row) => Number(row.id)));
   const manualId = await ensureSource(
     'Parkwise curated operator notes',
     'manual',
@@ -540,25 +714,21 @@ export async function ensureCuratedParkingRates() {
       subsequentHourAmount: 4,
       dailyMaxAmount: null,
       original: 'Mon–Sat daytime progressive tariff (curated from Suria KLCC parking page)',
-      confidence: 'reported'
+      verificationStatus: 'needs_review',
+      notes: SURIA_REVIEW_NOTE
     }
   ];
   for (const item of curated) {
-    await upsertCuratedRate({
-      ...item,
-      sourceId: manualId,
-      verifiedAt,
-      confidence: item.confidence || 'verified',
-      flatAmount: null
-    });
+    const facilityId = await facilityIdForMallName(item.mallName);
+    if (!facilityId || facilitiesWithRates.has(Number(facilityId))) continue;
+    await insertCuratedRate(facilityId, { ...item, sourceId: manualId, verifiedAt });
   }
 }
 
-export async function ratesForFacility(facilityId) {
-  const [rows] = await db.execute(
-    `SELECT r.id, r.parking_facility_id AS parkingFacilityId, r.source_id AS sourceId,
+const RATE_SELECT = `SELECT r.id, r.parking_facility_id AS parkingFacilityId, r.source_id AS sourceId,
+      r.source_reference AS sourceReference, r.verification_status AS verificationStatus,
       r.rate_type AS rateType, r.day_type AS dayType, r.vehicle_type AS vehicleType,
-      r.start_time AS startTime, r.end_time AS endTime,
+      TIME_FORMAT(r.start_time, '%H:%i') AS startTime, TIME_FORMAT(r.end_time, '%H:%i') AS endTime,
       r.first_hour_amount AS firstHourAmount, r.subsequent_hour_amount AS subsequentHourAmount,
       r.flat_amount AS flatAmount, r.daily_max_amount AS dailyMaxAmount, r.currency,
       r.rate_description_original AS rateDescriptionOriginal,
@@ -567,22 +737,78 @@ export async function ratesForFacility(facilityId) {
       r.notes, r.is_active AS isActive,
       s.name AS sourceName, s.source_type AS sourceType, s.base_url AS sourceUrl
      FROM parking_rates r
-     INNER JOIN parking_rate_sources s ON s.id = r.source_id
-     WHERE r.parking_facility_id = ? AND r.is_active = 1
-     ORDER BY FIELD(r.confidence_status, 'verified', 'reported', 'unverified', 'expired'), r.day_type`,
-    [facilityId]
+     INNER JOIN parking_rate_sources s ON s.id = r.source_id`;
+const RATE_ORDER = `FIELD(r.verification_status, 'official_verified', 'operator_confirmed', 'manually_curated', 'user_reported', 'needs_review', 'expired'), r.day_type, r.id`;
+
+async function stepsFor(rateId) {
+  const [steps] = await db.execute(
+    `SELECT id, step_order AS stepOrder, from_hour AS fromHour, to_hour AS toHour, amount
+     FROM parking_rate_steps WHERE parking_rate_id = ? ORDER BY step_order`,
+    [rateId]
   );
+  return steps;
+}
+
+export async function ratesForFacility(facilityId) {
+  const [rows] = await db.execute(`${RATE_SELECT} WHERE r.parking_facility_id = ? AND r.is_active = 1 ORDER BY ${RATE_ORDER}`, [facilityId]);
   const mapped = [];
   for (const row of rows) {
-    const [steps] = await db.execute(
-      `SELECT id, step_order AS stepOrder, from_hour AS fromHour, to_hour AS toHour, amount
-       FROM parking_rate_steps WHERE parking_rate_id = ? ORDER BY step_order`,
-      [row.id]
-    );
-    const rate = mapRateRow(row, steps);
+    const rate = mapRateRow(row, await stepsFor(row.id));
     if (isRateCurrent(rate)) mapped.push(rate);
   }
   return mapped;
+}
+
+export async function rateById(id) {
+  const [rows] = await db.execute(`${RATE_SELECT} WHERE r.id = ?`, [id]);
+  return rows[0] ? mapRateRow(rows[0], await stepsFor(rows[0].id)) : null;
+}
+
+/** Every rate (including inactive / expired) for the admin console, with mall and facility names. */
+export async function ratesForAdmin() {
+  const [rows] = await db.execute(
+    `${RATE_SELECT.replace('FROM parking_rates r', ', p.name AS facilityName, m.id AS mallId, m.name AS mallName FROM parking_rates r')}
+     INNER JOIN parking_facilities p ON p.id = r.parking_facility_id
+     INNER JOIN malls m ON m.id = p.mall_id
+     ORDER BY m.name, r.is_active DESC, ${RATE_ORDER}`
+  );
+  const out = [];
+  for (const row of rows) {
+    out.push({ ...mapRateRow(row, await stepsFor(row.id)), facilityName: row.facilityName, mallId: Number(row.mallId), mallName: row.mallName });
+  }
+  return out;
+}
+
+/** Measurable coverage and provenance summary over active malls / active facilities. */
+export async function rateCoverageSummary(now = new Date()) {
+  const [[{ activeMalls }]] = await db.execute("SELECT COUNT(*) activeMalls FROM malls WHERE status = 'active'");
+  const [rows] = await db.execute(
+    `${RATE_SELECT} INNER JOIN parking_facilities p ON p.id = r.parking_facility_id AND p.status = 'active'
+     INNER JOIN malls m ON m.id = p.mall_id AND m.status = 'active'
+     WHERE r.is_active = 1`
+  );
+  const rates = rows.map((row) => ({ ...mapRateRow(row), mallId: null }));
+  const [mallRows] = await db.execute(
+    `SELECT DISTINCT p.mall_id AS mallId FROM parking_rates r
+     INNER JOIN parking_facilities p ON p.id = r.parking_facility_id AND p.status = 'active'
+     INNER JOIN malls m ON m.id = p.mall_id AND m.status = 'active'
+     WHERE r.is_active = 1`
+  );
+  const count = (status) => rates.filter((rate) => rate.verificationStatus === status).length;
+  const expired = rates.filter((rate) => rate.verificationStatus === 'expired' || !isRateCurrent(rate, now)).length;
+  return {
+    totalActiveCarParks: Number(activeMalls),
+    carParksWithStructuredRates: mallRows.length,
+    carParksWithoutStructuredRates: Number(activeMalls) - mallRows.length,
+    activeRateRecords: rates.length,
+    officialSourceVerified: count('official_verified'),
+    operatorConfirmed: count('operator_confirmed'),
+    manuallyCurated: count('manually_curated'),
+    userReported: count('user_reported'),
+    needsReview: count('needs_review'),
+    expired,
+    withoutSourceReference: rates.filter((rate) => !rate.sourceReference && !rate.sourceUrl).length
+  };
 }
 
 export async function ratesForMallIds(mallIds = []) {
@@ -636,6 +862,9 @@ export function displayRateBundle(bundle) {
       sourceName: bundle.primary.sourceName,
       lastVerifiedAt: bundle.primary.lastVerifiedAt,
       confidenceStatus: bundle.primary.confidenceStatus,
+      verificationStatus: bundle.primary.verificationStatus,
+      sourceReference: bundle.primary.sourceReference,
+      requiresReview: bundle.primary.requiresReview,
       rates: bundle.rates,
       legacyRate: bundle.legacyRate
     };
@@ -648,6 +877,8 @@ export function displayRateBundle(bundle) {
       sourceName: 'Legacy rate_description',
       lastVerifiedAt: null,
       confidenceStatus: 'unverified',
+      verificationStatus: null,
+      requiresReview: true,
       rates: [],
       legacyRate: bundle.legacyRate
     };
@@ -664,7 +895,7 @@ export function displayRateBundle(bundle) {
   };
 }
 
-export function validateRateBody(body = {}) {
+export function validateRateBody(body = {}, options = {}) {
   const parkingFacilityId = Number(body.parkingFacilityId ?? body.parking_facility_id);
   const sourceId = Number(body.sourceId ?? body.source_id);
   if (!Number.isFinite(parkingFacilityId) || parkingFacilityId <= 0) {
@@ -682,6 +913,48 @@ export function validateRateBody(body = {}) {
   if (!allowedTypes.includes(rateType)) return { error: 'Unsupported rate type.' };
   if (!allowedDays.includes(dayType)) return { error: 'Unsupported day type.' };
   if (!allowedConfidence.includes(confidence)) return { error: 'Unsupported confidence status.' };
+  // A legacy confidenceStatus alone never yields a "confirmed" provenance: evidence must be explicit.
+  const verificationStatus = String(body.verificationStatus || body.verification_status
+    || (confidence === 'expired' ? 'expired' : confidence === 'reported' ? 'user_reported' : 'manually_curated'));
+  if (!VERIFICATION_STATUSES.includes(verificationStatus)) return { error: 'Unsupported verification status.' };
+  const sourceReference = String(body.sourceReference ?? body.source_reference ?? '').trim() || null;
+  if (sourceReference && sourceReference.length > 500) return { error: 'Source reference is too long (500 characters max).' };
+  const lastVerifiedAt = body.lastVerifiedAt || body.last_verified_at || null;
+  if (verificationStatus === 'official_verified' && !isValidHttpUrl(sourceReference) && !isValidHttpUrl(options.sourceUrl)) {
+    return { error: 'Official-source verification needs the official source URL (in the source reference or on the source record).' };
+  }
+  if (verificationStatus === 'operator_confirmed' && (!sourceReference || sourceReference.length < 5)) {
+    return { error: 'Operator confirmation needs a document or correspondence reference.' };
+  }
+  if (isConfirmedStatus(verificationStatus) && !lastVerifiedAt) {
+    return { error: 'A confirmed rate needs the date it was last verified.' };
+  }
+  const dates = {
+    validFrom: body.validFrom || body.valid_from || null,
+    validUntil: body.validUntil || body.valid_until || null,
+    lastVerifiedAt
+  };
+  for (const [label, value] of Object.entries(dates)) {
+    const calendarDate = /^\d{4}-\d{2}-\d{2}$/.test(String(value)) && new Date(`${value}T00:00:00Z`);
+    if (value != null && !(calendarDate && !Number.isNaN(calendarDate.getTime()) && calendarDate.toISOString().slice(0, 10) === String(value))) {
+      return { error: `Invalid ${label} (use YYYY-MM-DD).` };
+    }
+  }
+  if (dates.validFrom && dates.validUntil && dates.validFrom > dates.validUntil) return { error: 'Valid-from must be on or before valid-until.' };
+  if (dates.lastVerifiedAt && dates.lastVerifiedAt > dateOnly(options.today || new Date())) return { error: 'Last verified date cannot be in the future.' };
+  const startTime = String(body.startTime ?? body.start_time ?? '').trim() || null;
+  const endTime = String(body.endTime ?? body.end_time ?? '').trim() || null;
+  if (Boolean(startTime) !== Boolean(endTime)) return { error: 'Give both a start and an end time, or neither.' };
+  for (const value of [startTime, endTime]) {
+    if (value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return { error: 'Times must use 24-hour HH:MM.' };
+  }
+  if (startTime && startTime === endTime) return { error: 'Start and end time must differ.' };
+  let steps = null;
+  if (body.steps !== undefined) {
+    const parsedSteps = validateSteps(body.steps);
+    if (parsedSteps.error) return { error: parsedSteps.error };
+    steps = parsedSteps.value;
+  }
   const num = (value) => (value == null || value === '' ? null : Number(value));
   const firstHourAmount = num(body.firstHourAmount ?? body.first_hour_amount);
   const subsequentHourAmount = num(body.subsequentHourAmount ?? body.subsequent_hour_amount);
@@ -695,25 +968,116 @@ export function validateRateBody(body = {}) {
   ]) {
     if (value != null && (!Number.isFinite(value) || value < 0)) return { error: `Invalid ${label}.` };
   }
+  const rateDescriptionOriginal = String(body.rateDescriptionOriginal || body.rate_description_original || '').trim() || null;
+  const notes = String(body.notes || '').trim() || null;
+  if ((rateDescriptionOriginal || '').length > 500 || (notes || '').length > 500) return { error: 'Description and notes are limited to 500 characters.' };
+  if (['flat', 'entry', 'overnight'].includes(rateType) && flatAmount == null) return { error: `A ${rateType} rate needs a flat amount.` };
+  if (rateType === 'progressive' && options.requireSteps !== false && !(steps ?? options.existingSteps ?? []).length) {
+    return { error: 'A progressive rate needs its tariff steps.' };
+  }
+  if (rateType === 'hourly' && firstHourAmount == null && subsequentHourAmount == null) return { error: 'An hourly rate needs a first-hour or hourly amount.' };
+  if (rateType === 'daily_max' && dailyMaxAmount == null) return { error: 'A daily-max rate needs the daily maximum amount.' };
+  if (rateType === 'other' && !rateDescriptionOriginal) return { error: 'Describe the tariff for an "other" rate type.' };
+  const vehicleType = String(body.vehicleType || body.vehicle_type || 'car');
+  if (!['car', 'motorcycle', 'other'].includes(vehicleType)) return { error: 'Unsupported vehicle type.' };
   return {
     value: {
       parkingFacilityId,
       sourceId,
+      sourceReference,
       rateType,
       dayType,
-      vehicleType: body.vehicleType || body.vehicle_type || 'car',
+      vehicleType,
+      startTime,
+      endTime,
       firstHourAmount,
       subsequentHourAmount,
       flatAmount,
       dailyMaxAmount,
       currency: String(body.currency || 'MYR').toUpperCase().slice(0, 3),
-      rateDescriptionOriginal: body.rateDescriptionOriginal || body.rate_description_original || null,
-      validFrom: body.validFrom || body.valid_from || null,
-      validUntil: body.validUntil || body.valid_until || null,
-      lastVerifiedAt: body.lastVerifiedAt || body.last_verified_at || null,
-      confidenceStatus: confidence,
-      notes: body.notes || null,
+      rateDescriptionOriginal,
+      ...dates,
+      verificationStatus,
+      confidenceStatus: LEGACY_CONFIDENCE_FOR[verificationStatus],
+      notes,
+      steps,
       isActive: body.isActive === false || body.is_active === 0 ? 0 : 1
     }
   };
+}
+
+/** Structural rules shared with costFromSteps: start at 0, whole hours, contiguous, one-hour later steps, only the last open-ended. */
+export function validateSteps(raw) {
+  if (!Array.isArray(raw)) return { error: 'Rate steps must be a list.' };
+  if (raw.length > 12) return { error: 'A tariff may have at most 12 steps.' };
+  const toNumber = (value) => (value == null || value === '' ? null : Number(value));
+  const steps = raw.map((step, index) => ({
+    stepOrder: index + 1,
+    fromHour: toNumber(step.fromHour ?? step.from_hour),
+    toHour: toNumber(step.toHour ?? step.to_hour),
+    amount: toNumber(step.amount)
+  }));
+  for (const [index, step] of steps.entries()) {
+    const label = `Step ${index + 1}`;
+    if (step.amount == null || !Number.isFinite(step.amount) || step.amount < 0) return { error: `${label}: enter an amount of 0 or more.` };
+    if (!Number.isInteger(step.fromHour) || (step.toHour != null && !Number.isInteger(step.toHour))) return { error: `${label}: use whole-hour boundaries.` };
+    if (index === 0 && step.fromHour !== 0) return { error: 'The first step must start at hour 0.' };
+    if (index > 0 && step.fromHour !== steps[index - 1].toHour) return { error: `${label}: must start where the previous step ends (no gaps or overlaps).` };
+    if (step.toHour != null && step.toHour <= step.fromHour) return { error: `${label}: the end hour must be after the start hour.` };
+    if (step.toHour == null && index !== steps.length - 1) return { error: 'Only the last step may be open-ended.' };
+    if (index > 0 && step.toHour != null && step.toHour - step.fromHour !== 1) {
+      return { error: `${label}: a later step longer than one hour is ambiguous (per hour or per block) — split it into one-hour steps.` };
+    }
+  }
+  return { value: steps };
+}
+
+/** Inserts or updates a validated rate and replaces its steps in one transaction. */
+export async function saveRate(value, id = null) {
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    const fields = [
+      value.parkingFacilityId, value.sourceId, value.sourceReference, value.rateType, value.dayType, value.vehicleType,
+      value.startTime, value.endTime, value.firstHourAmount, value.subsequentHourAmount, value.flatAmount, value.dailyMaxAmount,
+      value.currency, value.rateDescriptionOriginal, value.validFrom, value.validUntil, value.lastVerifiedAt,
+      value.confidenceStatus, value.verificationStatus, value.notes, value.isActive
+    ];
+    let rateId = id;
+    if (id) {
+      await conn.execute(
+        `UPDATE parking_rates SET parking_facility_id = ?, source_id = ?, source_reference = ?, rate_type = ?, day_type = ?, vehicle_type = ?,
+          start_time = ?, end_time = ?, first_hour_amount = ?, subsequent_hour_amount = ?, flat_amount = ?, daily_max_amount = ?,
+          currency = ?, rate_description_original = ?, valid_from = ?, valid_until = ?, last_verified_at = ?,
+          confidence_status = ?, verification_status = ?, notes = ?, is_active = ? WHERE id = ?`,
+        [...fields, id]
+      );
+    } else {
+      const [result] = await conn.execute(
+        `INSERT INTO parking_rates (parking_facility_id, source_id, source_reference, rate_type, day_type, vehicle_type,
+          start_time, end_time, first_hour_amount, subsequent_hour_amount, flat_amount, daily_max_amount,
+          currency, rate_description_original, valid_from, valid_until, last_verified_at,
+          confidence_status, verification_status, notes, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        fields
+      );
+      rateId = result.insertId;
+    }
+    if (Array.isArray(value.steps)) {
+      await conn.execute('DELETE FROM parking_rate_steps WHERE parking_rate_id = ?', [rateId]);
+      for (const step of value.steps) {
+        await conn.execute(
+          'INSERT INTO parking_rate_steps (parking_rate_id, step_order, from_hour, to_hour, amount) VALUES (?, ?, ?, ?, ?)',
+          [rateId, step.stepOrder, step.fromHour, step.toHour, step.amount]
+        );
+      }
+    }
+    await conn.commit();
+    return rateId;
+  } catch (error) {
+    await conn.rollback().catch(() => {});
+    throw error;
+  } finally {
+    conn.release();
+  }
 }

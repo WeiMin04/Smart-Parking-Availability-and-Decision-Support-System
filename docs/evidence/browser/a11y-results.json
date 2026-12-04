@@ -1,0 +1,512 @@
+{
+  "startedAt": "2026-12-04T01:32:17.634Z",
+  "finishedAt": "2026-12-04T01:32:58.108Z",
+  "browser": "Google Chrome 158.0.8127.108 (headless, playwright-core)",
+  "database": "parkwise_e2e",
+  "standard": "axe-core rules tagged wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa",
+  "limitation": "Automated rules cover only part of WCAG. Screen-reader, cognitive and many keyboard criteria need the manual checklist.",
+  "totals": {
+    "pass": 30,
+    "fail": 0,
+    "observed": 0
+  },
+  "results": [
+    {
+      "viewport": "desktop",
+      "target": "signed-out landing page",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "sign-in dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (0 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "create-account dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (0 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "forgot-password dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (0 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "signed-in home (directory, map, recommendations)",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "mall directory with an expanded card",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "mall detail dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "compare dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "user guide dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "trip-conflict dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (0 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "account menu (open)",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "Profile and settings page",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "Saved malls page",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "Trip history page",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "desktop",
+      "target": "Alerts page",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "signed-out landing page",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "sign-in dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (0 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "create-account dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (0 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "forgot-password dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (0 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "signed-in home (directory, map, recommendations)",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "mall directory with an expanded card",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "mall detail dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (0 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "compare dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "user guide dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "trip-conflict dialog",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (0 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "account menu (open)",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "Profile and settings page",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "Saved malls page",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "Trip history page",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    },
+    {
+      "viewport": "mobile",
+      "target": "Alerts page",
+      "check": "axe WCAG 2.x A/AA",
+      "result": "PASS",
+      "detail": "0 violations (1 need manual review)"
+    }
+  ],
+  "scans": [
+    {
+      "viewport": "desktop",
+      "target": "signed-out landing page",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 16
+        }
+      ]
+    },
+    {
+      "viewport": "desktop",
+      "target": "sign-in dialog",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "viewport": "desktop",
+      "target": "create-account dialog",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "viewport": "desktop",
+      "target": "forgot-password dialog",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "viewport": "desktop",
+      "target": "signed-in home (directory, map, recommendations)",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 39
+        }
+      ]
+    },
+    {
+      "viewport": "desktop",
+      "target": "mall directory with an expanded card",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 6
+        }
+      ]
+    },
+    {
+      "viewport": "desktop",
+      "target": "mall detail dialog",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 5
+        }
+      ]
+    },
+    {
+      "viewport": "desktop",
+      "target": "compare dialog",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "label-content-name-mismatch",
+          "nodes": 1
+        }
+      ]
+    },
+    {
+      "viewport": "desktop",
+      "target": "user guide dialog",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "label-content-name-mismatch",
+          "nodes": 1
+        }
+      ]
+    },
+    {
+      "viewport": "desktop",
+      "target": "trip-conflict dialog",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "viewport": "desktop",
+      "target": "account menu (open)",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 47
+        }
+      ]
+    },
+    {
+      "viewport": "desktop",
+      "target": "Profile and settings page",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 10
+        }
+      ]
+    },
+    {
+      "viewport": "desktop",
+      "target": "Saved malls page",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 10
+        }
+      ]
+    },
+    {
+      "viewport": "desktop",
+      "target": "Trip history page",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 10
+        }
+      ]
+    },
+    {
+      "viewport": "desktop",
+      "target": "Alerts page",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 10
+        }
+      ]
+    },
+    {
+      "viewport": "mobile",
+      "target": "signed-out landing page",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 13
+        }
+      ]
+    },
+    {
+      "viewport": "mobile",
+      "target": "sign-in dialog",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "viewport": "mobile",
+      "target": "create-account dialog",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "viewport": "mobile",
+      "target": "forgot-password dialog",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "viewport": "mobile",
+      "target": "signed-in home (directory, map, recommendations)",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 35
+        }
+      ]
+    },
+    {
+      "viewport": "mobile",
+      "target": "mall directory with an expanded card",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 6
+        }
+      ]
+    },
+    {
+      "viewport": "mobile",
+      "target": "mall detail dialog",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "viewport": "mobile",
+      "target": "compare dialog",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "label-content-name-mismatch",
+          "nodes": 1
+        }
+      ]
+    },
+    {
+      "viewport": "mobile",
+      "target": "user guide dialog",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "label-content-name-mismatch",
+          "nodes": 1
+        }
+      ]
+    },
+    {
+      "viewport": "mobile",
+      "target": "trip-conflict dialog",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "viewport": "mobile",
+      "target": "account menu (open)",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 43
+        }
+      ]
+    },
+    {
+      "viewport": "mobile",
+      "target": "Profile and settings page",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 6
+        }
+      ]
+    },
+    {
+      "viewport": "mobile",
+      "target": "Saved malls page",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 7
+        }
+      ]
+    },
+    {
+      "viewport": "mobile",
+      "target": "Trip history page",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 7
+        }
+      ]
+    },
+    {
+      "viewport": "mobile",
+      "target": "Alerts page",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 7
+        }
+      ]
+    }
+  ]
+}

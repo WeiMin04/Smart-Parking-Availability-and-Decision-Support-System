@@ -1,10 +1,10 @@
 {
-  "startedAt": "2026-12-02T16:32:55.188Z",
-  "finishedAt": "2026-12-02T16:33:56.177Z",
-  "browser": "Google Chrome 158.0.8127.89 (headless, playwright-core)",
+  "startedAt": "2026-12-04T01:30:57.467Z",
+  "finishedAt": "2026-12-04T01:32:04.005Z",
+  "browser": "Google Chrome 158.0.8127.108 (headless, playwright-core)",
   "baseUrl": "http://localhost:5173",
   "apiUrl": "http://localhost:4000/api",
-  "database": "parkwise_e2e (mysqldump clone of smart_parking, 2026-12-02)",
+  "database": "not recorded",
   "viewports": {
     "desktop": {
       "width": 1440,
@@ -18,12 +18,17 @@
       "width": 390,
       "height": 844,
       "mobile": true
+    },
+    "small-phone": {
+      "width": 320,
+      "height": 640,
+      "mobile": true
     }
   },
   "totals": {
-    "pass": 54,
+    "pass": 57,
     "fail": 0,
-    "observed": 5
+    "observed": 6
   },
   "results": [
     {
@@ -87,7 +92,7 @@
       "area": "states",
       "check": "empty search result",
       "result": "PASS",
-      "detail": "No car parks match “zzqx no such mall”. Try KLCC, Pavilion, Mid Valley, or Pyramid."
+      "detail": "No car parks match “KLGCC Mall”. Try KLCC, Pavilion, Mid Valley, or Pyramid."
     },
     {
       "viewport": "desktop",
@@ -220,7 +225,7 @@
       "area": "keyboard",
       "check": "first 14 Tab stops reach interactive controls",
       "result": "PASS",
-      "detail": "Parkwise → Explore → Saved → Trips → Alerts → User Guide → Notifications → Account menu for E2E Driver → Find a car park → mall-search → Search → Suria KLCC → Pavilion → Mid Valley"
+      "detail": "Parkwise → Explore → Saved → Trips → Alerts → User Guide → Notifications, 3 unread → ED, account menu for E2E driver → Find a car park → mall-search → Search → Suria KLCC → Pavilion → Mid Valley"
     },
     {
       "viewport": "desktop",
@@ -290,7 +295,7 @@
       "area": "popular",
       "check": "Popular Parking section",
       "result": "OBSERVED",
-      "detail": "POPULAR PARKING Busy across drivers Aggregate signed-in activity over 30 days — not your personal favourites. Low crowding risk Sunway Pyramid Indoor Parking Bandar Sunway View parking info Compare"
+      "detail": "section hidden (no eligible real-activity malls)"
     },
     {
       "viewport": "desktop",
@@ -438,6 +443,34 @@
       "check": "User Guide reachable and fits the viewport",
       "result": "PASS",
       "detail": "panel 24–366px of 390px"
+    },
+    {
+      "viewport": "small-phone",
+      "area": "layout",
+      "check": "no horizontal overflow",
+      "result": "PASS",
+      "detail": "scrollWidth 320 vs viewport 320"
+    },
+    {
+      "viewport": "small-phone",
+      "area": "layout",
+      "check": "directory and map sections captured",
+      "result": "OBSERVED",
+      "detail": "see screenshots"
+    },
+    {
+      "viewport": "small-phone",
+      "area": "layout",
+      "check": "comparison modal fits the viewport",
+      "result": "PASS",
+      "detail": "panel 24–296px of 320px; columns stacked"
+    },
+    {
+      "viewport": "small-phone",
+      "area": "layout",
+      "check": "User Guide reachable and fits the viewport",
+      "result": "PASS",
+      "detail": "panel 24–296px of 320px"
     }
   ],
   "screenshots": [
@@ -464,6 +497,11 @@
     "docs/evidence/browser/mobile-02-directory.png",
     "docs/evidence/browser/mobile-03-map.png",
     "docs/evidence/browser/mobile-04-compare.png",
-    "docs/evidence/browser/mobile-05-user-guide.png"
+    "docs/evidence/browser/mobile-05-user-guide.png",
+    "docs/evidence/browser/small-phone-01-home.png",
+    "docs/evidence/browser/small-phone-02-directory.png",
+    "docs/evidence/browser/small-phone-03-map.png",
+    "docs/evidence/browser/small-phone-04-compare.png",
+    "docs/evidence/browser/small-phone-05-user-guide.png"
   ]
 }

@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AdminApp } from './admin';
-import { apiFetch, errorMessage, readJson } from './api';
-import { CompareModal, CompareTray, ModalFrame, NearbyPlacePopup, RateProvenance, SeeMoreList, UserGuideModal, VisitingTimeBlock } from './driverExtras';
+import { SESSION_EXPIRED_EVENT, apiFetch, errorMessage, readJson, takeResetTokenFromUrl } from './api';
+import { CompareModal, CompareTray, EstimatedCrowdingBlock, ModalFrame, NearbyPlacePopup, PreferencesModal, RateProvenance, SeeMoreList, UserGuideModal, VisitingTimeBlock } from './driverExtras';
 import { GoogleTrafficMap, type MapPlacePick } from './googleMap';
 import { mapsDirectionsUrl, mapsNearbyParkingUrl, mapsPlaceUrl, openMaps } from './maps';
 import type { AuthMode, AppView, CompareItem, DemandLevel, IconName, Mall, MapPlace, NearbyParkingPlace, NotificationItem, Session, SituationNote, Trip, User } from './types';
@@ -10,6 +10,7 @@ import './styles.css';
 
 const SESSION_KEY = 'parkwise-session';
 const captureScreen = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search).get('parkwiseCapture');
+const linkedResetToken = typeof window === 'undefined' ? '' : takeResetTokenFromUrl();
 
 function loadSession(): Session {
   try {
@@ -94,8 +95,11 @@ const demandCopy: Record<string, string> = {
   low: 'Go now — crowding risk is low.',
   moderate: 'Go now, but allow a little extra time.',
   high: 'Wait or try another nearby car park — crowding risk is high.',
-  very_high: 'Try another nearby car park — crowding risk is very high.'
+  very_high: 'Try another nearby car park — crowding risk is very high.',
+  insufficient_data: 'No estimate yet — not enough recent Parkwise activity here. Actual occupancy data is unavailable.'
 };
+const hasScore = (score?: number | null): score is number => score != null && Number.isFinite(Number(score));
+const scoreOutOf = (score?: number | null) => (hasScore(score) ? `${score}/100` : 'no estimate');
 const demandClass = (level?: DemandLevel) => `demand-chip ${String(level || 'low').replace('_', '-')}`;
 const parkingRate = (mall: Mall) => mall.parking_rate || mall.parking?.[0]?.rate_description || '';
 /** Split catalog rate copy into short lines so drivers can scan weekday / weekend / source. */
@@ -140,7 +144,62 @@ const confidenceHintText = (demand?: Mall['demand'] | null) => (
 );
 const mallTone = (mall: Mall) => `tone-${(Number(mall.id) % 4) + 1}`;
 
-function DemandMeter({ score = 0, level }: { score?: number; level?: DemandLevel }) {
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
+}
+
+function resolveMatchedMall(place: NearbyParkingPlace, malls: Mall[]): Mall | null {
+  if (!place.matchedMall) return null;
+  const target = place.matchedMall.trim().toLowerCase();
+  return malls.find((m) => m.name.trim().toLowerCase() === target)
+    || malls.find((m) => m.name.toLowerCase().includes(target) || target.includes(m.name.toLowerCase()))
+    || null;
+}
+
+function formatShortDate(iso?: string | null) {
+  if (!iso) return 'Today';
+  try {
+    return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  } catch {
+    return 'Today';
+  }
+}
+
+function formatAlertUpdate(item: NotificationItem, malls: Mall[]) {
+  const relatedMall = item.mallId ? malls.find((m) => m.id === item.mallId)?.name || null : null;
+  const raw = String(item.message || '').replace(/\s+/g, ' ').trim();
+  let title = 'Parking Update';
+  let summary = raw;
+
+  if (/crowding risk has increased|moved to (high|very high)/i.test(raw)) {
+    title = 'Crowding Risk Increase';
+  } else if (/usually (high|very high)/i.test(raw)) {
+    title = 'Expected Peak Window';
+  } else if (/event/i.test(raw) || /today/i.test(raw)) {
+    title = 'Event Parking Notice';
+  }
+
+  if (summary.length > 125) {
+    summary = `${summary.slice(0, 122).trimEnd()}…`;
+  }
+
+  return {
+    title,
+    dateLabel: formatShortDate(item.createdAt),
+    carPark: relatedMall,
+    summary
+  };
+}
+
+function DemandMeter({ score, level }: { score?: number | null; level?: DemandLevel }) {
+  if (!hasScore(score)) {
+    return <div className="demand-meter insufficient" title="No crowding-risk estimate: insufficient activity data" aria-hidden="true" />;
+  }
   const safe = Math.max(0, Math.min(100, Number(score) || 0));
   return (
     <div className="demand-meter" title={`Crowding-risk score ${safe} of 100`} aria-hidden="true">
@@ -205,10 +264,7 @@ function MallCard({ mall, saved, usual, compared, onToggleSaved, onOpen, onCompa
         <h3>{mall.name}</h3>
         {mall.nearbyPlace && <em className="nearby-flag">Nearby this search{mall.distanceKm != null ? ` · ${mall.distanceKm} km` : ''}</em>}
         <p className="location">{icon('pin', 16)} {expanded ? mall.address : mall.city}</p>
-        <DemandMeter score={mall.demand.score} level={mall.demand.level} />
-        <div className="demand-detail compact-score">
-          <div><small>Crowding risk</small><b>{mall.demand.score}<small>/100</small></b></div>
-        </div>
+        <EstimatedCrowdingBlock compact demand={mall.demand} />
         {expanded && (
           <div className="card-extra">
             {parkingRate(mall) && <RateBlock rate={parkingRate(mall)} className="card-rate" />}
@@ -219,7 +275,7 @@ function MallCard({ mall, saved, usual, compared, onToggleSaved, onOpen, onCompa
             {mall.demand.forecast && mall.demand.forecast.level !== mall.demand.level && (
               <p className="forecast-hint">Usually {mall.demand.forecast.label.toLowerCase()} in about {mall.demand.forecast.horizonHours || 2} hours.</p>
             )}
-            <button className="view-button" onClick={() => onOpen(mall.id)}>View parking info {icon('arrow', 17)}</button>
+            <button className="view-button" onClick={() => onOpen(mall.id)}>View Details {icon('arrow', 17)}</button>
             <button type="button" className="maps-link" onClick={() => openMaps(mapsDirectionsUrl(mall))}>Navigate in Google Maps {icon('arrow', 17)}</button>
           </div>
         )}
@@ -236,18 +292,23 @@ function MallCard({ mall, saved, usual, compared, onToggleSaved, onOpen, onCompa
   );
 }
 
-function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode; onModeChange: (mode: AuthMode) => void; onClose: () => void; onSuccess: (session: Session) => void }) {
+function AuthDialog({ mode, onModeChange, onClose, onSuccess, initialResetToken = '' }: { mode: AuthMode; onModeChange: (mode: AuthMode) => void; onClose: () => void; onSuccess: (session: Session) => void; initialResetToken?: string }) {
   const isRegister = mode === 'register';
   const isReset = mode === 'reset';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [resetToken, setResetToken] = useState('');
+  const [resetToken, setResetToken] = useState(mode === 'reset' ? initialResetToken : '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const firstMode = useRef(true);
   useEffect(() => {
+    if (firstMode.current) {
+      firstMode.current = false;
+      return;
+    }
     setError('');
     setInfo('');
     setResetToken('');
@@ -305,12 +366,14 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode
         <p className="overline">{isReset ? 'RESET PASSWORD' : isRegister ? 'NEW DRIVER ACCOUNT' : 'WELCOME BACK'}</p>
         <h2 id="auth-dialog-title">{isReset ? 'Forgot your password?' : isRegister ? 'Create your account' : 'Sign in to Parkwise'}</h2>
         <p className="auth-lead">{isReset
-          ? 'Request reset instructions with your email, or enter a single-use reset token to set a new password.'
+          ? (resetToken.trim()
+            ? 'Choose a new password. The link from your email works once and expires shortly.'
+            : 'Enter your account email and we will send a single-use reset link if email delivery is set up.')
           : 'Signed-in activity is used to personalise recommendations and demand-change alerts.'}</p>
         {!isReset && (
-          <div className="auth-tabs" role="tablist">
-            <button type="button" className={!isRegister ? 'active' : ''} onClick={() => onModeChange('login')}>Sign in</button>
-            <button type="button" className={isRegister ? 'active' : ''} onClick={() => onModeChange('register')}>Create account</button>
+          <div className="auth-tabs" role="group" aria-label="Choose sign in or create account">
+            <button type="button" className={!isRegister ? 'active' : ''} aria-pressed={!isRegister} onClick={() => onModeChange('login')}>Sign in</button>
+            <button type="button" className={isRegister ? 'active' : ''} aria-pressed={isRegister} onClick={() => onModeChange('register')}>Create account</button>
           </div>
         )}
         <form className="auth-form" onSubmit={submit}>
@@ -321,8 +384,8 @@ function AuthDialog({ mode, onModeChange, onClose, onSuccess }: { mode: AuthMode
           <label htmlFor="auth-email">Email</label>
           <input id="auth-email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" />
           {isReset && <>
-            <label htmlFor="auth-reset-token">Reset token (optional until received)</label>
-            <input id="auth-reset-token" value={resetToken} onChange={event => setResetToken(event.target.value)} placeholder="Paste single-use reset token" />
+            <label htmlFor="auth-reset-token">Reset code (filled in from the email link)</label>
+            <input id="auth-reset-token" autoComplete="off" value={resetToken} onChange={event => setResetToken(event.target.value)} placeholder="Open the link in your email" />
           </>}
           {(!isReset || resetToken.trim()) && <>
             <label htmlFor="auth-password">{isReset ? 'New password' : 'Password'}</label>
@@ -403,7 +466,7 @@ function SituationReportForm({ mallId, token, onReported }: { mallId: number; to
   );
 }
 
-function ProfilePage({ user, token, malls, onUpdated, onNotice }: { user: User; token: string | null; malls: Mall[]; onUpdated: (session: Session) => void; onNotice: (notice: string) => void }) {
+function ProfilePage({ user, token, malls, onUpdated, onNotice, onSignedOutEverywhere }: { user: User; token: string | null; malls: Mall[]; onUpdated: (session: Session) => void; onNotice: (notice: string) => void; onSignedOutEverywhere: () => void }) {
   const [name, setName] = useState(user.name || '');
   const [usualMallId, setUsualMallId] = useState(user.usualMallId ? String(user.usualMallId) : '');
   const [preferredMaxCost, setPreferredMaxCost] = useState(user.preferredMaxCost != null ? String(user.preferredMaxCost) : '');
@@ -416,6 +479,8 @@ function ProfilePage({ user, token, malls, onUpdated, onNotice }: { user: User; 
   const [passwordError, setPasswordError] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+  const [signOutAllError, setSignOutAllError] = useState('');
+  const [signingOutAll, setSigningOutAll] = useState(false);
 
   useEffect(() => {
     setName(user.name || '');
@@ -460,16 +525,31 @@ function ProfilePage({ user, token, malls, onUpdated, onNotice }: { user: User; 
     setSavingPassword(true);
     try {
       const response = await apiFetch('/auth/password', { method: 'PATCH', body: JSON.stringify({ currentPassword, newPassword }) }, token);
-      const data = await readJson<{ message?: string }>(response);
+      const data = await readJson<{ message?: string; token?: string; user?: User }>(response);
       if (!response.ok) throw new Error(data.message || 'Unable to change your password.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      onNotice('Your password was changed.');
+      if (data.token) onUpdated({ token: data.token, user: data.user ? { ...user, ...data.user } : user });
+      onNotice('Your password was changed. Other signed-in devices have been signed out.');
     } catch (err) {
       setPasswordError(errorMessage(err));
     } finally {
       setSavingPassword(false);
+    }
+  }
+
+  async function signOutEverywhere() {
+    setSignOutAllError('');
+    setSigningOutAll(true);
+    try {
+      const response = await apiFetch('/auth/logout-all', { method: 'POST' }, token);
+      const data = await readJson<{ message?: string }>(response);
+      if (!response.ok) throw new Error(data.message || 'Unable to sign out of all devices.');
+      onSignedOutEverywhere();
+    } catch (err) {
+      setSignOutAllError(errorMessage(err));
+      setSigningOutAll(false);
     }
   }
 
@@ -519,6 +599,12 @@ function ProfilePage({ user, token, malls, onUpdated, onNotice }: { user: User; 
           {passwordError && <p className="auth-error" role="alert">{passwordError}</p>}
           <button className="navigate-button" type="submit" disabled={savingPassword}>{savingPassword ? 'Updating…' : 'Update password'} {icon('arrow', 18)}</button>
         </form>
+        <div className="settings-card auth-form">
+          <h3>Signed-in devices</h3>
+          <p className="settings-lead">Sign out of Parkwise on every device and browser, including this one.</p>
+          {signOutAllError && <p className="auth-error" role="alert">{signOutAllError}</p>}
+          <button className="secondary-action" type="button" disabled={signingOutAll} onClick={signOutEverywhere}>{signingOutAll ? 'Signing out…' : 'Sign out of all devices'}</button>
+        </div>
       </div>
     </section>
   );
@@ -635,7 +721,7 @@ function LeaveDecisionCard({
             {alternative.distanceKm != null && <em> · {alternative.distanceKm} km</em>}
           </span>
           <span className={demandClass(alternative.demand?.level)}>
-            <i /> {alternative.demand?.label || 'Crowding risk'} · {alternative.demand?.score ?? 0}/100
+            <i /> {alternative.demand?.label || 'Crowding risk'} · {scoreOutOf(alternative.demand?.score)}
           </span>
           {(alternative.reasons?.[0]) && <small>{alternative.reasons[0]}</small>}
         </button>
@@ -644,23 +730,45 @@ function LeaveDecisionCard({
   );
 }
 
-function AlternativeList({ alternatives = [], onOpen }: { alternatives?: Mall[]; onOpen: (id: number) => void }) {
-  if (!alternatives.length) return null;
+function AlternativeList({
+  alternatives = [],
+  compareIds = [],
+  onOpen,
+  onCompare
+}: {
+  alternatives?: Mall[];
+  compareIds?: number[];
+  onOpen: (id: number) => void;
+  onCompare?: (mall: Mall) => void;
+}) {
   return (
     <div className="alt-list">
-      <h3>Nearby alternatives</h3>
-      {alternatives.map(mall => (
-        <article className="alt-card compact-alt" key={mall.id}>
-          <div>
-            <b>{mall.name}</b>
-            <span className={demandClass(mall.demand.level)}><i/> {mall.demand.label} · {mall.demand.score}/100</span>
-          </div>
-          {mall.distanceKm != null && <p className="alt-distance">{mall.distanceKm} km away</p>}
-          {parkingRate(mall) && <RateBlock rate={parkingRate(mall)} className="card-rate compact" />}
-          {(mall.reasons?.[0]) && <p className="alt-reason">{mall.reasons[0]}</p>}
-          <button type="button" className="text-link" onClick={() => onOpen(mall.id)}>View this car park {icon('arrow', 16)}</button>
-        </article>
-      ))}
+      <h3>Nearby Alternatives</h3>
+      {!alternatives.length ? (
+        <p className="empty-state compact-empty">No nearby alternatives are available for this car park right now.</p>
+      ) : (
+        alternatives.map(mall => (
+          <article className="alt-card compact-alt" key={mall.id}>
+            <div className="alt-card-head">
+              <b>{mall.name}</b>
+              {mall.distanceKm != null && <span className="alt-distance">{mall.distanceKm} km away</span>}
+            </div>
+            <EstimatedCrowdingBlock compact demand={mall.demand} />
+            {(mall.structuredRate?.summary || parkingRate(mall)) && (
+              <RateBlock rate={mall.structuredRate?.summary || parkingRate(mall)} className="card-rate compact" />
+            )}
+            {(mall.reasons?.[0]) && <p className="alt-reason">{mall.reasons[0]}</p>}
+            <div className="card-inline-actions">
+              <button type="button" className="text-link" onClick={() => onOpen(mall.id)}>View Details {icon('arrow', 16)}</button>
+              {onCompare && (
+                <button type="button" className="text-link" onClick={() => onCompare(mall)}>
+                  {compareIds.includes(mall.id) ? 'Remove from compare' : 'Compare'}
+                </button>
+              )}
+            </div>
+          </article>
+        ))
+      )}
     </div>
   );
 }
@@ -689,10 +797,11 @@ function TripFeedbackCard({
   );
 }
 
-function NearbyParkingMap({ term, place, parking, loading, message, chosenId, onChoose, onMapPlaceSelect, showMore = false, onToggleMore }: {
+function NearbyParkingMap({ term, place, parking, malls, loading, message, chosenId, onChoose, onMapPlaceSelect, showMore = false, onToggleMore }: {
   term: string;
   place: MapPlace | null;
   parking: NearbyParkingPlace[];
+  malls: Mall[];
   loading: boolean;
   message: string;
   chosenId: string | null;
@@ -706,15 +815,15 @@ function NearbyParkingMap({ term, place, parking, loading, message, chosenId, on
   const longitude = Number(pin?.longitude);
   const hasPin = Number.isFinite(latitude) && Number.isFinite(longitude);
   return (
-    <section className="parking-map" id="parking-map" aria-label="Nearby parking map">
+    <section className="parking-map" id="parking-map" aria-label="Explore Nearby Parking">
       <div className="section-heading">
         <div>
-          <p className="overline">LIVE TRAFFIC</p>
-          <h2>{term ? `Roads near “${term}”` : 'Klang Valley traffic'}</h2>
+          <p className="overline">NEARBY PARKING &amp; LIVE TRAFFIC</p>
+          <h2>Explore Nearby Parking</h2>
         </div>
         <p>{term
-          ? 'The first option is this place. Nearby parking within 1.5 km follows. Tap Navigate to open Google Maps driving directions.'
-          : 'Search a place, or click a mall / place icon on the map, to list nearby parking.'}</p>
+          ? `Showing live road traffic and nearby parking within 1.5 km of “${term}”. Select any option for compact details.`
+          : 'Search a destination above, or click a mall icon on the map, to discover nearby parking options.'}</p>
       </div>
       <ul className="traffic-legend" aria-label="Traffic colours">
         <li><i className="traffic-green" /> Green, moving</li>
@@ -722,7 +831,7 @@ function NearbyParkingMap({ term, place, parking, loading, message, chosenId, on
         <li><i className="traffic-red" /> Red, heavy</li>
         <li><i className="traffic-dark" /> Dark red, stopped</li>
       </ul>
-      <p className="traffic-note">Click a shopping-mall or place icon on the map to pin it and refresh nearby parking. Road colours are Google’s latest traffic. Crowding risk on the cards still comes from recent app use.</p>
+      <p className="traffic-note">Road colours show Google’s live traffic layer. Estimated Crowding Risk on matched car parks comes from recent Parkwise activity, not vacant bay counts.</p>
       <div className="parking-map-layout">
         <div className="parking-map-frame">
           <GoogleTrafficMap
@@ -738,35 +847,51 @@ function NearbyParkingMap({ term, place, parking, loading, message, chosenId, on
           {loading && <p className="empty-state">Finding nearby parking…</p>}
           {!loading && message && <p className="empty-state">{message}</p>}
           {!loading && !message && term && !parking.length && <p className="empty-state">Google found no parking within 1.5 km of that place.</p>}
-          {!loading && !term && <p className="empty-state">Search a place such as Suria KLCC, or click a mall icon on the map. Nearby parking from Google will be listed here.</p>}
+          {!loading && !term && <p className="empty-state">Search a place such as Suria KLCC, or click a mall icon on the map. Nearby parking options will appear here.</p>}
           {!loading && (
             <SeeMoreList
               items={parking}
               previewCount={3}
               expanded={showMore}
               onToggle={() => onToggleMore?.()}
-              renderItem={(item) => (
-                <div className={`map-choice ${item.id === chosenId ? 'selected' : ''} ${item.isPrimary ? 'primary' : ''}`} key={item.id}>
-                  <button type="button" className="map-choice-select" onClick={() => onChoose(item)}>
-                    {item.isPrimary && <em className="map-choice-badge">This place</em>}
-                    <b>{item.name}</b>
-                    <small>
-                      {item.address}
-                      {item.isPrimary ? ' · mall / place parking' : item.distanceKm != null ? ` · Straight-line ${item.distanceKm} km` : ''}
-                    </small>
-                    {item.rate
-                      ? <RateBlock rate={item.rate} className="map-choice-rate known" />
-                      : <div className="rate-block map-choice-rate unknown"><span className="rate-block-label">Rate</span><ul className="rate-block-lines"><li>Not available for unmatched places</li></ul></div>}
-                  </button>
-                  <button
-                    type="button"
-                    className="map-choice-navigate"
-                    onClick={() => openMaps(mapsDirectionsUrl(item))}
-                  >
-                    Navigate in Google Maps {icon('arrow', 16)}
-                  </button>
-                </div>
-              )}
+              renderItem={(item) => {
+                const matched = resolveMatchedMall(item, malls);
+                const rateSummary = item.rate || matched?.structuredRate?.summary || (matched ? parkingRate(matched) : '');
+                return (
+                  <div className={`map-choice ${item.id === chosenId ? 'selected' : ''} ${item.isPrimary ? 'primary' : ''}`} key={item.id}>
+                    <div className="map-choice-top">
+                      {item.isPrimary && <em className="map-choice-badge">This place</em>}
+                      {matched && (
+                        <span className={demandClass(matched.demand.level)}>
+                          <i /> {matched.demand.label}{hasScore(matched.demand.score) ? ` · ${matched.demand.score}/100` : ''}
+                        </span>
+                      )}
+                    </div>
+                    <button type="button" className="map-choice-select" onClick={() => onChoose(item)}>
+                      <b>{item.name}</b>
+                      <small>
+                        {item.address}
+                        {item.isPrimary ? ' · destination parking' : item.distanceKm != null ? ` · Straight-line ${item.distanceKm} km` : ''}
+                      </small>
+                      {rateSummary
+                        ? <RateBlock rate={rateSummary} className="map-choice-rate known" />
+                        : <div className="rate-block map-choice-rate unknown"><span className="rate-block-label">Rate</span><ul className="rate-block-lines"><li>Rate not available</li></ul></div>}
+                    </button>
+                    <div className="map-choice-actions">
+                      <button type="button" className="secondary-action compact-btn" onClick={() => onChoose(item)}>
+                        View Details
+                      </button>
+                      <button
+                        type="button"
+                        className="map-choice-navigate"
+                        onClick={() => openMaps(mapsDirectionsUrl(item))}
+                      >
+                        Navigate {icon('arrow', 15)}
+                      </button>
+                    </div>
+                  </div>
+                );
+              }}
             />
           )}
         </div>
@@ -893,7 +1018,7 @@ function App() {
   const [notice, setNotice] = useState('');
   const [session, setSession] = useState<Session>(loadSession);
   const [authMode, setAuthMode] = useState<AuthMode | null>(
-    captureScreen === 'login' ? 'login' : captureScreen === 'register' ? 'register' : null
+    linkedResetToken ? 'reset' : captureScreen === 'login' ? 'login' : captureScreen === 'register' ? 'register' : null
   );
   const [menuOpen, setMenuOpen] = useState(captureScreen === 'profile-menu');
   const [alertsOpen, setAlertsOpen] = useState(captureScreen === 'notif-menu');
@@ -914,14 +1039,21 @@ function App() {
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareError, setCompareError] = useState('');
   const [guideOpen, setGuideOpen] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [showMoreForYou, setShowMoreForYou] = useState(false);
   const [showMorePopular, setShowMorePopular] = useState(false);
+  const [showMoreFavourites, setShowMoreFavourites] = useState(false);
   const [showMoreNearby, setShowMoreNearby] = useState(false);
   const [showAlternatives, setShowAlternatives] = useState(false);
+  const [showUpdates, setShowUpdates] = useState(true);
+  const [showExplore, setShowExplore] = useState(true);
+  const [showHowItWorks, setShowHowItWorks] = useState(false);
   const [userOrigin, setUserOrigin] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locationMessage, setLocationMessage] = useState('');
   const [nearbyPopup, setNearbyPopup] = useState<NearbyParkingPlace | null>(null);
   const [nearbyEta, setNearbyEta] = useState<string | null>(null);
+  const [nearbyAlternatives, setNearbyAlternatives] = useState<Mall[]>([]);
+  const [nearbyAlternativesLoading, setNearbyAlternativesLoading] = useState(false);
   const [searching, setSearching] = useState(false);
   const [activeTrip, setActiveTrip] = useState<Trip | null>(null);
   const [tripConflict, setTripConflict] = useState<{ existing: Trip; mallId: number } | null>(null);
@@ -943,6 +1075,21 @@ function App() {
     saveSession(next);
     setSession(next);
     setMenuOpen(false);
+  }
+
+  function scrollToHomeSection(selector: string) {
+    setMenuOpen(false);
+    setAlertsOpen(false);
+    if (view !== 'home') {
+      setView('home');
+      setPageLoading(false);
+      setPendingView(null);
+      window.setTimeout(() => {
+        document.querySelector<HTMLElement>(selector)?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    } else {
+      document.querySelector<HTMLElement>(selector)?.scrollIntoView({ behavior: 'smooth' });
+    }
   }
 
   function goTo(nextView: AppView) {
@@ -986,6 +1133,18 @@ function App() {
     setAlertsOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
+  const signOutRef = useRef(signOut);
+  signOutRef.current = signOut;
+  useEffect(() => {
+    const expired = () => {
+      if (!loadSession().token) return;
+      signOutRef.current();
+      setNotice('Your session has ended (for example, the password was changed). Please sign in again.');
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+  }, []);
 
   useEffect(() => {
     if (!user || user.role === 'admin') {
@@ -1132,6 +1291,33 @@ function App() {
   async function openNearbyPopup(place: NearbyParkingPlace) {
     setNearbyPopup(place);
     setNearbyEta(null);
+    const matched = resolveMatchedMall(place, malls);
+
+    // Load real API alternatives for matched catalog malls, or distance-sorted real catalog malls for unmatched places.
+    if (matched) {
+      setNearbyAlternativesLoading(true);
+      apiFetch(`/malls/${matched.id}`, {}, token)
+        .then((res) => (res.ok ? readJson<Mall>(res) : null))
+        .then((detail) => {
+          const alts = Array.isArray(detail?.alternatives) ? detail!.alternatives : [];
+          setNearbyAlternatives(alts);
+        })
+        .catch(() => setNearbyAlternatives([]))
+        .finally(() => setNearbyAlternativesLoading(false));
+    } else {
+      const distanceAlts = malls
+        .filter((m) => Number.isFinite(Number(m.latitude)) && Number.isFinite(Number(m.longitude)))
+        .map((m) => ({
+          ...m,
+          distanceKm: haversineKm(place.latitude, place.longitude, Number(m.latitude), Number(m.longitude))
+        }))
+        .filter((m) => m.distanceKm <= 10)
+        .sort((a, b) => a.distanceKm - b.distanceKm)
+        .slice(0, 3);
+      setNearbyAlternatives(distanceAlts);
+      setNearbyAlternativesLoading(false);
+    }
+
     if (!userOrigin && !(Number.isFinite(searchedPlace?.latitude) && Number.isFinite(searchedPlace?.longitude))) return;
     const origin = userOrigin || {
       latitude: Number(searchedPlace?.latitude),
@@ -1170,7 +1356,6 @@ function App() {
       setChosenParkingId(nextParking[0]?.id || null);
       const term = nextPlace?.name || label;
       setMapTerm(term);
-      setQuery(term);
       return nextPlace;
     } catch (err) {
       setParkingMessage(errorMessage(err, 'Nearby parking could not be loaded.'));
@@ -1263,7 +1448,9 @@ function App() {
         })
         .catch(() => {});
     } catch {
-      if (fallback) setSelected({ ...fallback, description: 'Parking information for this shopping destination.', recommendation: demandCopy[fallback.demand.level], parking: [{ id: 1, name: 'Main mall car park', total_bays: 3200, rate_description: 'Rates vary by visit duration', operating_hours: fallback.opening_hours, layout_description: 'Typical multi-level mall parking' }] });
+      // Show only what the directory already returned; parking details are not invented.
+      if (fallback) setSelected({ ...fallback, recommendation: demandCopy[fallback.demand.level], parking: [] });
+      setNotice('Full parking details could not be loaded. Showing the directory summary only — try again shortly.');
     }
   }
 
@@ -1410,6 +1597,7 @@ function App() {
               : captureScreen === 'admin-trips' ? 'trips'
                 : captureScreen === 'admin-malls' ? 'malls'
                   : captureScreen === 'parking' ? 'parking'
+                    : captureScreen === 'admin-rates' ? 'rates'
                     : captureScreen === 'events' ? 'events'
                       : captureScreen === 'users' ? 'users'
                         : captureScreen === 'admin-profile' ? 'profile'
@@ -1420,7 +1608,7 @@ function App() {
     );
   }
 
-  const bestChoice = personalPick || [...malls].sort((a, b) => a.demand.score - b.demand.score)[0];
+  const bestChoice = personalPick || [...malls].filter(mall => hasScore(mall.demand.score)).sort((a, b) => Number(a.demand.score) - Number(b.demand.score))[0];
   const shellNav = (
     <nav className="topbar" aria-label="Primary navigation">
       <a className="brand" href="#home" onClick={() => goTo('home')}><span>{icon('car', 22)}</span>Parkwise</a>
@@ -1428,7 +1616,9 @@ function App() {
         {user ? (
           <>
             <button type="button" className={view === 'home' ? 'active' : ''} onClick={() => goTo('home')}>Explore</button>
-            <button type="button" className={view === 'saved' ? 'active' : ''} onClick={() => goTo('saved')}>Saved</button>
+            <button type="button" onClick={() => scrollToHomeSection('#parking-map')}>Nearby Parking</button>
+            <button type="button" onClick={() => scrollToHomeSection('#popular-parking')}>Popular Parking</button>
+            <button type="button" onClick={() => scrollToHomeSection('#your-favourites')}>Your Favourites</button>
             <button type="button" className={view === 'trips' ? 'active' : ''} onClick={() => goTo('trips')}>Trips</button>
             <button type="button" className={view === 'notifications' ? 'active' : ''} onClick={() => goTo('notifications')}>Alerts</button>
           </>
@@ -1436,18 +1626,8 @@ function App() {
       </div>
       {user ? (
         <div className="header-tools">
-          <button
-            ref={guideTriggerRef}
-            type="button"
-            className="guide-button"
-            aria-label="User Guide"
-            title="User Guide"
-            onClick={() => { setGuideOpen(true); setMenuOpen(false); setAlertsOpen(false); }}
-          >
-            {icon('help', 18)}
-          </button>
           <div className="account-menu">
-            <button type="button" className={`bell-button ${unreadCount ? 'has-unread' : ''}`} aria-expanded={alertsOpen} aria-label="Notifications" onClick={() => { setAlertsOpen(open => !open); setMenuOpen(false); }}>
+            <button type="button" className={`bell-button ${unreadCount ? 'has-unread' : ''}`} aria-expanded={alertsOpen} aria-label={unreadCount ? `Notifications, ${unreadCount > 9 ? '9+' : unreadCount} unread` : 'Notifications'} onClick={() => { setAlertsOpen(open => !open); setMenuOpen(false); }}>
               {icon('bell', 18)}
               {unreadCount > 0 && <span className="badge">{unreadCount > 9 ? '9+' : unreadCount}</span>}
             </button>
@@ -1463,8 +1643,19 @@ function App() {
               </div>
             )}
           </div>
+          <button
+            ref={guideTriggerRef}
+            type="button"
+            className="guide-button"
+            aria-label="User Guide"
+            title="User Guide"
+            onClick={() => { setGuideOpen(true); setMenuOpen(false); setAlertsOpen(false); }}
+          >
+            {icon('help', 18)}
+            <span className="guide-label">User Guide</span>
+          </button>
           <div className="account-menu">
-            <button className="profile-button" aria-expanded={menuOpen} aria-label={`Account menu for ${user.name}`} onClick={() => { setMenuOpen(open => !open); setAlertsOpen(false); }}>{initials(user.name)}</button>
+            <button className="profile-button" aria-expanded={menuOpen} aria-label={`${initials(user.name)}, account menu for ${user.name}`} onClick={() => { setMenuOpen(open => !open); setAlertsOpen(false); }}>{initials(user.name)}</button>
             {menuOpen && (
               <div className="account-dropdown">
                 <p><b>{user.name}</b><small>{user.email || user.role}</small></p>
@@ -1490,6 +1681,7 @@ function App() {
     return <div className="app-shell">
       {shellNav}
       <main id="home" className="page-view">
+        {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
         <section className="hero">
           <div className="hero-copy">
             <p className="hero-brand">Park<span>wise</span></p>
@@ -1512,7 +1704,7 @@ function App() {
         </section>
       </main>
       <footer><a className="brand" href="#home"><span>{icon('car', 20)}</span>Parkwise</a><p>Sign in to view mall parking information and demand estimates.</p><span>© 2026 Parkwise</span></footer>
-      {authMode && <AuthDialog mode={authMode} onModeChange={setAuthMode} onClose={() => setAuthMode(null)} onSuccess={handleAuthSuccess} />}
+      {authMode && <AuthDialog mode={authMode} onModeChange={setAuthMode} onClose={() => setAuthMode(null)} onSuccess={handleAuthSuccess} initialResetToken={linkedResetToken} />}
     </div>;
   }
 
@@ -1520,52 +1712,48 @@ function App() {
     {shellNav}
     <main id="home">
       {view === 'home' && <div className="page-view" key="home">
-        <section className="hero">
+        <section className="hero hero-signed-in">
           <div className="hero-copy">
             <p className="hero-brand">Park<span>wise</span></p>
             <h1>Choose a better time to park.</h1>
-            <p className="hero-description">See crowding risk before you leave — go now, wait, or try another nearby Klang Valley car park. Not a live bay count.</p>
-            <button type="button" className="primary-action" onClick={() => document.querySelector<HTMLElement>('#explore')?.scrollIntoView({ behavior: 'smooth' })}>Find a car park {icon('arrow', 18)}</button>
+            <p className="hero-description">See Estimated Crowding Risk before you leave — go now, wait, or try another nearby Klang Valley car park. Not a live bay count.</p>
           </div>
           <HeroArt />
         </section>
-        <section className="planner" aria-label="Parking trip planner">
-          <div className="planner-header"><span className="planner-icon">{icon('search', 20)}</span><div><b>Where are you heading?</b><small>Search records interest used in the demand estimate</small></div></div>
-          <form className="search-box" onSubmit={event => { event.preventDefault(); runSearch(); }}>
-            <label className="sr-only" htmlFor="mall-search">Search malls</label>
-            {icon('search', 19)}
-            <input id="mall-search" value={query} onChange={event => { setQuery(event.target.value); setSearchHits(null); }} placeholder="Try “KLCC”, “Pavilion”, “Mid Valley”, or “Pyramid”"/>
-            <button type="submit" disabled={searching}>{searching ? 'Searching…' : 'Search'}</button>
-          </form>
-          <div className="quick-links"><span>Shortcuts:</span>{['Suria KLCC', 'Pavilion', 'Mid Valley', '1 Utama', 'Pyramid', 'Puchong', 'Shah Alam', 'Sentral'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
-          <div className="location-actions">
-            <button type="button" className="secondary-action" onClick={useMyLocation}>Use my location</button>
-            {query.trim() && (
-              <button type="button" className="maps-nearby" onClick={() => openMaps(mapsNearbyParkingUrl(query.trim()))}>
-                Find parking near “{query.trim()}” on Google Maps {icon('arrow', 16)}
-              </button>
-            )}
+        <section className="planner" aria-label="Find Your Parking">
+          <div className="planner-header">
+            <span className="planner-icon">{icon('search', 20)}</span>
+            <div>
+              <h2>Find Your Parking</h2>
+              <p className="planner-subtitle">Search for a destination and discover nearby parking options.</p>
+            </div>
           </div>
-          {locationMessage && <p className="location-note">{locationMessage}</p>}
+          <div className="planner-controls">
+            <form className="search-box" onSubmit={event => { event.preventDefault(); runSearch(); }}>
+              <label className="sr-only" htmlFor="mall-search">Search destination or location</label>
+              {icon('search', 19)}
+              <input id="mall-search" value={query} onChange={event => { setQuery(event.target.value); setSearchHits(null); }} placeholder="Search destination or location"/>
+              <button type="submit" disabled={searching}>{searching ? 'Searching…' : 'Search'}</button>
+            </form>
+            <div className="quick-links"><span>Shortcuts:</span>{['Suria KLCC', 'Pavilion', 'Mid Valley', '1 Utama', 'Pyramid', 'Puchong', 'Shah Alam', 'Sentral'].map(place => <button type="button" key={place} onClick={() => runSearch(place)}>{place}</button>)}</div>
+            <div className="location-actions">
+              <button type="button" className="secondary-action" onClick={useMyLocation}>Use my location</button>
+              {query.trim() && (
+                <button type="button" className="maps-nearby" onClick={() => openMaps(mapsNearbyParkingUrl(query.trim()))}>
+                  Find parking near “{query.trim()}” on Google Maps {icon('arrow', 16)}
+                </button>
+              )}
+            </div>
+            {locationMessage && <p className="location-note">{locationMessage}</p>}
+          </div>
         </section>
         {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
         <CurrentTripPanel trip={activeTrip} onView={openMall} onNavigate={navigateTrip} onArrive={arriveTrip} onCancel={cancelTrip} />
-        <section className="recommendation-strip">
-          <div>
-            <p className="overline">{forYou.personalised ? 'RECOMMENDED FOR YOU' : 'DEMAND-BASED SUGGESTION'}</p>
-            <h2>{bestChoice ? `${bestChoice.name} is the better choice for this trip.` : 'Find a quieter parking option.'}</h2>
-            <p>{pinnedUsualId && bestChoice && bestChoice.id === pinnedUsualId
-              ? `${bestChoice.name} is pinned as your usual car park, so it shows first. Crowding risk still comes from recent app use.`
-              : forYou.personalised
-                ? `${bestChoice?.name || 'This mall'} is ranked from forecasted demand, your recent activity, and trip intention${bestChoice?.decisionScore != null ? ` (decision score ${bestChoice.decisionScore}/100)` : ''}.`
-                : 'Not enough personal history yet. This suggestion uses forecasted demand until you search, view, or save malls.'}</p>
-          </div>
-          {bestChoice && <button className="secondary-action" onClick={() => openMall(bestChoice.id)}>View suggestion {icon('arrow', 17)}</button>}
-        </section>
         <NearbyParkingMap
           term={mapTerm}
           place={searchedPlace}
           parking={googleParking}
+          malls={malls}
           loading={parkingLoading}
           message={parkingMessage}
           chosenId={chosenParkingId}
@@ -1577,17 +1765,127 @@ function App() {
         {nearbyPopup && (
           <NearbyPlacePopup
             place={{ ...nearbyPopup, etaLabel: nearbyEta }}
+            matchedMall={resolveMatchedMall(nearbyPopup, malls)}
+            saved={(() => {
+              const matched = resolveMatchedMall(nearbyPopup, malls);
+              return matched ? savedIds.includes(matched.id) : false;
+            })()}
+            compared={(() => {
+              const matched = resolveMatchedMall(nearbyPopup, malls);
+              return matched ? compareIds.includes(matched.id) : false;
+            })()}
+            alternatives={nearbyAlternatives}
+            alternativesLoading={nearbyAlternativesLoading}
             onClose={() => setNearbyPopup(null)}
             onNavigate={() => openMaps(mapsDirectionsUrl(nearbyPopup))}
+            onToggleSaved={toggleSaved}
+            onCompare={toggleCompare}
+            onOpenMall={openMall}
           />
+        )}
+        <section className="preferences-section" id="parking-preferences" aria-label="Your Parking Preferences">
+          <div className="preferences-head">
+            <div>
+              <p className="overline">PREFERENCES</p>
+              <h2>Your Parking Preferences</h2>
+            </div>
+            <button type="button" className="secondary-action" onClick={() => setPreferencesOpen(true)}>
+              Manage Preferences
+            </button>
+          </div>
+          <div className="preferences-summary">
+            <div className="preference-pill">
+              <small>Max parking cost</small>
+              <b>{user.preferredMaxCost != null ? `RM ${user.preferredMaxCost}` : 'Not set'}</b>
+            </div>
+            <div className="preference-pill">
+              <small>Max travel distance</small>
+              <b>{user.preferredMaxDistanceKm != null ? `${user.preferredMaxDistanceKm} km` : 'Not set'}</b>
+            </div>
+            <div className="preference-pill">
+              <small>Crowding preference</small>
+              <b>{user.preferLowCrowding ? 'Prefer less crowded' : 'No preference'}</b>
+            </div>
+            <div className="preference-pill">
+              <small>Usual car park</small>
+              <b>{user.usualMallName || 'Not set'}</b>
+            </div>
+          </div>
+        </section>
+        <section className="recommendation-strip compact-strip">
+          <div>
+            <p className="overline">{forYou.personalised ? 'TOP SUGGESTION' : 'CROWDING-RISK SUGGESTION'}</p>
+            <h2>{bestChoice ? `${bestChoice.name} is the better choice for this trip.` : 'Find a quieter parking option.'}</h2>
+            <p>{pinnedUsualId && bestChoice && bestChoice.id === pinnedUsualId
+              ? `${bestChoice.name} is pinned as your usual car park. Estimated Crowding Risk still comes from recent app activity.`
+              : forYou.personalised
+                ? `${bestChoice?.name || 'This car park'} is ranked from your preferences, recent activity, and current parking conditions${bestChoice?.decisionScore != null ? ` (score ${bestChoice.decisionScore}/100)` : ''}.`
+                : 'Uses current crowding-risk estimates until you build personal activity or set preferences.'}</p>
+          </div>
+          {bestChoice && <button type="button" className="secondary-action" onClick={() => openMall(bestChoice.id)}>View Details {icon('arrow', 17)}</button>}
+        </section>
+        {forYou.recommendations.length > 0 && (
+          <section className="for-you-section" id="recommendations">
+            <div className="section-heading">
+              <div>
+                <p className="overline">FOR YOU</p>
+                <h2>Recommended for You</h2>
+              </div>
+              <p>Parking suggestions based on your preferences, recent activity and current parking conditions.</p>
+            </div>
+            <div className="for-you-grid">
+              <SeeMoreList
+                items={forYou.recommendations}
+                previewCount={3}
+                expanded={showMoreForYou}
+                onToggle={() => setShowMoreForYou(open => !open)}
+                renderItem={(mall) => (
+                  <article className="alt-card" key={mall.id}>
+                    <div className="alt-card-badges">
+                      {mall.id === pinnedUsualId && <em className="usual-inline">Your usual</em>}
+                      {mall.highRiskFavourite && <em className="usual-inline">Favourite · high risk</em>}
+                    </div>
+                    <h3>{mall.name}</h3>
+                    <p className="alt-card-location">
+                      {icon('pin', 14)} {mall.city}
+                      {mall.distanceKm != null ? ` · ${mall.distanceKm} km` : ''}
+                    </p>
+                    <EstimatedCrowdingBlock compact demand={mall.demand} />
+                    {(mall.structuredRate?.summary || parkingRate(mall)) && (
+                      <RateBlock rate={mall.structuredRate?.summary || parkingRate(mall)} className="card-rate compact" />
+                    )}
+                    {mall.situationNotes?.[0] && (
+                      <p className="situation-note">{mall.situationNotes[0].label} · {minutesAgoLabel(mall.situationNotes[0])}. Community note, not crowding risk.</p>
+                    )}
+                    <ul className="why-list">{(mall.reasons || []).slice(0, 2).map(reason => <li key={reason}>{reason}</li>)}</ul>
+                    <div className="card-inline-actions">
+                      <button type="button" className="view-button" onClick={() => openMall(mall.id)}>View Details {icon('arrow', 16)}</button>
+                      <button type="button" className="text-link" onClick={() => toggleCompare(mall)}>
+                        {compareIds.includes(mall.id) ? 'Remove from compare' : 'Compare'}
+                      </button>
+                      <button type="button" className="text-link" onClick={() => toggleSaved(mall.id)}>
+                        {savedIds.includes(mall.id) ? 'Saved' : 'Save to Favourites'}
+                      </button>
+                    </div>
+                  </article>
+                )}
+              />
+            </div>
+          </section>
         )}
         {popularMalls.length > 0 && (
           <section className="for-you-section" id="popular-parking">
-            <div className="section-heading"><div><p className="overline">POPULAR PARKING</p><h2>Busy across drivers</h2></div></div>
+            <div className="section-heading">
+              <div>
+                <p className="overline">COMMUNITY ACTIVITY</p>
+                <h2>Popular Parking</h2>
+              </div>
+              <p>Car parks receiving aggregated activity from multiple drivers.</p>
+            </div>
             <p className="cold-start">
               {popularIsDemo
                 ? 'Demo mode: includes synthetic demonstration activity, not only real drivers.'
-                : 'Aggregate signed-in activity over 30 days — not your personal favourites.'}
+                : 'Aggregate signed-in activity over 30 days — separate from your personal favourites.'}
             </p>
             <div className="for-you-grid">
               <SeeMoreList
@@ -1597,94 +1895,163 @@ function App() {
                 onToggle={() => setShowMorePopular(open => !open)}
                 renderItem={(mall) => (
                   <article className="alt-card" key={mall.id}>
-                    <span className={demandClass(mall.demand.level)}><i/> {mall.demand.label}</span>
                     <h3>{mall.name}</h3>
-                    <p>{mall.city}</p>
-                    <DemandMeter score={mall.demand.score} level={mall.demand.level} />
-                    <button type="button" className="view-button" onClick={() => openMall(mall.id)}>View parking info {icon('arrow', 17)}</button>
-                    <button type="button" className="text-link" onClick={() => toggleCompare(mall)}>
-                      {compareIds.includes(mall.id) ? 'Remove from compare' : 'Compare'}
-                    </button>
-                  </article>
-                )}
-              />
-            </div>
-          </section>
-        )}
-        {forYou.recommendations.length > 0 && (
-          <section className="for-you-section" id="recommendations">
-            <div className="section-heading"><div><p className="overline">FOR YOU</p><h2>Personal picks</h2></div></div>
-            <div className="for-you-grid">
-              <SeeMoreList
-                items={forYou.recommendations}
-                previewCount={3}
-                expanded={showMoreForYou}
-                onToggle={() => setShowMoreForYou(open => !open)}
-                renderItem={(mall) => (
-                  <article className="alt-card" key={mall.id}>
-                    <span className={demandClass(mall.demand.level)}><i/> {mall.demand.label}</span>
-                    {mall.id === pinnedUsualId && <em className="usual-inline">Your usual</em>}
-                    {mall.highRiskFavourite && <em className="usual-inline">Favourite · high risk</em>}
-                    <h3>{mall.name}</h3>
-                    <p>{mall.city} · now {mall.demand.score}/100{mall.demand.forecast ? ` · in 2h ${mall.demand.forecast.score}/100` : ''}</p>
-                    {parkingRate(mall) && <RateBlock rate={parkingRate(mall)} className="card-rate compact" />}
-                    {mall.situationNotes?.[0] && (
-                      <p className="situation-note">{mall.situationNotes[0].label} · {minutesAgoLabel(mall.situationNotes[0])}. Community note, not crowding risk.</p>
+                    <p className="alt-card-location">{icon('pin', 14)} {mall.city}</p>
+                    <EstimatedCrowdingBlock compact demand={mall.demand} />
+                    {(mall.structuredRate?.summary || parkingRate(mall)) && (
+                      <RateBlock rate={mall.structuredRate?.summary || parkingRate(mall)} className="card-rate compact" />
                     )}
-                    <DemandMeter score={mall.demand.score} level={mall.demand.level} />
-                    <ul className="why-list">{(mall.reasons || []).map(reason => <li key={reason}>{reason}</li>)}</ul>
-                    <button type="button" className="view-button" onClick={() => openMall(mall.id)}>View parking info {icon('arrow', 17)}</button>
-                    <button type="button" className="text-link" onClick={() => toggleCompare(mall)}>
-                      {compareIds.includes(mall.id) ? 'Remove from compare' : 'Compare'}
-                    </button>
+                    <div className="card-inline-actions">
+                      <button type="button" className="view-button" onClick={() => openMall(mall.id)}>View Details {icon('arrow', 16)}</button>
+                      <button type="button" className="text-link" onClick={() => toggleCompare(mall)}>
+                        {compareIds.includes(mall.id) ? 'Remove from compare' : 'Compare'}
+                      </button>
+                      <button type="button" className="text-link" onClick={() => toggleSaved(mall.id)}>
+                        {savedIds.includes(mall.id) ? 'Saved' : 'Save to Favourites'}
+                      </button>
+                    </div>
                   </article>
                 )}
               />
             </div>
           </section>
         )}
-        {previewAlerts.length > 0 && (
-          <section className="home-alerts">
-            <div className="section-heading"><div><p className="overline">RECENT ALERTS</p><h2>Events that may make parking harder today.</h2></div><button type="button" className="text-link" onClick={() => goTo('notifications')}>View all</button></div>
-            <div className="alert-list compact">
-              {previewAlerts.slice(0, 3).map(item => (
-                <button type="button" className={`alert-row ${isUnread(item) ? 'unread' : ''}`} key={item.id} onClick={() => openNotification(item)}>
-                  <span className="alert-dot" aria-hidden="true"/>
-                  <span><b>{item.message}</b><small>{item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</small></span>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-        <section className="explore-section" id="explore">
+        <section className="for-you-section" id="your-favourites">
           <div className="section-heading">
             <div>
-              <p className="overline">EXPLORE KLANG VALLEY</p>
-              <h2 id="mall-results">Car parks across the valley, starting with the ones you use.</h2>
+              <p className="overline">SAVED BY YOU</p>
+              <h2>Your Favourites</h2>
             </div>
-            <p>{loading ? 'Updating crowding-risk estimates…' : searchingNow
-              ? `${filteredMalls.length} car park${filteredMalls.length === 1 ? '' : 's'} found`
-              : `Showing ${exploreMalls.length} of ${malls.length}`}</p>
+            <p>Quick access to the car parks you have saved.</p>
           </div>
-          <div className="mall-grid">{exploreMalls.map(mall => <MallCard key={mall.id} mall={mall} saved={savedIds.includes(mall.id)} usual={mall.id === pinnedUsualId} compared={compareIds.includes(mall.id)} onToggleSaved={toggleSaved} onOpen={openMall} onCompare={toggleCompare} />)}</div>
-          {!loading && mallsError && <div className="empty-state" role="alert">{mallsError}</div>}
-          {!loading && !mallsError && !filteredMalls.length && <div className="empty-state">No car parks match “{query}”. Try KLCC, Pavilion, Mid Valley, or Pyramid.</div>}
-          {!loading && !searchingNow && malls.length > EXPLORE_PREVIEW && (
-            <div className="explore-more">
-              <p>The rest of the directory stays behind search so this page stays easy to scan.</p>
-              <button type="button" className="explore-more-button" onClick={() => setShowAllMalls(open => !open)}>
-                {showAllMalls ? 'Show fewer car parks' : `Show all ${malls.length} car parks`}
-              </button>
+          {!savedMalls.length ? (
+            <div className="empty-state">You haven&apos;t saved any car parks yet. Explore nearby parking and add your preferred locations.</div>
+          ) : (
+            <div className="for-you-grid">
+              <SeeMoreList
+                items={savedMalls}
+                previewCount={3}
+                expanded={showMoreFavourites}
+                onToggle={() => setShowMoreFavourites(open => !open)}
+                renderItem={(mall) => (
+                  <article className="alt-card" key={mall.id}>
+                    <h3>{mall.name}</h3>
+                    <p className="alt-card-location">{icon('pin', 14)} {mall.address || mall.city}</p>
+                    <EstimatedCrowdingBlock compact demand={mall.demand} />
+                    {(mall.structuredRate?.summary || parkingRate(mall)) && (
+                      <RateBlock rate={mall.structuredRate?.summary || parkingRate(mall)} className="card-rate compact" />
+                    )}
+                    <div className="card-inline-actions">
+                      <button type="button" className="view-button" onClick={() => openMall(mall.id)}>View Details {icon('arrow', 16)}</button>
+                      <button type="button" className="text-link" onClick={() => toggleSaved(mall.id)}>
+                        Remove from Favourites
+                      </button>
+                    </div>
+                  </article>
+                )}
+              />
             </div>
           )}
         </section>
-        <section className="how-section" id="how-it-works">
-          <div className="how-title"><p className="overline">HOW IT WORKS</p><h2>Useful guidance,<br/>without pretending to know everything.</h2></div>
-          <div className="steps">
-            <div className="step-card"><b>01</b><h3>We observe unique interest</h3><p>Searches, views, and navigation from the last hour are counted once per person and decay as they get older.</p></div>
-            <div className="step-card"><b>02</b><h3>Trips can raise or lower risk</h3><p>People heading there now add crowding risk. Cancelling, or arriving more than two hours ago, lets the score fall again.</p></div>
-            <div className="step-card"><b>03</b><h3>You get a leave-home decision</h3><p>Go now, wait, or try another nearby car park. This is crowding risk, not a promise of an empty bay.</p></div>
+        {previewAlerts.length > 0 && (
+          <section className="home-alerts" id="parking-updates">
+            <div className="section-heading collapsible-heading">
+              <div>
+                <p className="overline">UPDATES &amp; EVENTS</p>
+                <h2>Parking Updates &amp; Events</h2>
+              </div>
+              <div className="section-heading-actions">
+                <button type="button" className="text-link" onClick={() => goTo('notifications')}>View all</button>
+                <button
+                  type="button"
+                  className="section-collapse-toggle"
+                  aria-expanded={showUpdates}
+                  onClick={() => setShowUpdates(open => !open)}
+                >
+                  {showUpdates ? 'Hide' : `Show (${Math.min(3, previewAlerts.length)})`}
+                </button>
+              </div>
+            </div>
+            {showUpdates && (
+              <div className="alert-list compact">
+                {previewAlerts.slice(0, 3).map(item => {
+                  const formatted = formatAlertUpdate(item, malls);
+                  return (
+                    <button type="button" className={`alert-row update-card ${isUnread(item) ? 'unread' : ''}`} key={item.id} onClick={() => openNotification(item)}>
+                      <span className="alert-dot" aria-hidden="true"/>
+                      <span className="update-card-body">
+                        <span className="update-card-top">
+                          <b>{formatted.title}</b>
+                          <small>{formatted.dateLabel}</small>
+                        </span>
+                        {formatted.carPark && <em className="update-car-park">{formatted.carPark}</em>}
+                        <span className="update-summary">{formatted.summary}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+        <section className="explore-section" id="explore">
+          <div className="section-heading collapsible-heading">
+            <div>
+              <p className="overline">DIRECTORY</p>
+              <h2 id="mall-results">Explore Klang Valley Car Parks</h2>
+            </div>
+            <div className="section-heading-actions">
+              <p>{loading ? 'Updating crowding-risk estimates…' : searchingNow
+                ? `${filteredMalls.length} car park${filteredMalls.length === 1 ? '' : 's'} found`
+                : `Showing ${exploreMalls.length} of ${malls.length}`}</p>
+              <button
+                type="button"
+                className="section-collapse-toggle"
+                aria-expanded={showExplore}
+                onClick={() => setShowExplore(open => !open)}
+              >
+                {showExplore ? 'Collapse' : 'Expand'}
+              </button>
+            </div>
           </div>
+          {showExplore && (
+            <>
+              <div className="mall-grid">{exploreMalls.map(mall => <MallCard key={mall.id} mall={mall} saved={savedIds.includes(mall.id)} usual={mall.id === pinnedUsualId} compared={compareIds.includes(mall.id)} onToggleSaved={toggleSaved} onOpen={openMall} onCompare={toggleCompare} />)}</div>
+              {!loading && mallsError && <div className="empty-state" role="alert">{mallsError}</div>}
+              {!loading && !mallsError && !filteredMalls.length && <div className="empty-state">No car parks match “{query}”. Try KLCC, Pavilion, Mid Valley, or Pyramid.</div>}
+              {!loading && !searchingNow && malls.length > EXPLORE_PREVIEW && (
+                <div className="explore-more">
+                  <p>The rest of the directory stays behind search so this page stays easy to scan.</p>
+                  <button type="button" className="explore-more-button" onClick={() => setShowAllMalls(open => !open)}>
+                    {showAllMalls ? 'Show fewer car parks' : `Show all ${malls.length} car parks`}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+        <section className="how-section collapsible-how" id="how-it-works">
+          <div className="section-heading collapsible-heading">
+            <div>
+              <p className="overline">HOW IT WORKS</p>
+              <h2>How Parkwise Estimates Crowding Risk</h2>
+            </div>
+            <button
+              type="button"
+              className="section-collapse-toggle"
+              aria-expanded={showHowItWorks}
+              onClick={() => setShowHowItWorks(open => !open)}
+            >
+              {showHowItWorks ? 'Hide' : 'Show'}
+            </button>
+          </div>
+          {showHowItWorks && (
+            <div className="steps">
+              <div className="step-card"><b>01</b><h3>We observe unique interest</h3><p>Searches, views, and navigation from the last hour are counted once per person and decay as they get older.</p></div>
+              <div className="step-card"><b>02</b><h3>Trips can raise or lower risk</h3><p>People heading there now add crowding risk. Cancelling, or arriving more than two hours ago, lets the score fall again.</p></div>
+              <div className="step-card"><b>03</b><h3>You get a leave-home decision</h3><p>Go now, wait, or try another nearby car park. This is Estimated Crowding Risk, not a promise of an empty bay.</p></div>
+            </div>
+          )}
         </section>
       </div>}
       {view === 'saved' && (
@@ -1710,7 +2077,7 @@ function App() {
       {view === 'profile' && (
         <div className="page-view" key="profile">
           {notice && <div className="notice" role="status">{icon('spark', 16)} {notice}<button onClick={() => setNotice('')} aria-label="Dismiss notification">{icon('close', 15)}</button></div>}
-          <ProfilePage user={user} token={token} malls={malls} onUpdated={persistSession} onNotice={setNotice} />
+          <ProfilePage user={user} token={token} malls={malls} onUpdated={persistSession} onNotice={setNotice} onSignedOutEverywhere={() => { signOut(); setNotice('You have been signed out of Parkwise on all devices.'); }} />
         </div>
       )}
     </main>
@@ -1739,25 +2106,27 @@ function App() {
             alternative={selected.alternatives?.[0] || null}
             onOpenAlternative={openMall}
           />
-          <div className="estimate-card crowding-prominent">
-            <div>
-              <small>Crowding risk / PDI</small>
-              <strong>{selected.demand.score}<small>/100</small></strong>
-              <span className={demandClass(selected.demand.level)}><i/> {selected.demand.label}</span>
-              <DemandMeter score={selected.demand.score} level={selected.demand.level} />
-            </div>
-            <p>{confidenceHintText(selected.demand)}</p>
-            <p className="rate-footnote">Behaviour-derived crowding risk from recent app use — not vacant bay count. Google road traffic is separate.</p>
+          <div className="crowding-prominent">
+            <EstimatedCrowdingBlock demand={selected.demand} />
+            {selected.demand.isDemo && <p className="demo-label">Demonstration data: includes synthetic sample activity, not actual driver activity.</p>}
+            <p className="rate-footnote">Behaviour-derived estimate based on recent recorded parking-related activity — not a vacant bay count. Actual occupancy data is unavailable. Google road traffic is separate.</p>
             <button
               type="button"
               className="secondary-action"
               onClick={() => setShowAlternatives(open => !open)}
               aria-expanded={showAlternatives}
             >
-              Nearby alternatives
+              Nearby Alternatives
             </button>
           </div>
-          {showAlternatives && <AlternativeList alternatives={selected.alternatives || []} onOpen={openMall} />}
+          {showAlternatives && (
+            <AlternativeList
+              alternatives={selected.alternatives || []}
+              compareIds={compareIds}
+              onOpen={openMall}
+              onCompare={toggleCompare}
+            />
+          )}
           <VisitingTimeBlock visitingTime={selected.visitingTime} />
           <div className="lot-map">
             <GoogleTrafficMap latitude={Number(selected.latitude) || 3.139} longitude={Number(selected.longitude) || 101.6869} zoom={16} showMarker={Number.isFinite(Number(selected.latitude)) && Number.isFinite(Number(selected.longitude))} title={`Map of ${selected.name}`} />
@@ -1845,7 +2214,9 @@ function App() {
                 <div className="forecast-card">
                   <div>
                     <small>{forecastHorizon === 0 ? 'Typical for this hour' : `Forecast in ${forecastHorizon} hour${forecastHorizon === 1 ? '' : 's'}`}</small>
-                    <strong>{selected.forecasts[forecastHorizon].score}<small>/100</small></strong>
+                    {hasScore(selected.forecasts[forecastHorizon].score)
+                      ? <strong>{selected.forecasts[forecastHorizon].score}<small>/100</small></strong>
+                      : <strong className="no-estimate">No estimate</strong>}
                     <DemandMeter score={selected.forecasts[forecastHorizon].score} level={selected.forecasts[forecastHorizon].level} />
                   </div>
                   <p>{selected.forecasts[forecastHorizon].label}. {confidenceLabel(selected.forecasts[forecastHorizon].confidence)}.</p>
@@ -1883,10 +2254,11 @@ function App() {
         </div>
       </ModalFrame>
     )}
-    {authMode && <AuthDialog mode={authMode} onModeChange={setAuthMode} onClose={() => setAuthMode(null)} onSuccess={handleAuthSuccess} />}
+    {authMode && <AuthDialog mode={authMode} onModeChange={setAuthMode} onClose={() => setAuthMode(null)} onSuccess={handleAuthSuccess} initialResetToken={linkedResetToken} />}
     <CompareTray
       ids={compareIds}
       names={compareNames}
+      hidden={compareOpen}
       onOpen={() => openCompare()}
       onClear={() => setCompareIds([])}
       onRemove={(id) => setCompareIds((current) => current.filter((item) => item !== id))}
@@ -1897,6 +2269,7 @@ function App() {
         loading={compareLoading}
         error={compareError}
         durationMinutes={compareDuration}
+        userPreferences={user}
         onDurationChange={(minutes) => {
           setCompareDuration(minutes);
           openCompare(minutes);
@@ -1906,6 +2279,16 @@ function App() {
           setCompareItems((current) => current.filter((item) => item.id !== id));
         }}
         onClose={() => setCompareOpen(false)}
+      />
+    )}
+    {preferencesOpen && (
+      <PreferencesModal
+        user={user}
+        token={token}
+        malls={malls}
+        onUpdated={persistSession}
+        onNotice={setNotice}
+        onClose={() => setPreferencesOpen(false)}
       />
     )}
     {guideOpen && (

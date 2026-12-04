@@ -1,24 +1,34 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import { db } from '../config/db.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, signSessionToken } from '../middleware/auth.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
-import { generateResetToken, hashResetToken, isResetTokenValid, resetExpiryDate } from '../services/passwordReset.js';
+import { DEFAULT_RESET_TTL_MINUTES, generateResetToken, hashResetToken, isResetTokenValid, resetExpiryDate } from '../services/passwordReset.js';
+import { mailerConfig, sendPasswordResetEmail, trackDelivery } from '../services/mailer.js';
 
 const router = Router();
 const authLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 20, keyPrefix: 'auth', message: 'Too many authentication attempts. Please wait a few minutes.' });
 const resetLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 10, keyPrefix: 'reset', message: 'Too many password reset requests. Please try again later.' });
-const tokenFor = (user) => jwt.sign({ id: user.id, role: user.role, name: user.name }, process.env.JWT_SECRET, { expiresIn: '7d' });
 const USER_SQL = `SELECT u.id, u.name, u.email, u.role, u.usual_mall_id AS usualMallId, m.name AS usualMallName,
     u.preferred_max_cost AS preferredMaxCost,
     u.preferred_max_distance_km AS preferredMaxDistanceKm,
-    u.prefer_low_crowding AS preferLowCrowding
+    u.prefer_low_crowding AS preferLowCrowding,
+    u.session_version AS sessionVersion
   FROM users u LEFT JOIN malls m ON m.id = u.usual_mall_id`;
 
 async function publicUser(userId) {
   const [rows] = await db.execute(`${USER_SQL} WHERE u.id = ?`, [userId]);
   return rows[0] || null;
+}
+
+function tokenFor(user) {
+  return signSessionToken(user);
+}
+
+function withoutSessionVersion(user) {
+  if (!user) return user;
+  const { sessionVersion, ...rest } = user;
+  return rest;
 }
 
 router.post('/register', authLimiter, async (req, res, next) => {
@@ -28,7 +38,7 @@ router.post('/register', authLimiter, async (req, res, next) => {
     const passwordHash = await bcrypt.hash(password, 12);
     const [result] = await db.execute('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)', [name, email.toLowerCase(), passwordHash]);
     const user = await publicUser(result.insertId);
-    res.status(201).json({ token: tokenFor(user), user });
+    res.status(201).json({ token: tokenFor(user), user: withoutSessionVersion(user) });
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ message: 'An account with that email already exists.' });
     next(error);
@@ -41,26 +51,38 @@ router.post('/login', authLimiter, async (req, res, next) => {
     const found = rows[0];
     if (!found || !(await bcrypt.compare(req.body.password || '', found.password_hash))) return res.status(401).json({ message: 'Incorrect email or password.' });
     const user = await publicUser(found.id);
-    res.json({ token: tokenFor(user), user });
+    res.json({ token: tokenFor(user), user: withoutSessionVersion(user) });
   } catch (error) { next(error); }
 });
 
 router.post('/forgot-password', resetLimiter, async (req, res, next) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
-    const generic = { message: 'If an account matches that email, password reset instructions have been prepared.' };
     if (!email) return res.status(400).json({ message: 'Enter your email address.' });
-    const [rows] = await db.execute('SELECT id FROM users WHERE email = ?', [email]);
+    const deliveryConfigured = mailerConfig().configured;
+    // Identical for known and unknown addresses; only reflects server configuration.
+    const generic = deliveryConfigured
+      ? { message: 'If an account matches that email, we have sent a password reset link to it.', deliveryConfigured }
+      : { message: 'Password reset email is not set up on this server yet. Please contact the Parkwise administrator.', deliveryConfigured };
+    if (!deliveryConfigured) {
+      console.warn('[auth] password reset requested but SMTP delivery is not configured');
+      return res.json(generic);
+    }
+    const [rows] = await db.execute('SELECT id, name FROM users WHERE email = ?', [email]);
     if (rows[0]) {
       const rawToken = generateResetToken();
-      const tokenHash = hashResetToken(rawToken);
       const expiresAt = resetExpiryDate();
-      await db.execute(
+      const ttlMinutes = Math.round((expiresAt.getTime() - Date.now()) / 60000) || DEFAULT_RESET_TTL_MINUTES;
+      const [inserted] = await db.execute(
         'INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)',
-        [rows[0].id, tokenHash, expiresAt]
+        [rows[0].id, hashResetToken(rawToken), expiresAt]
       );
-      // Note: Do NOT log rawToken or return it in the HTTP response.
-      // Email provider integration (SMTP/API) would dispatch rawToken here when configured.
+      // The raw token exists only in this email; it is never logged or returned.
+      trackDelivery(sendPasswordResetEmail({ to: email, name: rows[0].name, rawToken, ttlMinutes }).then(async (result) => {
+        if (!result.delivered) {
+          await db.execute('UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?', [inserted.insertId]);
+        }
+      }));
     }
     res.json(generic);
   } catch (error) { next(error); }
@@ -86,7 +108,7 @@ router.post('/reset-password', resetLimiter, async (req, res, next) => {
       return res.status(400).json({ message: 'Reset token is invalid or has expired.' });
     }
     const passwordHash = await bcrypt.hash(newPassword, 12);
-    await connection.execute('UPDATE users SET password_hash = ? WHERE id = ?', [passwordHash, record.userId]);
+    await connection.execute('UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?', [passwordHash, record.userId]);
     await connection.execute('UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?', [record.id]);
     await connection.execute(
       'UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL',
@@ -106,7 +128,7 @@ router.get('/me', requireAuth, async (req, res, next) => {
   try {
     const user = await publicUser(req.user.id);
     if (!user) return res.status(404).json({ message: 'Account not found.' });
-    res.json({ user });
+    res.json({ user: withoutSessionVersion(user) });
   } catch (error) { next(error); }
 });
 
@@ -146,7 +168,7 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
       await db.execute('UPDATE users SET prefer_low_crowding = ? WHERE id = ?', [value, req.user.id]);
     }
     const user = await publicUser(req.user.id);
-    res.json({ token: tokenFor(user), user });
+    res.json({ token: tokenFor(user), user: withoutSessionVersion(user) });
   } catch (error) { next(error); }
 });
 
@@ -158,10 +180,18 @@ router.patch('/password', requireAuth, async (req, res, next) => {
     }
     const [rows] = await db.execute('SELECT password_hash FROM users WHERE id = ?', [req.user.id]);
     if (!rows[0] || !(await bcrypt.compare(currentPassword || '', rows[0].password_hash))) {
-      return res.status(401).json({ message: 'Current password is incorrect.' });
+      return res.status(400).json({ message: 'Current password is incorrect.' });
     }
-    await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [await bcrypt.hash(newPassword, 12), req.user.id]);
-    res.json({ message: 'Password updated.' });
+    await db.execute('UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?', [await bcrypt.hash(newPassword, 12), req.user.id]);
+    const user = await publicUser(req.user.id);
+    res.json({ message: 'Password updated. Other signed-in devices have been signed out.', token: tokenFor(user), user: withoutSessionVersion(user) });
+  } catch (error) { next(error); }
+});
+
+router.post('/logout-all', requireAuth, async (req, res, next) => {
+  try {
+    await db.execute('UPDATE users SET session_version = session_version + 1 WHERE id = ?', [req.user.id]);
+    res.json({ message: 'Signed out on all devices.' });
   } catch (error) { next(error); }
 });
 

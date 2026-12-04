@@ -70,7 +70,8 @@ test('2.3 Chronological forecast evaluation computes MAE, RMSE, and F1 without l
       series.push({ timestamp: ts, actualScore: score });
     }
   }
-  const res = evaluateForecastChronological(series, { splitRatio: 0.7 });
+  assert.equal(evaluateForecastChronological(series).sufficient, false, 'a 12-point fixture is below the default minimum-data rule');
+  const res = evaluateForecastChronological(series, { splitRatio: 0.7, minSpanDays: 0, minTrainSamples: 4, minTestSamples: 1, minNonZeroObservations: 0 });
   assert.equal(res.sufficient, true);
   assert.equal(res.trainSize + res.testSize, series.length);
   assert.ok(res.models.seasonal_average.mae <= res.models.persistence.mae);

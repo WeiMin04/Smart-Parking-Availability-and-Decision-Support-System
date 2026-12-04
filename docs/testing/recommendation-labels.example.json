@@ -1,0 +1,10 @@
+{
+  "method": "Describe the study: participants, consent, task, date range. Required before any metric is quoted.",
+  "collectedFrom": "For example: moderated session, 2027-01-10 to 2027-01-20",
+  "entries": [],
+  "entryFormat": {
+    "userId": "Participant id (pseudonymous)",
+    "shownRanking": "Mall ids in the order Parkwise showed them, for example [12, 4, 9]",
+    "relevantMallIds": "Mall ids the participant judged relevant, for example [4]"
+  }
+}

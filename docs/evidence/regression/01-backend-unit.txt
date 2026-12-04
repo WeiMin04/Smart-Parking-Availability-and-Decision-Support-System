@@ -1,0 +1,569 @@
+
+> test
+> node --test
+
+TAP version 13
+# Subtest: rate is a rounded percentage and stays at 0 without a denominator
+ok 1 - rate is a rounded percentage and stays at 0 without a denominator
+  ---
+  duration_ms: 0.414
+  ...
+# Subtest: mixFromRows fills every interaction type
+ok 2 - mixFromRows fills every interaction type
+  ---
+  duration_ms: 0.096792
+  ...
+# Subtest: normalizeRole only accepts driver and admin
+ok 3 - normalizeRole only accepts driver and admin
+  ---
+  duration_ms: 0.057084
+  ...
+# Subtest: sqlDate keeps a calendar date without a time shift
+ok 4 - sqlDate keeps a calendar date without a time shift
+  ---
+  duration_ms: 2.686125
+  ...
+# Subtest: validates mall and parking bodies
+ok 5 - validates mall and parking bodies
+  ---
+  duration_ms: 1.284375
+  ...
+# Subtest: validates event dates and trip funnel rates
+ok 6 - validates event dates and trip funnel rates
+  ---
+  duration_ms: 0.171167
+  ...
+# Subtest: DB guard: tests never fall back to the live database
+ok 7 - DB guard: tests never fall back to the live database
+  ---
+  duration_ms: 1.070083
+  ...
+# Subtest: Data policy: production uses real rows only; demo mode is explicit and labelled
+ok 8 - Data policy: production uses real rows only; demo mode is explicit and labelled
+  ---
+  duration_ms: 1.076041
+  ...
+# Subtest: PDI: no activity and no trip signal gives "insufficient data", not a fabricated low score
+ok 9 - PDI: no activity and no trip signal gives "insufficient data", not a fabricated low score
+  ---
+  duration_ms: 1.151708
+  ...
+# Subtest: PDI: a trip signal alone is evidence; a single real view is a (low-confidence) estimate
+ok 10 - PDI: a trip signal alone is evidence; a single real view is a (low-confidence) estimate
+  ---
+  duration_ms: 0.131458
+  ...
+# Subtest: PDI: time-decay boundaries are 1.0 to 20 min, 0.55 to 40 min, 0.25 to 60 min, then 0
+ok 11 - PDI: time-decay boundaries are 1.0 to 20 min, 0.55 to 40 min, 0.25 to 60 min, then 0
+  ---
+  duration_ms: 0.254958
+  ...
+# Subtest: PDI: score stays within 0–100 for extreme inputs
+ok 12 - PDI: score stays within 0–100 for extreme inputs
+  ---
+  duration_ms: 0.079208
+  ...
+# Subtest: Recommendation: unknown crowding is neutral (50), not "quietest"
+ok 13 - Recommendation: unknown crowding is neutral (50), not "quietest"
+  ---
+  duration_ms: 0.500125
+  ...
+# Subtest: Forecast: weak history + no current signal stays insufficient; history alone is used without blending in a fake 0
+ok 14 - Forecast: weak history + no current signal stays insufficient; history alone is used without blending in a fake 0
+  ---
+  duration_ms: 0.430917
+  ...
+# Subtest: classifies no activity as low crowding risk
+ok 15 - classifies no activity as low crowding risk
+  ---
+  duration_ms: 1.349
+  ...
+# Subtest: weights navigation activity more heavily than a view
+ok 16 - weights navigation activity more heavily than a view
+  ---
+  duration_ms: 0.280875
+  ...
+# Subtest: matches the proposal PDI example of 76 as high crowding risk
+ok 17 - matches the proposal PDI example of 76 as high crowding risk
+  ---
+  duration_ms: 0.109042
+  ...
+# Subtest: attaches a one-hour crowding-risk window
+ok 18 - attaches a one-hour crowding-risk window
+  ---
+  duration_ms: 1.022667
+  ...
+# Subtest: caps demand at 100 and recommends another car park
+ok 19 - caps demand at 100 and recommends another car park
+  ---
+  duration_ms: 0.287625
+  ...
+# Subtest: counts each signed-in user once per signal even if they click repeatedly
+ok 20 - counts each signed-in user once per signal even if they click repeatedly
+  ---
+  duration_ms: 0.14625
+  ...
+# Subtest: older clicks inside the hour count less so silence lowers the score
+ok 21 - older clicks inside the hour count less so silence lowers the score
+  ---
+  duration_ms: 0.094541
+  ...
+# Subtest: active trips add crowding and a cancel or expired dwell reduces it
+ok 22 - active trips add crowding and a cancel or expired dwell reduces it
+  ---
+  duration_ms: 0.157541
+  ...
+# Subtest: leave-home decision is go now, wait, or try another car park
+ok 23 - leave-home decision is go now, wait, or try another car park
+  ---
+  duration_ms: 0.23525
+  ...
+# Subtest: leave-home decision names a concrete quieter time when forecast falls
+ok 24 - leave-home decision names a concrete quieter time when forecast falls
+  ---
+  duration_ms: 14.890291
+  ...
+# Subtest: assigns confidence from unique users and event volume
+ok 25 - assigns confidence from unique users and event volume
+  ---
+  duration_ms: 0.312833
+  ...
+# Subtest: nearer lots get a higher distance score
+ok 26 - nearer lots get a higher distance score
+  ---
+  duration_ms: 0.12125
+  ...
+# Subtest: decision score prefers a nearer quiet lot when other inputs match
+ok 27 - decision score prefers a nearer quiet lot when other inputs match
+  ---
+  duration_ms: 0.399917
+  ...
+# Subtest: derives funnel intention quality from planners versus viewers
+ok 28 - derives funnel intention quality from planners versus viewers
+  ---
+  duration_ms: 0.096
+  ...
+# Subtest: forecast blends historical hour pattern with current PDI
+ok 29 - forecast blends historical hour pattern with current PDI
+  ---
+  duration_ms: 0.392333
+  ...
+# Subtest: forecast falls back to current PDI when history is thin
+ok 30 - forecast falls back to current PDI when history is thin
+  ---
+  duration_ms: 0.119875
+  ...
+# Subtest: decision score prefers a quieter forecasted mall when history exists
+ok 31 - decision score prefers a quieter forecasted mall when history exists
+  ---
+  duration_ms: 0.116083
+  ...
+# Subtest: cold-start ranking ignores personal preference
+ok 32 - cold-start ranking ignores personal preference
+  ---
+  duration_ms: 0.137083
+  ...
+# Subtest: recommendation mentions a rising forecast
+ok 33 - recommendation mentions a rising forecast
+  ---
+  duration_ms: 0.246375
+  ...
+# Subtest: forecast notifications fire only for a planned trip that is getting busier
+ok 34 - forecast notifications fire only for a planned trip that is getting busier
+  ---
+  duration_ms: 0.058834
+  ...
+# Subtest: default rules refuse to report metrics for short or empty histories, listing each failed rule
+ok 35 - default rules refuse to report metrics for short or empty histories, listing each failed rule
+  ---
+  duration_ms: 2.597833
+  ...
+# Subtest: metrics are reported once the history satisfies every rule
+ok 36 - metrics are reported once the history satisfies every rule
+  ---
+  duration_ms: 1.356833
+  ...
+# Subtest: precision and recall are null, not 1.0, when no high-risk hours were predicted or observed
+ok 37 - precision and recall are null, not 1.0, when no high-risk hours were predicted or observed
+  ---
+  duration_ms: 1.293208
+  ...
+# Subtest: hourly series zero-fills opening hours and scores counts with the production PDI classification
+ok 38 - hourly series zero-fills opening hours and scores counts with the production PDI classification
+  ---
+  duration_ms: 0.557083
+  ...
+# Subtest: recommendation metrics refuse to run without labels and with too few labelled users
+ok 39 - recommendation metrics refuse to run without labels and with too few labelled users
+  ---
+  duration_ms: 0.506
+  ...
+# Subtest: summariseRate formats weekday progressive tariffs
+ok 40 - summariseRate formats weekday progressive tariffs
+  ---
+  duration_ms: 0.624625
+  ...
+# Subtest: missing rate stays unavailable
+ok 41 - missing rate stays unavailable
+  ---
+  duration_ms: 0.090417
+  ...
+# Subtest: validateRateBody rejects negative amounts
+ok 42 - validateRateBody rejects negative amounts
+  ---
+  duration_ms: 0.353291
+  ...
+# Subtest: mapRateRow exposes freshness labels
+ok 43 - mapRateRow exposes freshness labels
+  ---
+  duration_ms: 0.174916
+  ...
+# Subtest: recommended visiting time returns honest sparse-data state
+ok 44 - recommended visiting time returns honest sparse-data state
+  ---
+  duration_ms: 0.134875
+  ...
+# Subtest: recommended visiting time picks a quieter historical hour
+ok 45 - recommended visiting time picks a quieter historical hour
+  ---
+  duration_ms: 0.818625
+  ...
+# Subtest: straight-line distance is labelled separately from ETA
+ok 46 - straight-line distance is labelled separately from ETA
+  ---
+  duration_ms: 0.148458
+  ...
+# Subtest: rate dates: DATE columns render as Kuala Lumpur calendar dates, not Date.toString()
+ok 47 - rate dates: DATE columns render as Kuala Lumpur calendar dates, not Date.toString()
+  ---
+  duration_ms: 0.185916
+  ...
+# Subtest: rate dates: validity windows compare calendar dates (a Date valid_from no longer hides a current rate)
+ok 48 - rate dates: validity windows compare calendar dates (a Date valid_from no longer hides a current rate)
+  ---
+  duration_ms: 0.280667
+  ...
+# Subtest: PDI: multiple malls and signals are counted independently (a view of A does not suppress a view of B)
+ok 49 - PDI: multiple malls and signals are counted independently (a view of A does not suppress a view of B)
+  ---
+  duration_ms: 2.4855
+  ...
+# Subtest: PDI: repeated actions by one signed-in user count once per (mall, signal) using the freshest weight
+ok 50 - PDI: repeated actions by one signed-in user count once per (mall, signal) using the freshest weight
+  ---
+  duration_ms: 0.654833
+  ...
+# Subtest: PDI limitation: anonymous events cannot be de-duplicated and each counts separately
+ok 51 - PDI limitation: anonymous events cannot be de-duplicated and each counts separately
+  ---
+  duration_ms: 0.133291
+  ...
+# Subtest: PDI: step decay boundaries at 20 / 40 / 60 minutes
+ok 52 - PDI: step decay boundaries at 20 / 40 / 60 minutes
+  ---
+  duration_ms: 0.181
+  ...
+# Subtest: PDI: trip status mapping to inbound / occupying / cancelled and the trip-pressure proxy
+ok 53 - PDI: trip status mapping to inbound / occupying / cancelled and the trip-pressure proxy
+  ---
+  duration_ms: 0.150167
+  ...
+# Subtest: PDI: score is clamped to 0..100 and cancelled-only pressure never produces positive demand
+ok 54 - PDI: score is clamped to 0..100 and cancelled-only pressure never produces positive demand
+  ---
+  duration_ms: 0.232334
+  ...
+# Subtest: PDI: risk thresholds 0-24 / 25-59 / 60-79 / 80-100
+ok 55 - PDI: risk thresholds 0-24 / 25-59 / 60-79 / 80-100
+  ---
+  duration_ms: 0.103125
+  ...
+# Subtest: PDI: activity-based confidence thresholds (data sufficiency, not prediction accuracy)
+ok 56 - PDI: activity-based confidence thresholds (data sufficiency, not prediction accuracy)
+  ---
+  duration_ms: 0.040291
+  ...
+# Subtest: Popular Parking real-only: synthetic and unidentifiable anonymous rows are excluded
+ok 57 - Popular Parking real-only: synthetic and unidentifiable anonymous rows are excluded
+  ---
+  duration_ms: 0.484917
+  ...
+# Subtest: Popular Parking: one user doing every kind of action still cannot list a lot alone
+ok 58 - Popular Parking: one user doing every kind of action still cannot list a lot alone
+  ---
+  duration_ms: 0.349417
+  ...
+# Subtest: Popular Parking: 20 repeated views by one user count as one viewer and cannot make a lot popular
+ok 59 - Popular Parking: 20 repeated views by one user count as one viewer and cannot make a lot popular
+  ---
+  duration_ms: 0.116084
+  ...
+# Subtest: Popular Parking synthetic-only and combined demo views
+ok 60 - Popular Parking synthetic-only and combined demo views
+  ---
+  duration_ms: 0.134667
+  ...
+# Subtest: Popular Parking source resolution: production is always real; demo needs DEMO_MODE and an explicit request
+ok 61 - Popular Parking source resolution: production is always real; demo needs DEMO_MODE and an explicit request
+  ---
+  duration_ms: 0.052041
+  ...
+# Subtest: 2.1 PDI sensitivity analysis reports baseline, deltas, and navigation dominance
+ok 62 - 2.1 PDI sensitivity analysis reports baseline, deltas, and navigation dominance
+  ---
+  duration_ms: 1.502541
+  ...
+# Subtest: 2.1 PDI scenario checks: repeated single-user spam, decay, and cancelled trips
+ok 63 - 2.1 PDI scenario checks: repeated single-user spam, decay, and cancelled trips
+  ---
+  duration_ms: 0.464167
+  ...
+# Subtest: 2.3 Chronological forecast evaluation enforces minimum-data guard on sparse series
+ok 64 - 2.3 Chronological forecast evaluation enforces minimum-data guard on sparse series
+  ---
+  duration_ms: 0.393917
+  ...
+# Subtest: 2.3 Chronological forecast evaluation computes MAE, RMSE, and F1 without leaking future data
+ok 65 - 2.3 Chronological forecast evaluation computes MAE, RMSE, and F1 without leaking future data
+  ---
+  duration_ms: 1.420458
+  ...
+# Subtest: 2.4 Route ETA validates coordinate ranges and never invents ETA when unconfigured
+ok 66 - 2.4 Route ETA validates coordinate ranges and never invents ETA when unconfigured
+  ---
+  duration_ms: 0.502834
+  ...
+# Subtest: 2.5 Recommendation distance score treats unavailable distance neutrally (50)
+ok 67 - 2.5 Recommendation distance score treats unavailable distance neutrally (50)
+  ---
+  duration_ms: 0.124042
+  ...
+# Subtest: 3.2 duration cost handles 59, 60, and 61 minute boundaries
+ok 68 - 3.2 duration cost handles 59, 60, and 61 minute boundaries
+  ---
+  duration_ms: 0.794208
+  ...
+# Subtest: 3.2 duration cost applies daily max cap and flat/overnight rates
+ok 69 - 3.2 duration cost applies daily max cap and flat/overnight rates
+  ---
+  duration_ms: 0.347334
+  ...
+# Subtest: 3.2 duration cost rejects expired, mismatched day/vehicle, and missing subsequent step
+ok 70 - 3.2 duration cost rejects expired, mismatched day/vehicle, and missing subsequent step
+  ---
+  duration_ms: 0.245625
+  ...
+# Subtest: 3.3 source URL validation and stale-rate review flagging
+ok 71 - 3.3 source URL validation and stale-rate review flagging
+  ---
+  duration_ms: 0.220458
+  ...
+# Subtest: 3.2 stepped tariff: "RM4 first 4 hours, then RM2/hour" (1 Utama) uses the steps, not first+subsequent
+ok 72 - 3.2 stepped tariff: "RM4 first 4 hours, then RM2/hour" (1 Utama) uses the steps, not first+subsequent
+  ---
+  duration_ms: 1.310208
+  ...
+# Subtest: 3.2 stepped tariff with a one-hour middle step (Mid Valley) and a daily cap (Sunway Square)
+ok 73 - 3.2 stepped tariff with a one-hour middle step (Mid Valley) and a daily cap (Sunway Square)
+  ---
+  duration_ms: 0.217166
+  ...
+# Subtest: 3.2 stepped tariff refuses incomplete or ambiguous step data
+ok 74 - 3.2 stepped tariff refuses incomplete or ambiguous step data
+  ---
+  duration_ms: 0.194542
+  ...
+# Subtest: 3.2 day-type rate selection never applies a weekday-only rate on a weekend
+ok 75 - 3.2 day-type rate selection never applies a weekday-only rate on a weekend
+  ---
+  duration_ms: 0.633875
+  ...
+# Subtest: 5.1 HTTP integration: CORS allowlist permits approved origin and rejects unapproved origin
+ok 76 - 5.1 HTTP integration: CORS allowlist permits approved origin and rejects unapproved origin
+  ---
+  duration_ms: 16.880042
+  ...
+# Subtest: 5.1 HTTP integration: rate limiter returns 429 with standard headers over HTTP
+ok 77 - 5.1 HTTP integration: rate limiter returns 429 with standard headers over HTTP
+  ---
+  duration_ms: 7.412083
+  ...
+# Subtest: 5.3 Multi-user: different preference/history contexts produce different rankings; cold start is sensible
+ok 78 - 5.3 Multi-user: different preference/history contexts produce different rankings; cold start is sensible
+  ---
+  duration_ms: 0.801666
+  ...
+# Subtest: 5.3 Identical contexts produce identical rankings (no hidden per-user state in the ranker)
+ok 79 - 5.3 Identical contexts produce identical rankings (no hidden per-user state in the ranker)
+  ---
+  duration_ms: 0.211917
+  ...
+# Subtest: D2 decision score breakdown: contributions sum to the score and use the documented weights
+ok 80 - D2 decision score breakdown: contributions sum to the score and use the documented weights
+  ---
+  duration_ms: 0.216584
+  ...
+# Subtest: D2 missing distance stays neutral (50, weight kept); a genuine 0 distance score is not replaced by 50
+ok 81 - D2 missing distance stays neutral (50, weight kept); a genuine 0 distance score is not replaced by 50
+  ---
+  duration_ms: 0.140834
+  ...
+# Subtest: 5.5 Reproducible evaluation suite runs end-to-end without errors
+ok 82 - 5.5 Reproducible evaluation suite runs end-to-end without errors
+  ---
+  duration_ms: 0.586375
+  ...
+# Subtest: C3/D2 functional 3-way ranking comparison (not a quality evaluation): non-personalised vs preference-only vs hybrid
+ok 83 - C3/D2 functional 3-way ranking comparison (not a quality evaluation): non-personalised vs preference-only vs hybrid
+  ---
+  duration_ms: 0.196291
+  ...
+# Subtest: C6/D3 recommendedVisitingTime handles missing hours and sparse history honestly
+ok 84 - C6/D3 recommendedVisitingTime handles missing hours and sparse history honestly
+  ---
+  duration_ms: 0.333083
+  ...
+# Subtest: mapGooglePlace keeps the name, address, and coordinates
+ok 85 - mapGooglePlace keeps the name, address, and coordinates
+  ---
+  duration_ms: 1.292042
+  ...
+# Subtest: distanceKm is zero for the same point and about one kilometre for Pavilion
+ok 86 - distanceKm is zero for the same point and about one kilometre for Pavilion
+  ---
+  duration_ms: 1.140042
+  ...
+# Subtest: nearbyParkingAt rejects incomplete coordinates without calling Google
+ok 87 - nearbyParkingAt rejects incomplete coordinates without calling Google
+  ---
+  duration_ms: 0.911625
+  ...
+# Subtest: matchCatalogRate attaches Suria KLCC tariff near the towers
+ok 88 - matchCatalogRate attaches Suria KLCC tariff near the towers
+  ---
+  duration_ms: 0.364625
+  ...
+# Subtest: matchCatalogRate ignores generic nearby parking names
+ok 89 - matchCatalogRate ignores generic nearby parking names
+  ---
+  duration_ms: 0.07725
+  ...
+# Subtest: matchCatalogRate ignores far-away unnamed pins
+ok 90 - matchCatalogRate ignores far-away unnamed pins
+  ---
+  duration_ms: 0.053625
+  ...
+# Subtest: withPrimaryParkingOption lists the clicked mall first and skips near duplicates
+ok 91 - withPrimaryParkingOption lists the clicked mall first and skips near duplicates
+  ---
+  duration_ms: 0.174458
+  ...
+# Subtest: freshness labels describe provenance without overstating it
+ok 92 - freshness labels describe provenance without overstating it
+  ---
+  duration_ms: 0.489667
+  ...
+# Subtest: only official/operator statuses map to the legacy "verified" confidence
+ok 93 - only official/operator statuses map to the legacy "verified" confidence
+  ---
+  duration_ms: 0.373125
+  ...
+# Subtest: a manually curated rate is priced but not reported as verified
+ok 94 - a manually curated rate is priced but not reported as verified
+  ---
+  duration_ms: 0.2485
+  ...
+# Subtest: needs_review and expired rates are never priced
+ok 95 - needs_review and expired rates are never priced
+  ---
+  duration_ms: 0.094875
+  ...
+# Subtest: the Suria KLCC discrepancy is recorded, not resolved by guessing
+ok 96 - the Suria KLCC discrepancy is recorded, not resolved by guessing
+  ---
+  duration_ms: 0.108417
+  ...
+# Subtest: rate selection prefers a priceable rate over one flagged for review
+ok 97 - rate selection prefers a priceable rate over one flagged for review
+  ---
+  duration_ms: 0.097334
+  ...
+# Subtest: public holidays are recognised only from configuration and never fall back to weekday rates
+ok 98 - public holidays are recognised only from configuration and never fall back to weekday rates
+  ---
+  duration_ms: 0.738042
+  ...
+# Subtest: time-of-day windows select the matching tariff and refuse stays that cross the boundary
+ok 99 - time-of-day windows select the matching tariff and refuse stays that cross the boundary
+  ---
+  duration_ms: 0.169375
+  ...
+# Subtest: money is shown in ringgit with two decimals when fractional
+ok 100 - money is shown in ringgit with two decimals when fractional
+  ---
+  duration_ms: 0.26725
+  ...
+# Subtest: confirmed statuses require evidence
+ok 101 - confirmed statuses require evidence
+  ---
+  duration_ms: 0.723125
+  ...
+# Subtest: a legacy confidenceStatus alone never produces a confirmed provenance
+ok 102 - a legacy confidenceStatus alone never produces a confirmed provenance
+  ---
+  duration_ms: 0.108917
+  ...
+# Subtest: rate validation rejects bad dates, times and incomplete rate types
+ok 103 - rate validation rejects bad dates, times and incomplete rate types
+  ---
+  duration_ms: 0.319041
+  ...
+# Subtest: tariff steps are validated with the same structure the calculator enforces
+ok 104 - tariff steps are validated with the same structure the calculator enforces
+  ---
+  duration_ms: 0.225916
+  ...
+# Subtest: step-only tariffs are summarised from their steps instead of "Rate unavailable"
+ok 105 - step-only tariffs are summarised from their steps instead of "Rate unavailable"
+  ---
+  duration_ms: 0.1115
+  ...
+# Subtest: rate bundles and affordability expose and respect review status
+ok 106 - rate bundles and affordability expose and respect review status
+  ---
+  duration_ms: 0.117459
+  ...
+# Subtest: password reset tokens are random, hashed with sha256, and single-use/expiring
+ok 107 - password reset tokens are random, hashed with sha256, and single-use/expiring
+  ---
+  duration_ms: 0.656
+  ...
+# Subtest: rate limiter allows requests up to max and returns 429 afterwards
+ok 108 - rate limiter allows requests up to max and returns 429 afterwards
+  ---
+  duration_ms: 0.206542
+  ...
+# Subtest: trip state transitions enforce valid lifecycle
+ok 109 - trip state transitions enforce valid lifecycle
+  ---
+  duration_ms: 0.095667
+  ...
+# Subtest: situation labels stay out of PDI and stay readable
+ok 110 - situation labels stay out of PDI and stay readable
+  ---
+  duration_ms: 0.312
+  ...
+# Subtest: groups the newest notes per car park
+ok 111 - groups the newest notes per car park
+  ---
+  duration_ms: 0.110166
+  ...
+1..111
+# tests 111
+# suites 0
+# pass 111
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 280.61275

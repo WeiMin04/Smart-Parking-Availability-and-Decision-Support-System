@@ -3,6 +3,7 @@ import { db } from './db.js';
 import { mallCatalog } from './mallCatalog.js';
 import { mallEventCatalog } from './mallEvents.js';
 import { ensureCuratedParkingRates } from '../services/parkingRates.js';
+import { SEED_FINGERPRINT_SQL, isDemoMode } from './dataPolicy.js';
 
 /** Startup schema upgrade + idempotent seeding, in the order the API server runs it. */
 export async function runBootstrap() {
@@ -46,9 +47,12 @@ export async function ensureMallCatalog() {
       );
       mallId = result.insertId;
     } else {
+      // Fill gaps only: values edited in the admin console must survive a restart.
       await db.execute(
-        'UPDATE malls SET address = ?, city = ?, opening_hours = ?, description = ?, latitude = ?, longitude = ?, status = COALESCE(status, ?) WHERE id = ?',
-        [mall.address, mall.city, mall.openingHours, mall.description, mall.latitude, mall.longitude, 'active', mallId]
+        `UPDATE malls SET address = COALESCE(NULLIF(address, ''), ?), city = COALESCE(NULLIF(city, ''), ?),
+          opening_hours = COALESCE(opening_hours, ?), description = COALESCE(description, ?),
+          latitude = COALESCE(latitude, ?), longitude = COALESCE(longitude, ?) WHERE id = ?`,
+        [mall.address, mall.city, mall.openingHours, mall.description, mall.latitude, mall.longitude, mallId]
       );
     }
     const [parking] = await db.execute('SELECT id FROM parking_facilities WHERE mall_id = ? LIMIT 1', [mallId]);
@@ -59,8 +63,10 @@ export async function ensureMallCatalog() {
       );
     } else {
       await db.execute(
-        'UPDATE parking_facilities SET name = ?, total_bays = ?, rate_description = ?, operating_hours = ?, layout_description = ?, status = COALESCE(status, ?) WHERE id = ?',
-        [mall.parkingName, mall.totalBays, mall.rate, mall.openingHours, mall.layout, 'active', parking[0].id]
+        `UPDATE parking_facilities SET name = COALESCE(NULLIF(name, ''), ?), total_bays = COALESCE(total_bays, ?),
+          rate_description = COALESCE(rate_description, ?), operating_hours = COALESCE(operating_hours, ?),
+          layout_description = COALESCE(layout_description, ?) WHERE id = ?`,
+        [mall.parkingName, mall.totalBays, mall.rate, mall.openingHours, mall.layout, parking[0].id]
       );
     }
   }
@@ -123,6 +129,7 @@ export async function ensureAppTables() {
   await db.execute('ALTER TABLE users ADD COLUMN preferred_max_cost DECIMAL(8,2) NULL').catch(() => {});
   await db.execute('ALTER TABLE users ADD COLUMN preferred_max_distance_km DECIMAL(6,2) NULL').catch(() => {});
   await db.execute('ALTER TABLE users ADD COLUMN prefer_low_crowding TINYINT(1) NOT NULL DEFAULT 0').catch(() => {});
+  await db.execute('ALTER TABLE users ADD COLUMN session_version INT UNSIGNED NOT NULL DEFAULT 0').catch(() => {});
   await db.execute('ALTER TABLE malls ADD COLUMN latitude DECIMAL(10,7) NULL').catch(() => {});
   await db.execute('ALTER TABLE malls ADD COLUMN longitude DECIMAL(10,7) NULL').catch(() => {});
   await db.execute("ALTER TABLE malls ADD COLUMN status ENUM('active', 'inactive') NOT NULL DEFAULT 'active'").catch(() => {});
@@ -171,15 +178,17 @@ function sampleIntensity(name, hour, weekday) {
   return (busyLot ? 4 : 2) + evening + (weekend ? 2 : 0);
 }
 
-export async function ensureHistoricalDemandSamples() {
+export async function ensureHistoricalDemandSamples(env = process.env) {
   const [malls] = await db.execute('SELECT id, name FROM malls');
-  if (!malls.length) return;
-  // Backfill any previously seeded anonymous historical rows as synthetic.
-  await db.execute(
+  if (!malls.length) return { relabelled: 0, seeded: 0 };
+  // Rows seeded before data_source existed are labelled by their exact seeder fingerprint;
+  // genuine signed-out activity stays 'real'.
+  const [relabel] = await db.execute(
     `UPDATE interaction_logs
      SET data_source = 'synthetic'
-     WHERE user_id IS NULL AND data_source = 'real' AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
-  ).catch(() => {});
+     WHERE data_source = 'real' AND ${SEED_FINGERPRINT_SQL}`
+  );
+  if (!isDemoMode(env)) return { relabelled: relabel.affectedRows, seeded: 0 };
   const [[{ evening }]] = await db.execute(
     `SELECT COUNT(*) evening FROM interaction_logs
      WHERE data_source = 'synthetic' AND HOUR(created_at) IN (19, 21)
@@ -189,7 +198,7 @@ export async function ensureHistoricalDemandSamples() {
     `SELECT COUNT(DISTINCT mall_id) covered FROM interaction_logs
      WHERE data_source = 'synthetic' AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
   );
-  if (Number(evening) >= 80 && Number(covered) >= malls.length) return;
+  if (Number(evening) >= 80 && Number(covered) >= malls.length) return { relabelled: relabel.affectedRows, seeded: 0 };
   await db.execute(
     `DELETE FROM interaction_logs WHERE data_source = 'synthetic' AND created_at < DATE_SUB(NOW(), INTERVAL 2 DAY)`
   );
@@ -216,4 +225,5 @@ export async function ensureHistoricalDemandSamples() {
       chunk.flat()
     );
   }
+  return { relabelled: relabel.affectedRows, seeded: rows.length };
 }

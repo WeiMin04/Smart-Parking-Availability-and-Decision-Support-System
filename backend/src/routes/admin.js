@@ -392,7 +392,7 @@ router.post('/malls', async (req, res, next) => {
     const { name, address, city, openingHours, description, latitude, longitude, status } = parsed.value;
     const [result] = await db.execute(
       'INSERT INTO malls (name, address, city, opening_hours, description, latitude, longitude, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [name, address, city, openingHours, description, latitude ?? null, longitude ?? null, status || 'active']
+      [name, address, city, openingHours ?? null, description ?? null, latitude ?? null, longitude ?? null, status || 'active']
     );
     const [rows] = await db.execute(`SELECT ${MALL_FIELDS} FROM malls WHERE id = ?`, [result.insertId]);
     res.status(201).json({
@@ -459,7 +459,7 @@ router.post('/parking', async (req, res, next) => {
     const status = parsed.value.status || 'active';
     const [result] = await db.execute(
       'INSERT INTO parking_facilities (mall_id, name, total_bays, rate_description, operating_hours, layout_description, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [mallId, name, totalBays ?? null, rateDescription, operatingHours, layoutDescription, status]
+      [mallId, name, totalBays ?? null, rateDescription ?? null, operatingHours ?? null, layoutDescription ?? null, status]
     );
     const [rows] = await db.execute(
       `SELECT ${PARKING_JOIN_FIELDS} FROM parking_facilities p JOIN malls m ON m.id = p.mall_id WHERE p.id = ?`,
