@@ -2278,7 +2278,10 @@ function App() {
           setCompareIds((current) => current.filter((item) => item !== id));
           setCompareItems((current) => current.filter((item) => item.id !== id));
         }}
-        onClose={() => setCompareOpen(false)}
+        onClose={() => {
+          setCompareOpen(false);
+          window.setTimeout(() => document.querySelector<HTMLButtonElement>('.compare-tray-actions button.secondary-action')?.focus(), 0);
+        }}
       />
     )}
     {preferencesOpen && (

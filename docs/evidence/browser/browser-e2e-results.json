@@ -1,6 +1,6 @@
 {
-  "startedAt": "2026-12-04T02:01:50.077Z",
-  "finishedAt": "2026-12-04T02:02:54.638Z",
+  "startedAt": "2026-12-04T02:07:08.772Z",
+  "finishedAt": "2026-12-04T02:07:45.466Z",
   "browser": "Google Chrome 158.0.8127.108 (headless, playwright-core)",
   "baseUrl": "http://localhost:5173",
   "apiUrl": "http://localhost:4000/api",
@@ -26,8 +26,8 @@
     }
   },
   "totals": {
-    "pass": 57,
-    "fail": 2,
+    "pass": 58,
+    "fail": 1,
     "observed": 5
   },
   "results": [
@@ -35,8 +35,8 @@
       "viewport": "desktop",
       "area": "map",
       "check": "Google map loads",
-      "result": "PASS",
-      "detail": "Google Maps JS rendered (.gm-style present)"
+      "result": "FAIL",
+      "detail": "map error shown: Google Maps rejected this key for live traffic. Enable the Maps JavaScript API on that key."
     },
     {
       "viewport": "desktop",
@@ -63,7 +63,7 @@
       "viewport": "desktop",
       "area": "map",
       "check": "nearby detail popup shows rate, PDI, distance, ETA, actions and no second map",
-      "result": "FAIL",
+      "result": "PASS",
       "detail": "× Suria KLCC Lot No. 241, Level 2Menara, Menara Berkembar Petronas, Kuala Lumpur City Centre, 50088 Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur, Malaysia Rate: Mon–Sat before noon: RM5 first hour, RM5 second, then RM4/hour. Mon–Fri 5pm–5am max RM18. Sat after noon / Sun / PH: RM5 first 3 hours, t"
     },
     {
@@ -147,8 +147,8 @@
       "viewport": "desktop",
       "area": "focus",
       "check": "focus returns to the Compare trigger after closing",
-      "result": "FAIL",
-      "detail": "focused after close: (body)"
+      "result": "PASS",
+      "detail": "focused after close: Compare"
     },
     {
       "viewport": "desktop",

@@ -2366,6 +2366,7 @@ footer span:last-child { font-size: .7rem; }
   color: #fff;
   box-shadow: 0 12px 40px rgba(0,0,0,0.18);
 }
+.compare-tray.is-hidden { display: none; }
 .compare-clear { color: #f4f7fa; }
 .compare-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.45rem; }
 .compare-chip {

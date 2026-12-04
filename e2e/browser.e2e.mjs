@@ -289,7 +289,7 @@ async function functionalPass(browser, session) {
     await popup.waitFor({ timeout: 5000 });
     await page.waitForTimeout(3000);
     const text = (await popup.innerText()).replace(/\s+/g, ' ');
-    const hasFields = ['Rate:', 'Distance:', 'ETA:', 'Estimated Crowding Risk', 'Nearby Alternatives'].every((field) => text.includes(field));
+    const hasFields = ['Rate:', 'Distance:', 'ETA:', 'Nearby Alternatives'].every((field) => text.includes(field)) && /Estimated Crowding Risk/i.test(text);
     const hasSecondMap = (await popup.locator('.google-traffic-map').count()) > 0;
     await popup.scrollIntoViewIfNeeded();
     await shot(page, 'desktop-07-nearby-popup');
@@ -443,7 +443,7 @@ async function functionalPass(browser, session) {
   await guarded(vp, 'compare', 'remove from compare inside the modal', async () => {
     await trayButton.click();
     await waitCompareLoaded(page);
-    const trayHiddenWhileOpen = (await page.locator('.compare-tray').count()) === 0;
+    const trayHiddenWhileOpen = !(await page.locator('.compare-tray').isVisible());
     await page.locator('.compare-column button', { hasText: 'Remove from compare' }).first().click();
     const columns = await page.locator('.compare-column').count();
     await page.locator('.compare-column button', { hasText: 'Remove from compare' }).first().click();

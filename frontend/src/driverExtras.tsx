@@ -320,9 +320,9 @@ export function CompareTray({
   onClear: () => void;
   onRemove: (id: number) => void;
 }) {
-  if (!ids.length || hidden) return null;
+  if (!ids.length) return null;
   return (
-    <div className="compare-tray" role="region" aria-label="Comparison shortlist">
+    <div className={`compare-tray ${hidden ? 'is-hidden' : ''}`} role="region" aria-label="Comparison shortlist" aria-hidden={hidden || undefined}>
       <div>
         <strong>Compare ({ids.length}/3)</strong>
         <div className="compare-chips">
