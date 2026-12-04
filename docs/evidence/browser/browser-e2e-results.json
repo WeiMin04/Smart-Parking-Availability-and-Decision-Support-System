@@ -1,6 +1,6 @@
 {
-  "startedAt": "2026-12-04T01:30:57.467Z",
-  "finishedAt": "2026-12-04T01:32:04.005Z",
+  "startedAt": "2026-12-04T02:01:50.077Z",
+  "finishedAt": "2026-12-04T02:02:54.638Z",
   "browser": "Google Chrome 158.0.8127.108 (headless, playwright-core)",
   "baseUrl": "http://localhost:5173",
   "apiUrl": "http://localhost:4000/api",
@@ -27,8 +27,8 @@
   },
   "totals": {
     "pass": 57,
-    "fail": 0,
-    "observed": 6
+    "fail": 2,
+    "observed": 5
   },
   "results": [
     {
@@ -57,13 +57,13 @@
       "area": "see-more",
       "check": "nearby list See more / Show less",
       "result": "PASS",
-      "detail": "\"See more (10 more)\" 3→13 (aria-expanded=true), \"Show less\" →3"
+      "detail": "\"See More (10 more)\" 3→13 (aria-expanded=true), \"Show Less\" →3"
     },
     {
       "viewport": "desktop",
       "area": "map",
-      "check": "nearby detail popup shows rate, PDI, distance, ETA fields",
-      "result": "PASS",
+      "check": "nearby detail popup shows rate, PDI, distance, ETA, actions and no second map",
+      "result": "FAIL",
       "detail": "× Suria KLCC Lot No. 241, Level 2Menara, Menara Berkembar Petronas, Kuala Lumpur City Centre, 50088 Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur, Malaysia Rate: Mon–Sat before noon: RM5 first hour, RM5 second, then RM4/hour. Mon–Fri 5pm–5am max RM18. Sat after noon / Sun / PH: RM5 first 3 hours, t"
     },
     {
@@ -72,6 +72,20 @@
       "check": "nearby popup closes",
       "result": "PASS",
       "detail": ""
+    },
+    {
+      "viewport": "desktop",
+      "area": "preferences",
+      "check": "preferences modal saves via PATCH /auth/profile and updates summary",
+      "result": "PASS",
+      "detail": "PREFERENCES Your Parking Preferences Manage Preferences MAX PARKING COST RM 15.00 MAX TRAVEL DISTANCE Not set CROWDING PREFERENCE No preference USUAL CAR PARK Not set"
+    },
+    {
+      "viewport": "desktop",
+      "area": "recommendations",
+      "check": "Your Favourites section visible on dashboard",
+      "result": "PASS",
+      "detail": "SAVED BY YOU Your Favourites Quick access to the car parks you have saved. You haven't saved any car parks yet. Explore nearby parking and a"
     },
     {
       "viewport": "desktop",
@@ -92,7 +106,7 @@
       "area": "states",
       "check": "empty search result",
       "result": "PASS",
-      "detail": "No car parks match “KLGCC Mall”. Try KLCC, Pavilion, Mid Valley, or Pyramid."
+      "detail": "No car parks match “zzqx no such mall”. Try KLCC, Pavilion, Mid Valley, or Pyramid."
     },
     {
       "viewport": "desktop",
@@ -133,8 +147,8 @@
       "viewport": "desktop",
       "area": "focus",
       "check": "focus returns to the Compare trigger after closing",
-      "result": "PASS",
-      "detail": "focused after close: Compare"
+      "result": "FAIL",
+      "detail": "focused after close: (body)"
     },
     {
       "viewport": "desktop",
@@ -174,16 +188,9 @@
     {
       "viewport": "desktop",
       "area": "compare",
-      "check": "remove from compare inside the modal",
+      "check": "remove from compare inside the modal (tray hidden while open)",
       "result": "PASS",
-      "detail": "2 columns; Compare (2/3)"
-    },
-    {
-      "viewport": "desktop",
-      "area": "compare",
-      "check": "removing down to one car park inside the open modal",
-      "result": "OBSERVED",
-      "detail": "1 column left in the open modal; tray Compare disabled=true"
+      "detail": "trayHidden=true; 3→2→1; after close: Compare (1/3) disabled=true"
     },
     {
       "viewport": "desktop",
@@ -225,14 +232,14 @@
       "area": "keyboard",
       "check": "first 14 Tab stops reach interactive controls",
       "result": "PASS",
-      "detail": "Parkwise → Explore → Saved → Trips → Alerts → User Guide → Notifications, 3 unread → ED, account menu for E2E driver → Find a car park → mall-search → Search → Suria KLCC → Pavilion → Mid Valley"
+      "detail": "Parkwise → Explore → Nearby Parking → Popular Parking → Your Favourites → Trips → Alerts → Notifications, 3 unread → User Guide → ED, account menu for E2E driver → mall-search → Search → Suria KLCC → Pavilion"
     },
     {
       "viewport": "desktop",
       "area": "keyboard",
       "check": "every Tab stop shows a visible focus indicator",
       "result": "PASS",
-      "detail": "outline: 13, wrapper :focus-within border: 1"
+      "detail": "outline: 14"
     },
     {
       "viewport": "desktop",
@@ -258,9 +265,9 @@
     {
       "viewport": "desktop",
       "area": "keyboard",
-      "check": "focus returns to \"View parking info\" after closing",
+      "check": "focus returns to \"View Details\" after closing",
       "result": "PASS",
-      "detail": "focused after close: View parking info"
+      "detail": "focused after close: View Details"
     },
     {
       "viewport": "desktop",
@@ -351,7 +358,7 @@
       "area": "states",
       "check": "error state when the backend is unreachable",
       "result": "PASS",
-      "detail": "Cannot reach the server. | Search a place such as Suria KLCC, or click a mall icon on the map. Nearby parking from Google will be listed here. | Cannot reach the server. Crowding risk is not shown rather than guessed — try again shortly."
+      "detail": "Cannot reach the server. | Search a place such as Suria KLCC, or click a mall icon on the map. Nearby parking options will appear here. | You haven't saved any car parks yet. Explore nearby parking and add your preferred locations. | Cannot reach the server. Crowding risk is not shown rather than guessed — try again shortly."
     },
     {
       "viewport": "desktop",
@@ -379,7 +386,7 @@
       "area": "layout",
       "check": "comparison modal fits the viewport",
       "result": "PASS",
-      "detail": "panel 430–1010px of 1440px; columns side by side"
+      "detail": "panel 190–1250px of 1440px; columns side by side"
     },
     {
       "viewport": "desktop",
@@ -407,7 +414,7 @@
       "area": "layout",
       "check": "comparison modal fits the viewport",
       "result": "PASS",
-      "detail": "panel 120–700px of 820px; columns side by side"
+      "detail": "panel 24–796px of 820px; columns side by side"
     },
     {
       "viewport": "tablet",
@@ -476,6 +483,8 @@
   "screenshots": [
     "docs/evidence/browser/desktop-06-map-nearby.png",
     "docs/evidence/browser/desktop-07-nearby-popup.png",
+    "docs/evidence/browser/ui-redesign/desktop-map-nearby.png",
+    "docs/evidence/browser/ui-redesign/desktop-recommendations.png",
     "docs/evidence/browser/desktop-08-empty-search.png",
     "docs/evidence/browser/desktop-09-compare-three.png",
     "docs/evidence/browser/desktop-10-compare-error.png",
@@ -484,9 +493,11 @@
     "docs/evidence/browser/desktop-14-geolocation-granted.png",
     "docs/evidence/browser/desktop-12-backend-unreachable.png",
     "docs/evidence/browser/desktop-01-home.png",
+    "docs/evidence/browser/ui-redesign/desktop-dashboard.png",
     "docs/evidence/browser/desktop-02-directory.png",
     "docs/evidence/browser/desktop-03-map.png",
     "docs/evidence/browser/desktop-04-compare.png",
+    "docs/evidence/browser/ui-redesign/desktop-comparison.png",
     "docs/evidence/browser/desktop-05-user-guide.png",
     "docs/evidence/browser/tablet-01-home.png",
     "docs/evidence/browser/tablet-02-directory.png",
@@ -494,9 +505,11 @@
     "docs/evidence/browser/tablet-04-compare.png",
     "docs/evidence/browser/tablet-05-user-guide.png",
     "docs/evidence/browser/mobile-01-home.png",
+    "docs/evidence/browser/ui-redesign/mobile-dashboard.png",
     "docs/evidence/browser/mobile-02-directory.png",
     "docs/evidence/browser/mobile-03-map.png",
     "docs/evidence/browser/mobile-04-compare.png",
+    "docs/evidence/browser/ui-redesign/mobile-comparison.png",
     "docs/evidence/browser/mobile-05-user-guide.png",
     "docs/evidence/browser/small-phone-01-home.png",
     "docs/evidence/browser/small-phone-02-directory.png",
