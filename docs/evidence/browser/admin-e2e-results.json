@@ -1,6 +1,6 @@
 {
-  "startedAt": "2026-12-04T01:32:05.321Z",
-  "finishedAt": "2026-12-04T01:32:17.136Z",
+  "startedAt": "2026-12-04T02:33:56.923Z",
+  "finishedAt": "2026-12-04T02:34:08.400Z",
   "browser": "Google Chrome 158.0.8127.108 (headless, playwright-core)",
   "baseUrl": "http://localhost:5173",
   "apiUrl": "http://localhost:4000/api",
@@ -15,13 +15,13 @@
       "area": "admin",
       "check": "administrator signs in through the UI and lands on the console",
       "result": "PASS",
-      "detail": "What is happening in the decision-support system?"
+      "detail": "System Overview"
     },
     {
       "area": "admin",
       "check": "Dashboard page renders without errors",
       "result": "PASS",
-      "detail": "What is happening in the decision-support system?"
+      "detail": "System Overview"
     },
     {
       "area": "a11y",
@@ -33,7 +33,7 @@
       "area": "admin",
       "check": "Demand page renders without errors",
       "result": "PASS",
-      "detail": "The same 1-hour method drivers see"
+      "detail": "Crowding-Risk Analytics"
     },
     {
       "area": "a11y",
@@ -45,7 +45,7 @@
       "area": "admin",
       "check": "Interactions page renders without errors",
       "result": "PASS",
-      "detail": "Proof that behaviour logs are used"
+      "detail": "Driver Interaction Logs"
     },
     {
       "area": "a11y",
@@ -57,7 +57,7 @@
       "area": "admin",
       "check": "Trips page renders without errors",
       "result": "PASS",
-      "detail": "Intention quality, not occupancy"
+      "detail": "Trip Intent & Funnel"
     },
     {
       "area": "a11y",
@@ -69,7 +69,7 @@
       "area": "admin",
       "check": "Malls page renders without errors",
       "result": "PASS",
-      "detail": "Klang Valley lots, not occupancy"
+      "detail": "Car Park Directory"
     },
     {
       "area": "a11y",
@@ -81,7 +81,7 @@
       "area": "admin",
       "check": "Parking page renders without errors",
       "result": "PASS",
-      "detail": "Static facility information"
+      "detail": "Parking Facilities"
     },
     {
       "area": "a11y",
@@ -93,7 +93,7 @@
       "area": "admin",
       "check": "Rates page renders without errors",
       "result": "PASS",
-      "detail": "Tariffs, sources and review status"
+      "detail": "Parking Rates & Verification"
     },
     {
       "area": "a11y",
@@ -105,7 +105,7 @@
       "area": "admin",
       "check": "Events page renders without errors",
       "result": "PASS",
-      "detail": "Today and upcoming demand context"
+      "detail": "Upcoming Mall Events"
     },
     {
       "area": "a11y",
@@ -117,7 +117,7 @@
       "area": "admin",
       "check": "Users page renders without errors",
       "result": "PASS",
-      "detail": "Accounts, roles, and activity"
+      "detail": "User Accounts & Roles"
     },
     {
       "area": "a11y",
@@ -129,7 +129,7 @@
       "area": "admin",
       "check": "Profile page renders without errors",
       "result": "PASS",
-      "detail": "Name and password"
+      "detail": "Administrator Profile"
     },
     {
       "area": "a11y",
@@ -159,7 +159,7 @@
       "area": "rates",
       "check": "a valid progressive rate is saved and listed as Manually curated",
       "result": "PASS",
-      "detail": "IPC Shopping Centre Parking IPC car park RM3 first 2 hours, then RM1/hour 2 step(s) all days Manually curated Parkwise curated operator notes — yes Edit Deactivate"
+      "detail": "IOI Mall Puchong Parking IOI Mall Puchong car park RM3 first 2 hours, then RM1/hour 2 step(s) all days Manually curated Parkwise curated operator notes — yes Edit Deactivate"
     },
     {
       "area": "rates",
@@ -171,7 +171,7 @@
       "area": "rates",
       "check": "deactivating a rate keeps it listed as inactive",
       "result": "PASS",
-      "detail": "IPC Shopping Centre Parking IPC car park RM3 first 2 hours, then RM1/hour 2 step(s) all days Operator confirmed E2E operator letter ref 001 2026-12-01 no Edit"
+      "detail": "IOI Mall Puchong Parking IOI Mall Puchong car park RM3 first 2 hours, then RM1/hour 2 step(s) all days Operator confirmed E2E operator letter ref 001 2026-12-01"
     },
     {
       "area": "authz",
@@ -223,7 +223,7 @@
     {
       "page": "admin/Trips",
       "violations": [],
-      "incomplete": 2
+      "incomplete": 3
     },
     {
       "page": "admin/Malls",

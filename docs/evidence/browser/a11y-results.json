@@ -1,6 +1,6 @@
 {
-  "startedAt": "2026-12-04T01:32:17.634Z",
-  "finishedAt": "2026-12-04T01:32:58.108Z",
+  "startedAt": "2026-12-04T02:37:51.586Z",
+  "finishedAt": "2026-12-04T02:38:32.015Z",
   "browser": "Google Chrome 158.0.8127.108 (headless, playwright-core)",
   "database": "parkwise_e2e",
   "standard": "axe-core rules tagged wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa",
@@ -79,7 +79,7 @@
       "target": "trip-conflict dialog",
       "check": "axe WCAG 2.x A/AA",
       "result": "PASS",
-      "detail": "0 violations (0 need manual review)"
+      "detail": "0 violations (1 need manual review)"
     },
     {
       "viewport": "desktop",
@@ -163,7 +163,7 @@
       "target": "mall detail dialog",
       "check": "axe WCAG 2.x A/AA",
       "result": "PASS",
-      "detail": "0 violations (0 need manual review)"
+      "detail": "0 violations (1 need manual review)"
     },
     {
       "viewport": "mobile",
@@ -259,7 +259,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 39
+          "nodes": 47
         }
       ]
     },
@@ -281,7 +281,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 5
+          "nodes": 3
         }
       ]
     },
@@ -311,7 +311,12 @@
       "viewport": "desktop",
       "target": "trip-conflict dialog",
       "violations": [],
-      "incomplete": []
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 3
+        }
+      ]
     },
     {
       "viewport": "desktop",
@@ -320,7 +325,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 47
+          "nodes": 55
         }
       ]
     },
@@ -331,7 +336,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 10
+          "nodes": 12
         }
       ]
     },
@@ -342,7 +347,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 10
+          "nodes": 13
         }
       ]
     },
@@ -353,7 +358,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 10
+          "nodes": 12
         }
       ]
     },
@@ -364,7 +369,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 10
+          "nodes": 12
         }
       ]
     },
@@ -375,7 +380,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 13
+          "nodes": 14
         }
       ]
     },
@@ -404,7 +409,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 35
+          "nodes": 46
         }
       ]
     },
@@ -423,7 +428,12 @@
       "viewport": "mobile",
       "target": "mall detail dialog",
       "violations": [],
-      "incomplete": []
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 3
+        }
+      ]
     },
     {
       "viewport": "mobile",
@@ -460,7 +470,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 43
+          "nodes": 54
         }
       ]
     },
@@ -471,7 +481,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 6
+          "nodes": 11
         }
       ]
     },
@@ -482,7 +492,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 7
+          "nodes": 12
         }
       ]
     },
@@ -493,7 +503,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 7
+          "nodes": 11
         }
       ]
     },
@@ -504,7 +514,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 7
+          "nodes": 11
         }
       ]
     }

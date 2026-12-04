@@ -2333,7 +2333,7 @@ footer span:last-child { font-size: .7rem; }
   font-style: normal;
   font-size: .76rem;
   font-weight: 700;
-  color: var(--copper-text);
+  color: var(--ink);
 }
 .update-summary {
   color: var(--ink-soft);
@@ -2410,6 +2410,48 @@ footer span:last-child { font-size: .7rem; }
 .compare-column p { margin: 6px 0; font-size: .84rem; line-height: 1.4; overflow-wrap: anywhere; }
 
 /* Crowding Prominent in Mall Details */
+.detail-panel.compact-detail-panel {
+  width: min(600px, 100%);
+  padding: 24px 26px 22px;
+}
+.detail-panel.compact-detail-panel h2 {
+  margin: 10px 0 4px;
+  font-size: 1.55rem;
+}
+.detail-top-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-right: 36px;
+}
+.detail-top-badges .usual-inline { margin: 0; }
+.event-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: .7rem;
+  font-style: normal;
+  font-weight: 700;
+  color: #6a3a12;
+  background: #fff1d8;
+  border: 1px solid #f0d09a;
+}
+.detail-rate-compact {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+}
+.detail-rate-summary {
+  margin: 0;
+  font-size: .84rem;
+  line-height: 1.4;
+  color: var(--ink);
+}
 .crowding-prominent {
   border: 2px solid rgba(20,28,36,0.12);
   border-radius: 1rem;
@@ -2419,9 +2461,52 @@ footer span:last-child { font-size: .7rem; }
   display: grid;
   gap: 0.65rem;
 }
+.crowding-prominent.compact-crowding-box {
+  margin: 12px 0;
+  padding: 12px 14px;
+  gap: 8px;
+}
 .crowding-prominent .crowding-block {
   margin: 0;
   background: #fff;
+}
+.detail-decision-line {
+  margin: 0;
+  font-size: .84rem;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.detail-alt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+  font-size: .8rem;
+  color: var(--ink-soft);
+}
+.detail-alt-row .text-link {
+  flex-shrink: 0;
+  font-size: .8rem;
+}
+.detail-actions.compact-detail-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.detail-actions.compact-detail-actions .navigate-button,
+.detail-actions.compact-detail-actions .secondary-action,
+.detail-actions.compact-detail-actions .dialog-save {
+  margin: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: .82rem;
+  width: 100%;
 }
 
 /* User Guide 8 Sections */

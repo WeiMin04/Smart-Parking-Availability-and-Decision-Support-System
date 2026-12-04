@@ -2085,158 +2085,90 @@ function App() {
     {pageLoading && <PageLoader destination={pendingView} />}
     {selected && (
       <ModalFrame labelledBy="mall-dialog-title" onClose={() => { setSelected(null); setShowMoreDetails(false); setShowAlternatives(false); setTripFeedback(null); }}>
-        <div className="detail-panel">
+        <div className="detail-panel compact-detail-panel">
           <button className="dialog-close" onClick={() => { setSelected(null); setShowMoreDetails(false); setShowAlternatives(false); setTripFeedback(null); }} aria-label="Close details">{icon('close', 20)}</button>
-          <span className={demandClass(selected.demand.level)}><i/> {selected.demand.label}</span>
-          {selected.id === pinnedUsualId && <em className="usual-inline">Your usual car park</em>}
-          {selected.highRiskFavourite && <em className="usual-inline">Favourite · high crowding risk</em>}
+          <div className="detail-top-badges">
+            <span className={demandClass(selected.demand.level)}><i/> {selected.demand.label}</span>
+            {selected.id === pinnedUsualId && <em className="usual-inline">Your usual</em>}
+            {selected.highRiskFavourite && <em className="usual-inline">Favourite · high risk</em>}
+            {selected.todayEvent && <em className="event-inline">{icon('spark', 13)} Event today: {selected.todayEvent}</em>}
+          </div>
           <h2 id="mall-dialog-title">{selected.name}</h2>
-          <p className="detail-address">{icon('pin', 17)} {selected.address}, {selected.city}{selected.opening_hours ? ` · ${selected.opening_hours}` : ''}</p>
-          {parkingRate(selected) && <RateBlock rate={parkingRate(selected)} className="detail-rate" />}
-          <RateProvenance rate={selected.structuredRate} />
-          {selected.todayEvent && (
-            <div className="event-banner">
-              <p>{icon('spark', 16)} <b>{selected.todayEvent}</b> — possible tighter parking (estimate).</p>
-              {selected.todayEventDetail?.description && <p>{selected.todayEventDetail.description}</p>}
+          <p className="detail-address">{icon('pin', 16)} {selected.address}, {selected.city}{selected.opening_hours ? ` · ${selected.opening_hours}` : ''}</p>
+
+          <div className="detail-rate-compact">
+            <p className="detail-rate-summary">
+              <b>Rate:</b> {selected.structuredRate?.summary || parkingRate(selected) || 'Rate unavailable'}
+            </p>
+            <p className="rate-footnote">
+              {selected.structuredRate
+                ? (selected.structuredRate.available
+                  ? [
+                      selected.structuredRate.sourceName ? `Source: ${selected.structuredRate.sourceName}` : null,
+                      selected.structuredRate.lastVerifiedAt ? `Verified ${selected.structuredRate.lastVerifiedAt}` : null,
+                      selected.structuredRate.freshnessLabel || null
+                    ].filter(Boolean).join(' · ') || 'Rate provenance not available'
+                  : (selected.structuredRate.freshnessLabel || 'Rate not verified'))
+                : 'Rate provenance not available'}
+            </p>
+          </div>
+
+          <div className="crowding-prominent compact-crowding-box">
+            <EstimatedCrowdingBlock compact demand={selected.demand} />
+            {selected.demand.decision && (
+              <p className="detail-decision-line">
+                <b>Leave-home decision — {selected.demand.decision.label}:</b> {selected.demand.decision.text}
+              </p>
+            )}
+            {selected.demand.isDemo && (
+              <p className="demo-label">Demonstration data: includes synthetic sample activity, not actual driver activity.</p>
+            )}
+            <p className="rate-footnote">Estimated from recent recorded activity — not live occupancy or vacant bay counts.</p>
+          </div>
+
+          {selected.alternatives?.[0] && (
+            <div className="detail-alt-row">
+              <span>
+                <b>Nearby alternative:</b> {selected.alternatives[0].name}
+                {selected.alternatives[0].distanceKm != null ? ` (${selected.alternatives[0].distanceKm} km)` : ''}
+                {' · '}
+                {selected.alternatives[0].demand?.label || 'Crowding risk'}
+              </span>
+              <button type="button" className="text-link" onClick={() => openMall(selected.alternatives![0].id)}>
+                View Details
+              </button>
             </div>
           )}
-          <LeaveDecisionCard
-            demand={selected.demand}
-            recommendation={selected.recommendation || demandCopy[selected.demand.level]}
-            alternative={selected.alternatives?.[0] || null}
-            onOpenAlternative={openMall}
-          />
-          <div className="crowding-prominent">
-            <EstimatedCrowdingBlock demand={selected.demand} />
-            {selected.demand.isDemo && <p className="demo-label">Demonstration data: includes synthetic sample activity, not actual driver activity.</p>}
-            <p className="rate-footnote">Behaviour-derived estimate based on recent recorded parking-related activity — not a vacant bay count. Actual occupancy data is unavailable. Google road traffic is separate.</p>
-            <button
-              type="button"
-              className="secondary-action"
-              onClick={() => setShowAlternatives(open => !open)}
-              aria-expanded={showAlternatives}
-            >
-              Nearby Alternatives
-            </button>
-          </div>
-          {showAlternatives && (
-            <AlternativeList
-              alternatives={selected.alternatives || []}
-              compareIds={compareIds}
-              onOpen={openMall}
-              onCompare={toggleCompare}
-            />
-          )}
-          <VisitingTimeBlock visitingTime={selected.visitingTime} />
-          <div className="lot-map">
-            <GoogleTrafficMap latitude={Number(selected.latitude) || 3.139} longitude={Number(selected.longitude) || 101.6869} zoom={16} showMarker={Number.isFinite(Number(selected.latitude)) && Number.isFinite(Number(selected.longitude))} title={`Map of ${selected.name}`} />
-            <div className="lot-map-actions">
-              <button type="button" className="secondary-action" onClick={() => openMaps(mapsPlaceUrl(selected))}>Open in Google Maps</button>
-              <button type="button" className="navigate-button" onClick={() => openMaps(mapsDirectionsUrl(selected))}>Navigate there {icon('arrow', 18)}</button>
-            </div>
-          </div>
-          <div className="detail-actions">
-            <button type="button" className={`save-button dialog-save ${savedIds.includes(selected.id) ? 'saved' : ''}`} onClick={() => toggleSaved(selected.id)}>
-              {icon('bookmark', 18)} {savedIds.includes(selected.id) ? 'Saved favourite' : 'Save as favourite'}
-            </button>
-            <button type="button" className="dialog-save" onClick={() => toggleCompare(selected)}>
-              {icon('compare', 18)} {compareIds.includes(selected.id) ? 'Remove from compare' : 'Compare'}
-            </button>
+
+          <div className="detail-actions compact-detail-actions">
             {(!activeTrip || Number(activeTrip.mallId) !== selected.id) && (
-              <button className="navigate-button" onClick={() => planTrip(selected.id)}>Plan this trip {icon('arrow', 18)}</button>
+              <button type="button" className="navigate-button" onClick={() => planTrip(selected.id)}>Plan this trip {icon('arrow', 16)}</button>
             )}
             {activeTrip && Number(activeTrip.mallId) === selected.id && activeTrip.status === 'PLANNING' && (
               <>
-                <p className="trip-status-note">{icon('check', 16)} Planned for this trip</p>
-                <button className="navigate-button" onClick={() => navigateTrip(activeTrip)}>Start navigation {icon('arrow', 18)}</button>
+                <button type="button" className="navigate-button" onClick={() => navigateTrip(activeTrip)}>Start navigation {icon('arrow', 16)}</button>
                 <button type="button" className="dialog-save" onClick={() => cancelTrip(activeTrip)}>Cancel trip</button>
               </>
             )}
             {activeTrip && Number(activeTrip.mallId) === selected.id && activeTrip.status === 'NAVIGATING' && (
               <>
-                <p className="trip-status-note">{icon('check', 16)} Navigation started</p>
-                <button className="navigate-button" onClick={() => arriveTrip(activeTrip)}>I've arrived {icon('check', 18)}</button>
+                <button type="button" className="navigate-button" onClick={() => arriveTrip(activeTrip)}>I&apos;ve arrived {icon('check', 16)}</button>
                 <button type="button" className="dialog-save" onClick={() => cancelTrip(activeTrip)}>Cancel trip</button>
               </>
             )}
             {activeTrip && Number(activeTrip.mallId) === selected.id && activeTrip.status === 'ARRIVED' && (
               <p className="trip-status-note">{icon('check', 16)} Arrival confirmed{activeTrip.arrivedAt ? ` at ${formatTime(activeTrip.arrivedAt)}` : ''}.</p>
             )}
+            <button type="button" className="secondary-action" onClick={() => openMaps(mapsDirectionsUrl(selected))}>
+              Navigate
+            </button>
+            <button type="button" className={`save-button dialog-save ${savedIds.includes(selected.id) ? 'saved' : ''}`} onClick={() => toggleSaved(selected.id)}>
+              {icon('bookmark', 16)} {savedIds.includes(selected.id) ? 'Saved' : 'Save favourite'}
+            </button>
+            <button type="button" className="dialog-save" onClick={() => toggleCompare(selected)}>
+              {icon('compare', 16)} {compareIds.includes(selected.id) ? 'In compare' : 'Compare'}
+            </button>
           </div>
-          {tripFeedback && Number(tripFeedback.mallId) === Number(selected.id) && (
-            <TripFeedbackCard
-              stage={tripFeedback.stage}
-              onHelpful={() => {
-                setTripFeedback(null);
-                setNotice(tripFeedback.stage === 'arrived'
-                  ? 'Thanks — marked as helpful for your feedback notes.'
-                  : 'Thanks — glad the leave-home advice helped.');
-              }}
-              onNotHelpful={() => {
-                setTripFeedback(null);
-                setNotice(tripFeedback.stage === 'arrived'
-                  ? 'Thanks — leave a short situation note below so other drivers get a clearer picture.'
-                  : 'Thanks — try another nearby lot from the decision card, or leave a situation note below.');
-                window.setTimeout(() => {
-                  document.querySelector<HTMLElement>('.detail-situation-block')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                }, 50);
-              }}
-            />
-          )}
-          <div className="detail-situation-block">
-            {selected.situationNotes?.length ? (
-              <div className="situation-list">
-                <h3>Drivers nearby</h3>
-                {selected.situationNotes.slice(0, 3).map(note => (
-                  <p className="situation-note" key={note.id}>{note.label} · {minutesAgoLabel(note)}</p>
-                ))}
-                <p className="rate-footnote">Community notes only. They do not change crowding risk.</p>
-              </div>
-            ) : null}
-            <SituationReportForm
-              mallId={selected.id}
-              token={token}
-              onReported={(note, message) => {
-                setSelected(current => current ? { ...current, situationNotes: [note, ...(current.situationNotes || []).filter(item => item.id !== note.id)].slice(0, 3) } : current);
-                setMalls(list => list.map(mall => mall.id === selected.id ? { ...mall, situationNotes: [note, ...(mall.situationNotes || [])].slice(0, 3) } : mall));
-                setNotice(message);
-              }}
-            />
-          </div>
-          <button type="button" className="text-link detail-more-toggle" onClick={() => setShowMoreDetails(open => !open)}>
-            {showMoreDetails ? 'Hide extra details' : 'Show score breakdown and forecast'}
-          </button>
-          {showMoreDetails && (
-            <div className="detail-more">
-              {selected.description && <p className="mall-description">{selected.description}</p>}
-              <HorizonTabs horizon={forecastHorizon} onChange={setForecastHorizon} hasTrip={Boolean(activeTrip && Number(activeTrip.mallId) === selected.id)} />
-              {selected.forecasts?.[forecastHorizon] && (
-                <div className="forecast-card">
-                  <div>
-                    <small>{forecastHorizon === 0 ? 'Typical for this hour' : `Forecast in ${forecastHorizon} hour${forecastHorizon === 1 ? '' : 's'}`}</small>
-                    {hasScore(selected.forecasts[forecastHorizon].score)
-                      ? <strong>{selected.forecasts[forecastHorizon].score}<small>/100</small></strong>
-                      : <strong className="no-estimate">No estimate</strong>}
-                    <DemandMeter score={selected.forecasts[forecastHorizon].score} level={selected.forecasts[forecastHorizon].level} />
-                  </div>
-                  <p>{selected.forecasts[forecastHorizon].label}. {confidenceLabel(selected.forecasts[forecastHorizon].confidence)}.</p>
-                </div>
-              )}
-              <DemandBreakdown demand={selected.demand} />
-              {selected.parking?.map(parking => (
-                <div className="parking-row" key={parking.id}>
-                  <span>{icon('car', 20)}</span>
-                  <div>
-                    <b>{parking.name}</b>
-                    {parking.layout_description && <p className="parking-layout">{parking.layout_description}</p>}
-                    {parking.rate_description && <RateBlock rate={parking.rate_description} className="parking-rate" />}
-                    {parking.total_bays != null && <p>{parking.total_bays.toLocaleString()} bays</p>}
-                  </div>
-                </div>
-              ))}
-              <p className="rate-footnote">Rates follow official operator pages and may change on site.</p>
-            </div>
-          )}
         </div>
       </ModalFrame>
     )}
