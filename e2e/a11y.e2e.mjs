@@ -100,7 +100,6 @@ try {
       const add = page.locator('button[aria-label^="Add "][aria-label$=" to comparison"]');
       await add.nth(0).click();
       await add.nth(0).click();
-      await page.locator('.compare-tray-actions button.secondary-action').click();
       await page.waitForSelector('[aria-labelledby="compare-title"]');
       await page.waitForFunction(() => !document.body.innerText.includes('Loading comparison'));
       await scan(page, name, 'compare dialog', '[aria-labelledby="compare-title"]');

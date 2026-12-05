@@ -464,10 +464,8 @@ export function CompareModal({
                     ? `${item.estimatedCost.formatted} (${item.estimatedCost.basis})`
                     : 'Not available'}
                 </p>
-                {item.estimatedCost?.available && (
-                  <p className="rate-footnote">
-                    {item.estimatedCost.verified ? 'Confirmed rate' : 'Rate not officially verified'} — {item.estimatedCost.disclaimer}
-                  </p>
+                {item.estimatedCost?.available && item.estimatedCost.disclaimer && (
+                  <p className="rate-footnote">{item.estimatedCost.disclaimer}</p>
                 )}
                 {item.estimatedCost && !item.estimatedCost.available && item.estimatedCost.reason && (
                   <p className="rate-footnote">{item.estimatedCost.reason}</p>
@@ -518,7 +516,7 @@ export function UserGuideModal({ onClose }: { onClose: () => void }) {
     },
     {
       title: '5. Comparing Parking Options',
-      body: 'Add up to 3 car parks using Compare, then open Compare Parking Options from the bottom bar. Adjust your intended stay duration to compare estimated costs, rates, crowding risk, distance, ETA, and preference fit.'
+      body: 'Click Compare on up to 3 car parks — selecting a second car park opens Compare Parking Options automatically. Adjust your intended stay duration to compare estimated costs, rates, crowding risk, distance, ETA, and preference fit.'
     },
     {
       title: '6. Managing Favourites',

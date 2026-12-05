@@ -1,6 +1,6 @@
 {
-  "startedAt": "2026-12-04T02:37:51.586Z",
-  "finishedAt": "2026-12-04T02:38:32.015Z",
+  "startedAt": "2026-12-04T07:05:13.754Z",
+  "finishedAt": "2026-12-04T07:05:54.319Z",
   "browser": "Google Chrome 158.0.8127.108 (headless, playwright-core)",
   "database": "parkwise_e2e",
   "standard": "axe-core rules tagged wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa",
@@ -380,7 +380,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 14
+          "nodes": 13
         }
       ]
     },
@@ -409,7 +409,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 46
+          "nodes": 40
         }
       ]
     },
@@ -470,7 +470,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 54
+          "nodes": 48
         }
       ]
     },
@@ -481,7 +481,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 11
+          "nodes": 6
         }
       ]
     },
@@ -492,7 +492,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 12
+          "nodes": 7
         }
       ]
     },
@@ -503,7 +503,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 11
+          "nodes": 7
         }
       ]
     },
@@ -514,7 +514,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "nodes": 11
+          "nodes": 7
         }
       ]
     }

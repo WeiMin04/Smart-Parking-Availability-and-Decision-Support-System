@@ -1497,9 +1497,12 @@ footer span:last-child { font-size: .7rem; }
 .forecast-card p { max-width: 240px; margin: 0; font-size: .8rem; line-height: 1.45; color: var(--ink-soft); }
 .forecast-card .demand-meter { margin: 8px 0 0; }
 .analytics-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
-.analytics-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
-.analytics-table th, .analytics-table td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.analytics-table th { color: var(--muted); font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; }
+.analytics-table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.analytics-table th, .analytics-table td { padding: 10px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.analytics-table th { color: var(--muted); font-size: .7rem; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+.analytics-table td { max-width: 260px; overflow-wrap: break-word; }
+.analytics-table td:last-child { white-space: nowrap; }
+.analytics-table .text-link { display: inline-flex; align-items: center; min-height: 28px; }
 .analytics-table tr:last-child td { border-bottom: 0; }
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -1788,6 +1791,18 @@ footer span:last-child { font-size: .7rem; }
   font: 700 clamp(1.55rem, 2.6vw, 2.15rem)/1.15 var(--font);
   letter-spacing: -.028em;
 }
+.admin-heading .navigate-button {
+  width: auto;
+  margin-top: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.admin-heading .text-link,
+.admin-card-head .text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+}
 .admin-disclaimer, .admin-meta, .admin-empty { color: var(--muted); font-size: .88rem; }
 .admin-kpis {
   display: grid;
@@ -1920,6 +1935,9 @@ footer span:last-child { font-size: .7rem; }
   height: 220px;
   bottom: 34px;
 }
+.hero.hero-signed-in .map-card .pin-one { top: 26px; left: 42px; }
+.hero.hero-signed-in .map-card .car-marker { top: 64px; left: 150px; }
+.hero.hero-signed-in .map-card .pin-two { top: 108px; right: 40px; }
 .planner {
   grid-template-columns: 1fr;
   gap: 14px;
@@ -2351,11 +2369,12 @@ footer span:last-child { font-size: .7rem; }
 
 /* Compare Tray & Modal */
 .compare-tray {
-  position: sticky;
-  bottom: 0.75rem;
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 1rem;
   z-index: 20;
-  margin: 0 auto 1rem;
-  max-width: 920px;
+  width: min(920px, calc(100vw - 2rem));
   display: flex;
   justify-content: space-between;
   gap: 1rem;
@@ -2519,12 +2538,13 @@ footer span:last-child { font-size: .7rem; }
 }
 .visiting-time-card { margin-top: 0.85rem; }
 .visiting-time-card strong { display: block; margin: 0.2rem 0 0.45rem; }
-.user-guide-panel { max-width: min(720px, 94vw); max-height: min(85vh, 900px); overflow: auto; padding: 28px; }
+.user-guide-panel { max-width: min(880px, 94vw); max-height: min(88vh, 900px); overflow: auto; padding: 24px 28px; }
 .user-guide-sections {
   list-style: none;
-  margin: 14px 0;
+  margin: 14px 0 4px;
   padding: 0;
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 .user-guide-section {
@@ -2605,8 +2625,10 @@ textarea:focus-visible {
   .for-you-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
+  .nav-links { display: none; }
   .compare-tray { flex-direction: column; align-items: stretch; }
   .compare-grid { grid-template-columns: 1fr; }
+  .user-guide-sections { grid-template-columns: 1fr; }
   .nearby-popup { left: 1rem; right: 1rem; width: auto; bottom: 1rem; }
   .admin-fieldset-grid { grid-template-columns: 1fr; }
   .preferences-summary { grid-template-columns: 1fr 1fr; }
@@ -2619,8 +2641,16 @@ textarea:focus-visible {
   .guide-label { display: none; }
 }
 @media (max-width: 570px) {
+  .topbar { gap: 8px; }
+  .hero-art .route { display: none; }
   .planner-header { display: flex; }
   .preferences-summary { grid-template-columns: 1fr; }
   .map-choice-actions { grid-template-columns: 1fr; }
   .detail-panel.compare-panel { padding: 24px 16px 18px; }
+}
+.view-button,
+.card-more {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
 }

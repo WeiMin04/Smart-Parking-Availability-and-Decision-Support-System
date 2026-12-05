@@ -1099,22 +1099,11 @@ function App() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    if (prefersReducedMotion()) {
-      setView(nextView);
-      setPageLoading(false);
-      setPendingView(null);
-      window.scrollTo({ top: 0, behavior: 'auto' });
-      return;
-    }
-    setPageLoading(true);
-    setPendingView(nextView);
     if (pageLoadTimer.current) clearTimeout(pageLoadTimer.current);
-    pageLoadTimer.current = setTimeout(() => {
-      setView(nextView);
-      setPageLoading(false);
-      setPendingView(null);
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }, 900);
+    setView(nextView);
+    setPageLoading(false);
+    setPendingView(null);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
   function signOut() {
@@ -1221,26 +1210,34 @@ function App() {
   const personalPick = forYou.recommendations[0];
 
   function toggleCompare(mall: Mall) {
-    setCompareIds((current) => {
-      if (current.includes(mall.id)) return current.filter((id) => id !== mall.id);
-      if (current.length >= 3) {
-        setNotice('You can compare up to 3 car parks.');
-        return current;
-      }
-      setCompareNames((names) => ({ ...names, [mall.id]: mall.name }));
-      return [...current, mall.id];
-    });
+    if (compareIds.includes(mall.id)) {
+      setCompareIds((current) => current.filter((id) => id !== mall.id));
+      return;
+    }
+    if (compareIds.length >= 3) {
+      setNotice('You can compare up to 3 car parks.');
+      return;
+    }
+    const next = [...compareIds, mall.id];
+    setCompareIds(next);
+    setCompareNames((names) => ({ ...names, [mall.id]: mall.name }));
+    if (next.length === 1) {
+      setNotice(`${mall.name} added to compare. Click Compare on one more car park to view side-by-side.`);
+    } else {
+      void openCompare(undefined, next);
+    }
   }
 
-  async function openCompare(durationOverride?: number) {
-    if (compareIds.length < 2) return setNotice('Select at least 2 car parks to compare.');
+  async function openCompare(durationOverride?: number, idsOverride?: number[]) {
+    const targetIds = idsOverride ?? compareIds;
+    if (targetIds.length < 2) return setNotice('Select at least 2 car parks to compare.');
     const duration = durationOverride ?? compareDuration;
     setCompareOpen(true);
     setCompareLoading(true);
     setCompareError('');
     try {
       const params = new URLSearchParams({
-        mallIds: compareIds.join(','),
+        mallIds: targetIds.join(','),
         durationMinutes: String(duration)
       });
       if (userOrigin) {
