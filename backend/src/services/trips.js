@@ -52,6 +52,7 @@ export async function logBehaviour(userId, mallId, type, conn = db) {
 }
 
 export async function cancelTripRecord(trip, conn = db) {
+  if (!canTransitionTrip(trip.status, 'CANCELLED')) throw new Error('Invalid cancellation');
   await conn.execute("UPDATE trip_plans SET status = 'CANCELLED', cancelled_at = CURRENT_TIMESTAMP WHERE id = ?", [trip.id]);
   await logBehaviour(trip.userId, trip.mallId, 'trip_cancelled', conn);
 }

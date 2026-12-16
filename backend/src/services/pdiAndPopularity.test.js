@@ -25,7 +25,7 @@ test('PDI: multiple malls and signals are counted independently (a view of A doe
   ], NOW);
   assert.deepEqual(
     { ...counts.get(1) },
-    { searches: 1, views: 2, navigationRequests: 0, favourites: 0, uniqueUsers: 2, events: 3 }
+    { searches: 1, views: 2, navigationRequests: 0, favourites: 0, recency: 1, uniqueUsers: 2, events: 3 }
   );
   assert.equal(counts.get(2).views, 1);
   assert.equal(counts.get(2).uniqueUsers, 1);

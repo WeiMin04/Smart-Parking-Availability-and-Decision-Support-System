@@ -1,3 +1,4 @@
+import { dateOnly } from './parkingRates.js';
 import { db } from '../config/db.js';
 import { activeDataSources, dataSourceLabel } from '../config/dataPolicy.js';
 
@@ -95,6 +96,7 @@ export function uniqueDecayedCounts(events = [], now = new Date()) {
     };
     row[typeKey] += weight;
     row.uniqueUsers.add(userKey);
+    row.recency = Math.max(row.recency || 0, weight);
     row.events += 1;
     byMall.set(mallId, row);
   }
@@ -105,6 +107,7 @@ export function uniqueDecayedCounts(events = [], now = new Date()) {
       views: row.views,
       navigationRequests: row.navigationRequests,
       favourites: row.favourites,
+      recency: row.recency,
       uniqueUsers: row.uniqueUsers.size,
       events: row.events
     });
@@ -159,6 +162,7 @@ export function confidenceFromActivity(uniqueUsers = 0, events = 0) {
 }
 
 export function confidenceHint(confidence) {
+  if (confidence === 'insufficient') return 'Insufficient evidence to predict crowding';
   if (confidence === 'high') return 'Based on stronger recent activity';
   if (confidence === 'medium') return 'Based on a moderate amount of recent activity';
   return 'Based on few users today — treat this as a light estimate';
@@ -288,10 +292,8 @@ export function scalePreference(preferenceScore) {
   return Math.max(0, Math.min(100, Number(preferenceScore) || 0));
 }
 
-export const DECISION_WEIGHTS = {
-  personalised: { quiet: 0.28, preference: 0.22, intent: 0.16, trip: 0.12, distance: 0.1, affordability: 0.07, crowdingBoost: 0.05 },
-  coldStart: { quiet: 0.55, preference: 0, intent: 0.15, trip: 0, distance: 0.15, affordability: 0.1, crowdingBoost: 0.05 }
-};
+const weights = Object.freeze({ quiet: 0.30, affordability: 0.25, distance: 0.20, forecast: 0.15, preference: 0.10 });
+export const DECISION_WEIGHTS = { personalised: weights, coldStart: weights };
 
 function boundedScore(value, fallback) {
   if (value == null || value === '') return fallback;
@@ -299,29 +301,17 @@ function boundedScore(value, fallback) {
   return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : fallback;
 }
 
-/**
- * Per-factor contributions (0-100 inputs x weight). Unknown crowding, distance and
- * affordability stay neutral at 50 with their original weight; weights are not redistributed.
- */
 export function decisionScoreBreakdown({
-  forecastScore = 0,
-  preferenceScore = 0,
-  intentQuality = 0,
-  tripMatch = 0,
-  distanceScore = 50,
-  affordabilityScore = 50,
-  hasHistory = true,
-  preferLowCrowding = false
+  forecastScore = null, currentScore = null, preferenceScore = 0, distanceScore = 50,
+  affordabilityScore = 40, hasHistory = true, preferLowCrowding = false
 }) {
-  const quiet = 100 - boundedScore(forecastScore, 50);
+  const quiet = 100 - boundedScore(currentScore, 50);
+  const interest = hasHistory ? scalePreference(preferenceScore) : 50;
   const inputs = {
-    quiet,
-    preference: scalePreference(preferenceScore),
-    intent: boundedScore(intentQuality, 0),
-    trip: boundedScore(tripMatch, 0),
+    quiet, forecast: 100 - boundedScore(forecastScore, 50),
+    preference: preferLowCrowding ? (interest + quiet) / 2 : interest,
     distance: boundedScore(distanceScore, 50),
-    affordability: boundedScore(affordabilityScore, 50),
-    crowdingBoost: preferLowCrowding ? quiet : 50
+    affordability: boundedScore(affordabilityScore, 40)
   };
   const mode = hasHistory ? 'personalised' : 'coldStart';
   const weights = DECISION_WEIGHTS[mode];
@@ -339,10 +329,10 @@ export function averageTwoHourCounts(hourlyRows, mallId, weekday, hour) {
   const hours = [((hour - 1) + 24) % 24, hour];
   const matching = hourlyRows.filter((row) => (
     Number(row.mallId) === Number(mallId)
-    && Number(row.weekday) === Number(weekday)
+    && Number(row.weekday) === (hour === 0 && Number(row.hour) === 23 ? (weekday === 1 ? 7 : weekday - 1) : weekday)
     && hours.includes(Number(row.hour))
   ));
-  const sampleDays = matching.reduce((sum, row) => sum + (Number(row.sampleDays) || 0), 0);
+  const sampleDays = Math.max(0, ...matching.map(row => Number(row.sampleDays) || 0));
   const uniqueUsers = matching.reduce((sum, row) => sum + (Number(row.uniqueUsers) || 0), 0);
   const divisor = Math.max(1, matching.reduce((max, row) => Math.max(max, Number(row.sampleDays) || 0), 0));
   const total = (key) => matching.reduce((sum, row) => sum + (Number(row[key]) || 0), 0) / divisor;
@@ -355,14 +345,16 @@ export function averageTwoHourCounts(hourlyRows, mallId, weekday, hour) {
     },
     sampleDays,
     uniqueUsers,
+    consistent: matching.length > 0 && matching.every(row => row.variation != null && Number(row.variation) <= 0.5),
     events: total('events') * divisor
   };
 }
 
 export function forecastFromHistory(hourlyRows, mallId, horizonHours, currentDemand, now = new Date()) {
   const target = new Date(now.getTime() + Number(horizonHours || 0) * 3600000);
-  const weekday = target.getDay() + 1;
-  const hour = target.getHours();
+  const local = new Date(target.getTime() + 8 * 3600000);
+  const weekday = local.getUTCDay() + 1;
+  const hour = local.getUTCHours();
   const historical = averageTwoHourCounts(hourlyRows || [], mallId, weekday, hour);
   const historicalClass = classifyDemand(historical.counts);
   const weakHistory = historical.sampleDays < 2 || historicalClass.score < 1;
@@ -385,7 +377,8 @@ export function forecastFromHistory(hourlyRows, mallId, horizonHours, currentDem
     ...classifyByScore(blended),
     at: target.toISOString(),
     horizonHours: Number(horizonHours) || 0,
-    confidence: historical.sampleDays >= 4 && historical.uniqueUsers >= 8 ? 'high' : 'medium',
+    confidence: historical.sampleDays >= 4 && historical.uniqueUsers >= 8 && historical.consistent ? 'high' : 'medium',
+    sampleDays: historical.sampleDays, consistent: historical.consistent,
     method: 'historical_hour',
     historicalScore: historicalClass.score
   };
@@ -426,11 +419,14 @@ export function decisionReasons({
   plannedTrip = false
 }) {
   const reasons = [];
-  const currentForecast = currentDemand.forecast?.score ?? currentDemand.score;
-  const alternativeForecast = alternative.demand.forecast?.score ?? alternative.demand.score;
+  const currentForecast = currentDemand.forecast?.eligible ? currentDemand.forecast.score : currentDemand.score;
+  const alternativeForecast = alternative.demand.forecast?.eligible ? alternative.demand.forecast.score : alternative.demand.score;
   if (plannedTrip) reasons.push('Suitable alternative for your planned trip');
-  if (compareDemand && alternativeForecast < currentForecast) {
-    reasons.push(alternative.demand.forecast?.method === 'historical_hour'
+  if (alternative.demand.verifiedEvent) reasons.push('Scheduled event: ' + alternative.demand.verifiedEvent);
+  if (alternative.demand.evidence === 'insufficient') reasons.push('Insufficient activity to predict crowding');
+  if (alternative.estimatedCost?.available) reasons.push('Estimated parking cost ' + alternative.estimatedCost.formatted);
+  if (compareDemand && alternativeForecast != null && currentForecast != null && alternativeForecast < currentForecast) {
+    reasons.push(alternative.demand.forecast?.eligible
       ? 'Lower forecasted crowding risk at the usual arrival time'
       : 'Lower crowding risk than this car park');
   }
@@ -441,8 +437,8 @@ export function decisionReasons({
   if ((alternative.demand.funnel?.intentQuality || 0) >= 25) {
     reasons.push('More users here are planning trips, not only browsing');
   }
-  if (!hasHistory) reasons.push('No personal history yet, so this is ranked by crowding risk and distance');
-  else if (alternative.preferenceScore === 0 && reasons.length < 2) {
+  if (!hasHistory) reasons.push('Ranked using available crowding, cost and distance data');
+  else if (alternative.preferenceScore === 0 && alternativeForecast != null && currentForecast != null && alternativeForecast < currentForecast && reasons.length < 2) {
     reasons.push('A quieter nearby car park based on recent application activity');
   }
   return reasons.slice(0, 3);
@@ -454,7 +450,7 @@ export function alternativeReasons(options) {
 
 export function shouldNotifyForecastChange(previousForecast, currentForecast, plannedHere) {
   if (!plannedHere || !currentForecast) return false;
-  if (currentForecast.method === 'fallback_current') return false;
+  if (currentForecast.eligible === false || currentForecast.method === 'fallback_current') return false;
   if (!['high', 'very_high'].includes(currentForecast.level)) return false;
   return levelRank(currentForecast.level) > levelRank(previousForecast?.level);
 }
@@ -471,7 +467,12 @@ export function snapshotForMall(context, mallId, horizonHours = 1) {
     dataPolicy: context.dataPolicy
   });
   const forecast = forecastFromHistory(context.hourly, mallId, horizonHours, demand);
+  demand.verifiedEvent = context.events?.get(Number(mallId) + '|' + dateOnly(forecast.at)) || null;
+  forecast.eligible = process.env.VALIDATED_FORECAST === 'true' && forecast.method === 'historical_hour'
+    && Boolean(forecast.consistent) && !demand.verifiedEvent;
+  demand.evidence = evidenceConfidence(demand, forecast, recent.recency);
   const decision = leaveHomeDecision(demand, forecast);
+  demand.confidence = demand.evidence;
   return {
     ...demand,
     forecast,
@@ -504,6 +505,22 @@ export function affordabilityScoreFromRate(rateBundle, preferredMaxCost = null) 
   return Math.max(0, Math.min(45, Math.round(45 - ((amount - maxCost) / Math.max(maxCost, 1)) * 45)));
 }
 
+export function evidenceConfidence(demand, forecast, recency = 0) {
+  if (demand.score == null && forecast.historicalScore == null) return 'insufficient';
+  if (demand.uniqueUsers < 3 || recency < 0.5 || demand.verifiedEvent) return 'low';
+  if (demand.uniqueUsers >= 10 && recency === 1 && forecast.consistent && forecast.sampleDays >= 4) return 'high';
+  return 'medium';
+}
+
+export function costSuitability(estimate, budget) {
+  if (!estimate?.available || estimate.amount == null || estimate.currency !== 'MYR') return 40;
+  const amount = Number(estimate.amount);
+  if (!Number.isFinite(amount) || amount < 0) return 40;
+  const reference = budget == null ? 10 : Math.max(0.01, Number(budget));
+  const score = 100 / (1 + amount / reference);
+  return estimate.verified ? score : 40 + (score - 40) * 0.5;
+}
+
 export function scoreCandidate(mall, {
   preferenceScore = 0,
   hasHistory = false,
@@ -514,21 +531,23 @@ export function scoreCandidate(mall, {
   preferredMaxDistanceKm = null,
   favouriteIds = null
 }) {
-  const forecastScore = mall.demand.forecast?.score ?? mall.demand.score;
+  const { forecast, evidence, score } = mall.demand;
+  const reliability = { insufficient: 0, low: 0.35, medium: 0.75, high: 1 }[evidence] ?? 1;
+  const currentScore = score == null ? null : 50 + (score - 50) * reliability;
+  const forecastScore = forecast?.eligible ? forecast.score : null;
   const isFavourite = favouriteIds?.has?.(Number(mall.id));
   const boostedPreference = isFavourite ? Math.max(preferenceScore, 80) : preferenceScore;
-  const tripMatch = Number(plannedMallId) === Number(mall.id) ? 100 : boostedPreference > 0 ? 70 : 0;
+
   let distanceScore = distanceScoreFromKm(mall.distanceKm);
   if (preferredMaxDistanceKm != null && mall.distanceKm != null && Number(mall.distanceKm) > Number(preferredMaxDistanceKm)) {
     distanceScore = Math.min(distanceScore, 25);
   }
-  const affordabilityScore = affordabilityScoreFromRate(mall.rateBundle, preferredMaxCost);
+  const affordabilityScore = costSuitability(mall.estimatedCost, preferredMaxCost);
   const highRiskFavourite = isFavourite && levelRank(mall.demand?.level) >= 2;
   const scoreBreakdown = decisionScoreBreakdown({
     forecastScore,
     preferenceScore: boostedPreference,
-    intentQuality: mall.demand.funnel?.intentQuality || 0,
-    tripMatch,
+    currentScore,
     distanceScore,
     affordabilityScore,
     hasHistory: hasHistory || Boolean(isFavourite),
@@ -572,7 +591,7 @@ export function rankMalls(malls, preferenceByMall, options = {}) {
     }))
     .sort((left, right) => (
       right.decisionScore - left.decisionScore
-      || (Number(left.distanceKm) || 99) - (Number(right.distanceKm) || 99)
+      || (left.distanceKm ?? 99) - (right.distanceKm ?? 99) || left.id - right.id
     ));
 }
 
@@ -867,7 +886,17 @@ export async function loadDemandContext(env = process.env) {
       AND interaction_type IN ('search', 'view', 'navigation', 'favourite')
       AND ${sourceSql}
     GROUP BY mall_id, weekday, hour`);
+  const [variations] = await db.execute(`SELECT mall_id, DAYOFWEEK(d) weekday, h, STDDEV_POP(n) / AVG(n) variation
+    FROM (SELECT mall_id, DATE(created_at) d, HOUR(created_at) h, COUNT(DISTINCT user_id) n
+      FROM interaction_logs WHERE created_at >= NOW() - INTERVAL 28 DAY AND created_at < NOW() - INTERVAL 1 HOUR
+      AND interaction_type IN ('search','view','navigation','favourite') AND ${sourceSql}
+      GROUP BY mall_id, d, h) daily GROUP BY mall_id, DAYOFWEEK(d), h`);
+  const byHour = new Map(variations.map(v => [[v.mall_id, v.weekday, v.h].join(), v.variation]));
+  for (const row of hourly) row.variation = byHour.get([row.mallId, row.weekday, row.hour].join());
+  const [schedule] = await db.execute(`SELECT mall_id, title, event_date FROM mall_events
+    WHERE source_url IS NOT NULL AND event_date BETWEEN CURDATE() AND CURDATE() + INTERVAL 1 DAY ORDER BY id`);
   return {
+    events: new Map(schedule.map(e => [e.mall_id + '|' + dateOnly(e.event_date), e.title])),
     recent: uniqueDecayedCounts(events),
     trips: tripPressureFromRows(tripRows),
     funnel: new Map(funnel.map((row) => [Number(row.mallId), row])),

@@ -1,3 +1,5 @@
+import { notifyActive } from '../services/monitor.js';
+import { journey, quote } from '../services/journey.js';
 import { Router } from 'express';
 import { db } from '../config/db.js';
 import { attachOptionalUser, requireAuth } from '../middleware/auth.js';
@@ -24,7 +26,7 @@ import {
   groupSituationNotes,
   mapSituationRow
 } from '../services/situation.js';
-import { displayRateBundle, estimateParkingCost, noRateReason, pricingContext, ratesForMallIds, selectRate } from '../services/parkingRates.js';
+import { displayRateBundle, pricingContext, ratesForMallIds } from '../services/parkingRates.js';
 import { computeRouteMetrics } from '../services/routeEta.js';
 import { eventTodayForMall } from '../services/events.js';
 
@@ -40,9 +42,10 @@ const MALL_LIST_SQL = `SELECT m.id, m.name, m.address, m.city, m.opening_hours,
 const ACTIVE_MALL = "m.status = 'active'";
 
 function toCoord(mall) {
+  if (mall.latitude == null || mall.longitude == null) return null;
   const lat = Number(mall.latitude);
   const lng = Number(mall.longitude);
-  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
 }
 
 function kmBetween(a, b) {
@@ -142,15 +145,16 @@ async function loadUserRankingPrefs(userId) {
   };
 }
 
-async function attachRateBundles(malls) {
+async function attachRateBundles(malls, plan = journey({}, 0)) {
   const ids = malls.map((mall) => Number(mall.id));
-  const map = await ratesForMallIds(ids);
+  const map = await ratesForMallIds(ids, plan.arrival);
   return malls.map((mall) => {
     const bundle = map.get(Number(mall.id));
     const display = displayRateBundle(bundle);
     return {
       ...mall,
       rateBundle: bundle || null,
+      estimatedCost: quote(bundle, plan),
       structuredRate: display,
       parking_rate: display.available ? display.summary : (mall.parking_rate || null)
     };
@@ -172,7 +176,7 @@ async function loadSituationNotes() {
   return groupSituationNotes(rows);
 }
 
-async function alternativesFor(userId, excludedMallId, currentDemand, plannedTrip = false, context, plannedMallId = null) {
+async function alternativesFor(userId, excludedMallId, currentDemand, plannedTrip = false, context, plannedMallId = null, plan = journey()) {
   const demandContext = context || await loadDemandContext();
   const [malls] = await db.execute(
     `SELECT m.id, m.name, m.city, m.address, m.latitude, m.longitude, m.opening_hours, p.rate_description AS parking_rate
@@ -184,7 +188,7 @@ async function alternativesFor(userId, excludedMallId, currentDemand, plannedTri
   const prefs = await loadUserRankingPrefs(userId);
   const [originRows] = await db.execute('SELECT latitude, longitude FROM malls WHERE id = ?', [excludedMallId]);
   const origin = toCoord(originRows[0] || {});
-  const withRates = await attachRateBundles(withDemand(malls, demandContext).map((mall) => withDistance(mall, origin)));
+  const withRates = await attachRateBundles(withDemand(malls, demandContext, plan.horizon).map((mall) => withDistance(mall, origin)), plan);
   const nearbyPool = origin
     ? withRates.filter((mall) => mall.distanceKm != null && mall.distanceKm <= 8)
     : withRates;
@@ -218,8 +222,7 @@ async function createDecisionNotification(userId, mallId, previous, current) {
     : plannedHere
       ? `Your planned trip may be affected. ${name} crowding risk has increased to ${current.label.toUpperCase()} based on recent application activity. Consider a nearby Klang Valley car park.`
       : `${name} has moved to ${current.label.toLowerCase()} based on recent app activity.`;
-  const [result] = await db.execute('INSERT INTO notifications (user_id, mall_id, message) VALUES (?, ?, ?)', [userId, mallId, message]);
-  return { id: result.insertId, mallId: Number(mallId), message, isRead: false };
+  return plannedHere ? notifyActive(active, demandRose ? 'risk' : 'forecast', message) : null;
 }
 
 router.get('/', attachOptionalUser, async (req, res, next) => {
@@ -251,12 +254,19 @@ router.get('/for-you', requireAuth, async (req, res, next) => {
     const { map, hasHistory, favouriteIds } = await preferenceMap(req.user.id);
     const prefs = await loadUserRankingPrefs(req.user.id);
     const context = await loadDemandContext();
-    const withScores = await attachRateBundles(withDemand(malls, context));
+    const plan = journey(req.query);
+    if (!plan) return res.status(400).json({ message: 'Invalid arrival or duration.' });
+    const destination = toCoord({ latitude: req.query.destinationLat, longitude: req.query.destinationLng });
+    if ((req.query.destinationLat != null || req.query.destinationLng != null) && !destination)
+      return res.status(400).json({ message: 'Invalid destination coordinates.' });
+    const withScores = await attachRateBundles(withDemand(malls, context, plan.horizon)
+      .map(mall => withDistance(mall, destination)), plan);
+    if (prefs.usualMallId) favouriteIds.add(Number(prefs.usualMallId));
     const active = await findActiveTrip(req.user.id);
-    const activeDemand = active ? snapshotForMall(context, active.mallId, 1) : null;
+    const activeDemand = active ? snapshotForMall(context, active.mallId, plan.horizon) : null;
     const risingTrip = active && activeDemand && (
       ['high', 'very_high'].includes(activeDemand.level)
-      || ['high', 'very_high'].includes(activeDemand.forecast?.level)
+      || (activeDemand.forecast?.eligible && ['high', 'very_high'].includes(activeDemand.forecast.level))
     );
     const rankingOptions = {
       hasHistory,
@@ -268,7 +278,7 @@ router.get('/for-you', requireAuth, async (req, res, next) => {
       favouriteIds
     };
     const ranked = risingTrip
-      ? await alternativesFor(req.user.id, active.mallId, activeDemand, true, context, active.mallId)
+      ? await alternativesFor(req.user.id, active.mallId, activeDemand, true, context, active.mallId, plan)
       : rankMalls(withScores, map, rankingOptions).map((mall) => ({
         ...mall,
         reasons: [
@@ -282,25 +292,12 @@ router.get('/for-you', requireAuth, async (req, res, next) => {
         ].slice(0, 3)
       }));
     const usualId = prefs.usualMallId;
-    let recommendations = ranked;
-    if (usualId) {
-      const usual = withScores.find((mall) => Number(mall.id) === usualId);
-      if (usual) {
-        const rest = ranked.filter((mall) => Number(mall.id) !== usualId);
-        const usualReasons = usual.highRiskFavourite
-          ? ['Your usual car park', 'Crowding risk is high — nearby alternatives are listed below']
-          : ['Your usual car park'];
-        recommendations = [{
-          ...usual,
-          reasons: [...usualReasons, ...((usual.reasons || []).filter((reason) => !usualReasons.includes(reason)))].slice(0, 3)
-        }, ...rest];
-      }
-    }
+    const recommendations = ranked;
     const notes = await loadSituationNotes();
     const limited = attachSituationNotes(recommendations.slice(0, 8), notes);
     res.json({
       personalised: hasHistory || Boolean(active) || Boolean(usualId) || favouriteIds.size > 0,
-      method: 'hybrid_preference_behaviour_context',
+      method: 'weighted_mcdm_v1', arrivalAt: plan.arrival, durationMinutes: plan.durationMinutes,
       usualMallId: usualId,
       activeTrip: active ? { ...active, demand: activeDemand } : null,
       recommendations: limited,
@@ -345,41 +342,33 @@ router.get('/compare', attachOptionalUser, async (req, res, next) => {
     );
     if (malls.length < 2) return res.status(404).json({ message: 'Not enough matching car parks to compare.' });
     const context = await loadDemandContext();
-    const originLat = Number(req.query.originLat);
-    const originLng = Number(req.query.originLng);
-    const origin = Number.isFinite(originLat) && Number.isFinite(originLng)
-      ? { lat: originLat, lng: originLng }
-      : null;
-    const withScores = await attachRateBundles(
-      withDemand(malls, context).map((mall) => withDistance(mall, origin))
-    );
-    const rawDuration = req.query.durationMinutes != null ? Number(req.query.durationMinutes) : 120;
-    const durationMinutes = Number.isFinite(rawDuration) && rawDuration >= 1 && rawDuration <= 1440
-      ? Math.round(rawDuration)
-      : 120;
-    const items = [];
+    const origin = toCoord({ latitude: req.query.originLat, longitude: req.query.originLng });
+    if ((req.query.originLat != null || req.query.originLng != null) && !origin)
+      return res.status(400).json({ message: 'Invalid origin coordinates.' });
     const now = new Date();
-    const pricing = pricingContext(now);
-    const { dayType } = pricing;
-    for (const mall of withScores) {
+    const plan = journey(req.query, 0, now);
+    if (!plan) return res.status(400).json({ message: 'Invalid arrival or duration.' });
+    const { durationMinutes } = plan;
+    const pricing = pricingContext(plan.arrival);
+    const results = [];
+    const items = await Promise.all(malls.map(async candidate => {
+      const route = origin && toCoord(candidate) ? await computeRouteMetrics(
+        { latitude: origin.lat, longitude: origin.lng },
+        { latitude: candidate.latitude, longitude: candidate.longitude }
+      ) : null;
+      const travel = route?.durationInTrafficMinutes ?? route?.durationMinutes ?? 0;
+      const visit = journey(req.query, Math.min(1440, Math.round(travel)), now);
+      return { candidate, visit, route };
+    }));
+    const bundles = await ratesForMallIds(unique, null);
+    for (const { candidate, visit, route } of items) {
+      const mall = withDistance(candidate, origin);
+      mall.demand = snapshotForMall(context, mall.id, visit.horizon);
       const visitingTime = recommendedVisitingTime(context.hourly, mall.id, mall.opening_hours);
-      const rates = mall.rateBundle?.rates || [];
-      const rateForToday = selectRate(rates, { dayType, at: now });
-      const estimatedCost = {
-        ...(rateForToday
-          ? estimateParkingCost(rateForToday, durationMinutes, { asOfDate: now, dayType, arrival: now })
-          : { available: false, amount: null, formatted: null, reason: noRateReason(rates, dayType) }),
-        dayType,
-        holidayNote: pricing.holidayNote
-      };
-      let route = null;
-      if (origin) {
-        route = await computeRouteMetrics(
-          { latitude: origin.lat, longitude: origin.lng },
-          { latitude: mall.latitude, longitude: mall.longitude }
-        );
-      }
-      items.push({
+      const bundle = bundles.get(Number(mall.id));
+      const estimatedCost = quote(bundle, visit);
+      mall.structuredRate = displayRateBundle({ ...bundle, primary: bundle?.rates.find(r => r.id === estimatedCost.rateId) });
+      results.push({
         id: mall.id,
         name: mall.name,
         address: mall.address,
@@ -402,7 +391,7 @@ router.get('/compare', attachOptionalUser, async (req, res, next) => {
       maxItems: 3,
       durationMinutes,
       pricingContext: pricing,
-      items: unique.map((id) => items.find((item) => Number(item.id) === id)).filter(Boolean)
+      items: unique.map((id) => results.find((item) => Number(item.id) === id)).filter(Boolean)
     });
   } catch (error) { next(error); }
 });
@@ -413,7 +402,9 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
     if (!malls[0]) return res.status(404).json({ message: 'Mall not found.' });
     const [parking] = await db.execute("SELECT id, name, total_bays, rate_description, operating_hours, layout_description, status FROM parking_facilities WHERE mall_id = ? AND status = 'active'", [req.params.id]);
     const context = await loadDemandContext();
-    const demand = snapshotForMall(context, req.params.id, 1);
+    const plan = journey(req.query);
+    if (!plan) return res.status(400).json({ message: 'Invalid arrival or duration.' });
+    const demand = snapshotForMall(context, req.params.id, plan.horizon);
     const forecasts = forecastsForMall(context, req.params.id, demand);
     const { hasHistory, favouriteIds } = await preferenceMap(req.user?.id);
     const active = req.user?.id ? await findActiveTrip(req.user.id) : null;
@@ -424,7 +415,7 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
       demand,
       plannedHere && (['high', 'very_high'].includes(demand.level) || ['high', 'very_high'].includes(demand.forecast?.level)),
       context,
-      active?.mallId
+      active?.mallId, plan
     );
     const recommendationsByHorizon = {
       0: recommendationText(demand, forecasts[0]),
@@ -432,7 +423,7 @@ router.get('/:id', attachOptionalUser, async (req, res, next) => {
       2: recommendationText(demand, forecasts[2])
     };
     const notes = await loadSituationNotes();
-    const rateMap = await ratesForMallIds([Number(req.params.id)]);
+    const rateMap = await ratesForMallIds([Number(req.params.id)], plan.arrival);
     const rateBundle = rateMap.get(Number(req.params.id));
     const structuredRate = displayRateBundle(rateBundle);
     const visitingTime = recommendedVisitingTime(context.hourly, req.params.id, malls[0].opening_hours);
@@ -508,8 +499,10 @@ router.post('/:id/interactions', interactionLimiter, attachOptionalUser, async (
 router.get('/:id/recommendation', requireAuth, async (req, res, next) => {
   try {
     const context = await loadDemandContext();
-    const demand = snapshotForMall(context, req.params.id, 1);
-    const alternatives = await alternativesFor(req.user.id, req.params.id, demand, false, context);
+    const plan = journey(req.query);
+    if (!plan) return res.status(400).json({ message: 'Invalid arrival or duration.' });
+    const demand = snapshotForMall(context, req.params.id, plan.horizon);
+    const alternatives = await alternativesFor(req.user.id, req.params.id, demand, false, context, null, plan);
     res.json({
       mallId: Number(req.params.id),
       demandNow: demand,

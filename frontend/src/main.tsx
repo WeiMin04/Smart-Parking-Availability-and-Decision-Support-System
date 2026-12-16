@@ -164,7 +164,7 @@ function resolveMatchedMall(place: NearbyParkingPlace, malls: Mall[]): Mall | nu
 function formatShortDate(iso?: string | null) {
   if (!iso) return 'Today';
   try {
-    return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return new Date(iso).toLocaleDateString([], { timeZone: 'Asia/Kuala_Lumpur', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   } catch {
     return 'Today';
   }
@@ -627,7 +627,7 @@ function NotificationsPage({ notifications, onOpen, onMarkAll }: { notifications
             <span className="alert-dot" aria-hidden="true"/>
             <span>
               <b>{item.message}</b>
-              <small>{item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</small>
+              <small>{item.createdAt ? new Date(item.createdAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }) : ''}</small>
             </span>
           </button>
         ))}
@@ -639,7 +639,7 @@ function NotificationsPage({ notifications, onOpen, onMarkAll }: { notifications
 function formatTime(iso?: string | null) {
   if (!iso) return 'just now';
   try {
-    return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return new Date(iso).toLocaleTimeString([], { timeZone: 'Asia/Kuala_Lumpur', hour: 'numeric', minute: '2-digit' });
   } catch {
     return 'just now';
   }
@@ -929,10 +929,10 @@ function CurrentTripPanel({ trip, onView, onNavigate, onArrive, onCancel }: { tr
 }
 
 function tripWhen(trip: Trip) {
-  if (trip.status === 'ARRIVED' && trip.arrivedAt) return `Arrived ${new Date(trip.arrivedAt).toLocaleString()}`;
-  if (trip.status === 'CANCELLED' && trip.cancelledAt) return `Cancelled ${new Date(trip.cancelledAt).toLocaleString()}`;
-  if (trip.navigationAt) return `Navigation ${new Date(trip.navigationAt).toLocaleString()}`;
-  if (trip.plannedAt) return `Planned ${new Date(trip.plannedAt).toLocaleString()}`;
+  if (trip.status === 'ARRIVED' && trip.arrivedAt) return `Arrived ${new Date(trip.arrivedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}`;
+  if (trip.status === 'CANCELLED' && trip.cancelledAt) return `Cancelled ${new Date(trip.cancelledAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}`;
+  if (trip.navigationAt) return `Navigation ${new Date(trip.navigationAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}`;
+  if (trip.plannedAt) return `Planned ${new Date(trip.plannedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}`;
   return trip.status;
 }
 
@@ -1260,9 +1260,11 @@ function App() {
       setLocationMessage('Location is not available in this browser.');
       return;
     }
+    const version = ++searchVersion.current;
     setLocationMessage('Getting your location…');
     navigator.geolocation.getCurrentPosition(
       async (position) => {
+        if (searchVersion.current !== version) return;
         const origin = {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude
@@ -1274,7 +1276,7 @@ function App() {
           longitude: origin.longitude,
           name: 'My location'
         }, 'My location');
-        setMapTerm('My location');
+        if (version === searchVersion.current) setMapTerm('My location');
       },
       (error) => {
         if (error.code === error.PERMISSION_DENIED) setLocationMessage('Location permission denied. Search a place instead.');
@@ -1337,15 +1339,29 @@ function App() {
     }
   }
 
+  const searchVersion = useRef(0);
+  const remoteSearch = useRef<AbortController | null>(null);
+  const localSearch = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    searchVersion.current++;
+    remoteSearch.current?.abort();
+    localSearch.current?.abort();
+  }, []);
+
   async function loadNearbyParking(body: { query?: string; latitude?: number; longitude?: number; name?: string; address?: string; placeId?: string }, label: string) {
+    remoteSearch.current?.abort();
+    remoteSearch.current = new AbortController();
+    const { signal } = remoteSearch.current;
     setParkingLoading(true);
     setParkingMessage('');
     setGoogleParking([]);
     setChosenParkingId(null);
     try {
-      const response = await apiFetch('/places/nearby', { method: 'POST', body: JSON.stringify(body) }, token);
-      const data = await readJson<{ place?: MapPlace; parking?: NearbyParkingPlace[]; message?: string }>(response);
+      const response = await apiFetch('/places/nearby', { method: 'POST', signal, body: JSON.stringify(body) }, token);
+      const data = await readJson<{ source?: string; place?: MapPlace; parking?: NearbyParkingPlace[]; message?: string }>(response);
+      if (signal.aborted) return null;
       if (!response.ok) throw new Error(data.message || 'Nearby parking could not be loaded.');
+      if (data.source === 'catalogue') setParkingMessage('Showing nearby Parkwise catalogue results.');
       const nextPlace = data.place || null;
       const nextParking = Array.isArray(data.parking) ? data.parking : [];
       setSearchedPlace(nextPlace);
@@ -1355,10 +1371,11 @@ function App() {
       setMapTerm(term);
       return nextPlace;
     } catch (err) {
+      if (signal.aborted) return null;
       setParkingMessage(errorMessage(err, 'Nearby parking could not be loaded.'));
       return null;
     } finally {
-      setParkingLoading(false);
+      if (!signal.aborted) setParkingLoading(false);
     }
   }
 
@@ -1369,22 +1386,32 @@ function App() {
       setShowAllMalls(false);
       return;
     }
+    localSearch.current?.abort();
+    localSearch.current = new AbortController();
+    const { signal } = localSearch.current;
     setSearching(true);
     try {
-      const response = await apiFetch('/malls/search', { method: 'POST', body: JSON.stringify({ query: term }) }, token);
+      const response = await apiFetch('/malls/search', { method: 'POST', signal, body: JSON.stringify({ query: term }) }, token);
       const data = await readJson<Mall[] & { message?: string }>(response);
+      if (signal.aborted) return null;
       if (!response.ok) throw new Error(data.message || 'Search could not be completed.');
       setSearchHits(Array.isArray(data) ? data : []);
       setNotice(noticeText);
-      apiFetch('/malls/for-you', {}, token).then(r => r.ok ? r.json() : null).then(next => { if (next?.recommendations) setForYou(next); }).catch(() => {});
+      apiFetch('/malls/for-you', { signal }, token).then(r => r.ok ? r.json() : null).then(next => { if (!signal.aborted && next?.recommendations) setForYou(next); }).catch(() => {});
     } catch (err) {
+      if (signal.aborted) return null;
       setNotice(errorMessage(err, 'Search could not be completed.'));
     } finally {
-      setSearching(false);
+      if (!signal.aborted) setSearching(false);
     }
   }
 
   async function runSearch(term = query) {
+    const version = ++searchVersion.current;
+    localSearch.current?.abort();
+    remoteSearch.current?.abort();
+    setSearching(false);
+    setParkingLoading(false);
     const value = String(term || '').trim();
     setQuery(value);
     setMapTerm(value);
@@ -1398,15 +1425,19 @@ function App() {
       setShowAllMalls(false);
       return;
     }
-    const parkingRequest = loadNearbyParking({ query: value }, value);
+    await new Promise(resolve => window.setTimeout(resolve, 250));
+    if (version !== searchVersion.current) return;
     await recordCatalogSearch(
       value,
-      `Search recorded for “${value}”. Nearby parking beside the map comes from Google. Crowding risk still comes from app use.`
+      `Search recorded for “${value}”. Nearby results use the catalogue and Google when available. Crowding risk still comes from app use.`
     );
-    await parkingRequest;
+    if (version === searchVersion.current) await loadNearbyParking({ query: value }, value);
   }
 
   async function selectMapPlace(place: MapPlacePick) {
+    const version = ++searchVersion.current;
+    localSearch.current?.abort();
+    setSearching(false);
     document.querySelector<HTMLElement>('#parking-map')?.scrollIntoView({ behavior: 'smooth' });
     setSearchedPlace(place);
     setMapTerm(place.name || 'Selected place');
@@ -1419,10 +1450,11 @@ function App() {
       placeId: place.placeId,
       query: place.name || ''
     }, place.name || 'Selected place');
+    if (version !== searchVersion.current) return;
     const label = nextPlace?.name || place.name || 'Selected place';
     await recordCatalogSearch(
       label,
-      `Pinned “${label}” on the map. Nearby parking is listed from Google. Crowding risk still comes from app use.`
+      `Pinned “${label}” on the map. Nearby results use the catalogue and Google when available. Crowding risk still comes from app use.`
     );
   }
 

@@ -90,7 +90,7 @@ components:
         at:
           type: "string"
         horizonHours:
-          type: "integer"
+          type: "number"
         confidence:
           type: "string"
         method:
@@ -262,6 +262,10 @@ components:
         sourceUrl:
           type: "string"
           nullable: true
+        zone:
+          type: "string"
+        graceMinutes:
+          type: "integer"
         sourceReference:
           type: "string"
           nullable: true
@@ -537,6 +541,10 @@ components:
         parkingFacilityId:
           type: "integer"
         sourceId:
+          type: "integer"
+        zone:
+          type: "string"
+        graceMinutes:
           type: "integer"
         sourceReference:
           type: "string"
@@ -1487,6 +1495,43 @@ paths:
       summary: "Personal recommendations"
       security:
         - bearerAuth: []
+      parameters:
+        - name: "arrivalAt"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "ISO timestamp with explicit timezone"
+        - name: "travelMinutes"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+          description: "Travel time when arrivalAt is absent"
+        - name: "zone"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Default standard"
+        - name: "durationMinutes"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+          description: "1–1440, default 120"
+        - name: "destinationLat"
+          in: "query"
+          required: false
+          schema:
+            type: "number"
+          description: "Destination latitude"
+        - name: "destinationLng"
+          in: "query"
+          required: false
+          schema:
+            type: "number"
+          description: "Destination longitude"
       responses:
         "200":
           description: "Ranked recommendations"
@@ -1591,6 +1636,24 @@ paths:
         - "Malls"
       summary: "Compare 2–3 car parks"
       parameters:
+        - name: "arrivalAt"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "ISO timestamp with explicit timezone"
+        - name: "travelMinutes"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+          description: "Travel time when arrivalAt is absent"
+        - name: "zone"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Default standard"
         - name: "mallIds"
           in: "query"
           required: false
@@ -1957,6 +2020,24 @@ paths:
         - "Parking rates"
       summary: "Structured rates for several car parks"
       parameters:
+        - name: "arrivalAt"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "ISO timestamp with explicit timezone"
+        - name: "travelMinutes"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+          description: "Travel time when arrivalAt is absent"
+        - name: "zone"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Default standard"
         - name: "mallIds"
           in: "query"
           required: false
@@ -3783,6 +3864,8 @@ paths:
                 - "title"
                 - "eventDate"
               properties:
+                sourceUrl:
+                  type: "string"
                 mallId:
                   type: "integer"
                 title:
@@ -3855,6 +3938,8 @@ paths:
               type: "object"
               required: []
               properties:
+                sourceUrl:
+                  type: "string"
                 mallId:
                   type: "integer"
                 title:

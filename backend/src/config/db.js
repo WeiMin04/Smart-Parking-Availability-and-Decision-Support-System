@@ -34,3 +34,11 @@ export const db = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10
 });
+
+// TIMESTAMP is stored in UTC. Keep SQL calendar functions and legacy DATETIME
+// values in sync with mysql2 even when the host or server defaults to UTC.
+db.on('connection', connection => {
+  connection.query("SET time_zone = '+08:00'", error => {
+    if (error) connection.destroy();
+  });
+});

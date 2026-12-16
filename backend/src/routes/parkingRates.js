@@ -130,6 +130,7 @@ router.patch('/:id', requireAuth, requireAdmin, async (req, res, next) => {
     if (existingRank > nextRank && req.body.force !== true) {
       return res.status(409).json({ message: 'Refusing to downgrade a better-evidenced rate without force=true.' });
     }
+    if (existing.ruleCode && parsed.value.rateType === 'other') parsed.value.ruleCode = existing.ruleCode;
     await saveRate(parsed.value, id);
     res.json({ id, rate: await rateById(id), rates: await ratesForFacility(parsed.value.parkingFacilityId) });
   } catch (error) { next(error); }
@@ -138,8 +139,9 @@ router.patch('/:id', requireAuth, requireAdmin, async (req, res, next) => {
 router.post('/:id/deactivate', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
-    const [result] = await db.execute('UPDATE parking_rates SET is_active = 0 WHERE id = ?', [id]);
-    if (!result.affectedRows) return res.status(404).json({ message: 'Rate record not found.' });
+    const existing = await rateById(id);
+    if (!existing) return res.status(404).json({ message: 'Rate record not found.' });
+    await saveRate({ ...existing, steps: undefined, isActive: 0 }, id);
     res.json({ id, isActive: false });
   } catch (error) { next(error); }
 });

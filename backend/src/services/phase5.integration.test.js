@@ -80,7 +80,7 @@ function candidate(id, { score, forecast, distanceKm, intentQuality = 0, firstHo
 
 const CANDIDATES = [
   candidate(1, { score: 20, forecast: 22, distanceKm: 2.0, firstHour: 3 }),
-  candidate(2, { score: 55, forecast: 58, distanceKm: 2.0, firstHour: 4 }),
+  candidate(2, { score: 45, forecast: 48, distanceKm: 2.0, firstHour: 4 }),
   candidate(3, { score: 80, forecast: 82, distanceKm: 6.0, firstHour: 6 })
 ];
 
@@ -126,8 +126,8 @@ test('D2 decision score breakdown: contributions sum to the score and use the do
   assert.deepEqual(breakdown.weights, DECISION_WEIGHTS.personalised);
   const sum = Object.values(breakdown.contributions).reduce((a, b) => a + b, 0);
   assert.ok(Math.abs(sum - breakdown.total) <= 0.5, 'rounded total matches contribution sum');
-  assert.equal(breakdown.contributions.quiet, 19.6);
-  assert.equal(breakdown.contributions.preference, 17.6);
+  assert.equal(breakdown.contributions.quiet, 15);
+  assert.equal(breakdown.contributions.preference, 6.5);
   assert.equal(computeDecisionScore({
     forecastScore: 30, preferenceScore: 80, intentQuality: 40, tripMatch: 70,
     distanceScore: 75, affordabilityScore: 60, hasHistory: true, preferLowCrowding: true
@@ -137,7 +137,7 @@ test('D2 decision score breakdown: contributions sum to the score and use the do
 test('D2 missing distance stays neutral (50, weight kept); a genuine 0 distance score is not replaced by 50', () => {
   const missing = decisionScoreBreakdown({ forecastScore: 20, distanceScore: null, hasHistory: false });
   assert.equal(missing.inputs.distance, 50);
-  assert.equal(missing.weights.distance, 0.15, 'weight is not redistributed');
+  assert.equal(missing.weights.distance, 0.20, 'weight is not redistributed');
 
   const far = decisionScoreBreakdown({ forecastScore: 20, distanceScore: 0, hasHistory: false });
   assert.equal(far.inputs.distance, 0);

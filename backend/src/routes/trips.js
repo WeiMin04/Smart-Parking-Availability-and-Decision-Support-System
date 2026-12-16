@@ -1,3 +1,4 @@
+import { notifyActive } from '../services/monitor.js';
 import { Router } from 'express';
 import { db } from '../config/db.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -53,8 +54,7 @@ async function notifyIfDemandRose(userId, mallId, previous, current) {
       plannedTrip: plannedHere,
       demandLevel: current.level
     });
-  const [result] = await db.execute('INSERT INTO notifications (user_id, mall_id, message) VALUES (?, ?, ?)', [userId, mallId, message]);
-  return { id: result.insertId, mallId: Number(mallId), message, isRead: false };
+  return plannedHere ? notifyActive(active, demandRose ? 'risk' : 'forecast', message) : null;
 }
 
 router.get('/active', async (req, res, next) => {
@@ -74,12 +74,14 @@ router.get('/:id', async (req, res, next) => {
 router.post('/', async (req, res, next) => {
   try {
     const mallId = Number(req.body.mallId);
-    const replace = Boolean(req.body.replace);
-    if (!Number.isFinite(mallId) || mallId <= 0) return res.status(400).json({ message: 'Choose a mall to plan.' });
-    const [malls] = await db.execute("SELECT id, name FROM malls WHERE id = ? AND status = 'active'", [mallId]);
-    if (!malls[0]) return res.status(404).json({ message: 'Mall not found or inactive.' });
-
+    if (req.body.replace !== undefined && typeof req.body.replace !== 'boolean') {
+      return res.status(400).json({ message: 'replace must be a Boolean.' });
+    }
+    const replace = req.body.replace === true;
+    if (!Number.isSafeInteger(mallId) || mallId <= 0) return res.status(400).json({ message: 'Choose a mall to plan.' });
     const outcome = await withUserTripTransaction(req.user.id, async (conn) => {
+      const [malls] = await conn.execute("SELECT id FROM malls WHERE id = ? AND status = 'active' LOCK IN SHARE MODE", [mallId]);
+      if (!malls.length) return { status: 404 };
       const active = await findActiveTrip(req.user.id, conn);
       if (active && Number(active.mallId) === mallId) {
         return { status: 200, trip: active };
@@ -98,6 +100,7 @@ router.post('/', async (req, res, next) => {
       return { status: 201, trip };
     });
 
+    if (outcome.status === 404) return res.status(404).json({ message: 'Mall not found or inactive.' });
     if (outcome.conflict) {
       return res.status(409).json({
         code: 'ACTIVE_TRIP',

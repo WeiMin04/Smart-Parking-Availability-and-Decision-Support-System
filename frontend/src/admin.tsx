@@ -59,7 +59,7 @@ function DecisionChip({ decision }: { decision?: LooseRecord | null }) {
 }
 const formatWhen = (value?: string | number | Date | null) => {
   if (!value) return '—';
-  try { return new Date(value).toLocaleString(); } catch { return '—'; }
+  try { return new Date(value).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }); } catch { return '—'; }
 };
 
 function BarList({ items = [], labelKey = 'name', valueKey = 'count' }: { items?: LooseRecord[]; labelKey?: string; valueKey?: string }) {

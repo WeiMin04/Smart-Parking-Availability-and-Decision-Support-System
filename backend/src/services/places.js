@@ -1,3 +1,4 @@
+import { googleJson } from './google.js';
 import { mallCatalog } from '../config/mallCatalog.js';
 
 const TEXT_SEARCH_URL = 'https://places.googleapis.com/v1/places:searchText';
@@ -71,7 +72,7 @@ export function matchCatalogRate(place) {
 }
 
 function googleApiKey() {
-  const key = process.env.GOOGLE_MAPS_API_KEY;
+  const key = process.env.GOOGLE_PLACES_API_KEY || (process.env.NODE_ENV !== 'production' && process.env.GOOGLE_MAPS_API_KEY);
   if (!key) {
     const error = new Error('Nearby parking from Google needs a Places API key on the server.');
     error.status = 503;
@@ -81,7 +82,7 @@ function googleApiKey() {
 }
 
 async function placesRequest(url, body) {
-  const response = await fetch(url, {
+  const { response, payload } = await googleJson(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -90,7 +91,6 @@ async function placesRequest(url, body) {
     },
     body: JSON.stringify(body)
   });
-  const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error('Google Places could not list parking for that place.');
     error.status = response.status === 400 || response.status === 403 ? 503 : 502;
@@ -103,13 +103,12 @@ export async function placeDetailsFor(placeId) {
   const raw = String(placeId || '').trim();
   if (!raw) return null;
   const resource = raw.startsWith('places/') ? raw : `places/${raw}`;
-  const response = await fetch(`https://places.googleapis.com/v1/${resource}`, {
+  const { response, payload } = await googleJson(`https://places.googleapis.com/v1/${resource}`, {
     headers: {
       'X-Goog-Api-Key': googleApiKey(),
       'X-Goog-FieldMask': 'id,displayName,formattedAddress,location'
     }
   });
-  const payload = await response.json().catch(() => ({}));
   if (!response.ok) return null;
   return mapGooglePlace(payload);
 }
@@ -195,4 +194,20 @@ export async function nearbyParkingFor(query) {
     return { place: null, parking: [] };
   }
   return nearbyParkingAt(place);
+}
+
+// Catalogue data is independent of Google and can be returned without a key.
+export function localNearby(rows, query, coordinates) {
+  const term = query.toLowerCase().trim();
+  const lots = rows.filter(row => row.latitude != null && row.longitude != null).map(row => ({
+    ...row, latitude: Number(row.latitude), longitude: Number(row.longitude),
+    id: 'catalog-' + row.id, matchedMall: row.name, rate: null
+  }));
+  const place = coordinates || (term && lots.find(row => row.name.toLowerCase().includes(term)));
+  if (!place) return null;
+  const parking = lots.map(lot => ({
+    ...lot, distanceKm: distanceKm(place, lot), isPrimary: lot.id === place.id
+  })).filter(lot => lot.distanceKm != null && lot.distanceKm <= 1.5)
+    .sort((a, b) => a.distanceKm - b.distanceKm);
+  return parking.length ? { place, parking, source: 'catalogue' } : null;
 }

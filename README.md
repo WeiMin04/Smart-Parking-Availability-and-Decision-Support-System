@@ -206,15 +206,9 @@ For signed-in users, the API sums the same four PDI weights on *your* logs from 
 
 ### Ranking rule
 
-```text
-DecisionScore prefers quieter crowding risk, then your preference, trip match, and funnel quality
-```
+Parkwise scores each candidate on five 0–100 scales. Current crowding contributes 30%, cost 25%, distance 20%, validated arrival forecasts 15% and personal preferences 10%. A usual car park contributes to preference. Unknown prices receive 40 points on the cost scale. Cold starts receive neutral preference points. The shared PDI still describes estimated crowding risk.
 
-Higher preference pulls a car park up; higher demand today pushes it down. The home page and alternative cards usually show the **top two** after this sort. If you pin a **usual car park** in Profile, that lot is placed first (the list can then show up to three). Crowding risk is unchanged.
-
-### Cold start
-
-If you have no recent PDI signals, suggestions are explained as demand-only (“not enough personal history yet”). Searching, viewing, saving, and navigating are how the system learns your interest.
+[Read the operating guide and evaluation notes](docs/decision-support.md) for defaults, source dates, missing data, confidence, deployment and test evidence.
 
 ### Explainable reasons
 
@@ -254,9 +248,7 @@ The home page **CURRENT TRIP** panel follows this lifecycle. If demand at the pl
 
 ## Notifications
 
-Demand-change alerts are created when a **new PDI-eligible interaction** makes that car park’s **band** move up into **high** or **very high** (not for small score changes inside the same band).
-
-If you have an active trip to that car park, the message is stronger: your planned trip may be affected and you may want an alternative.
+An active trip can trigger an alert when risk becomes high, a quieter alternative appears, a sourced event approaches or the destination becomes inactive. The API checks every five minutes. A plan expires six hours after planning or starting navigation, whichever is later. Replacement requires JSON `true`.
 
 The Alerts page and the header bell list these messages. You can mark them read. They are decision support, not a live occupancy alarm.
 
@@ -269,7 +261,7 @@ After sign-in, the UI is organised around Explore, Saved, and Alerts.
 **Account**
 
 - Register (name, email, password at least 8 characters) or log in
-- Forgot password on the sign-in dialog (in-app reset by email; this prototype does not send mail)
+- Forgot password with a single-use SMTP reset link when configured
 - JWT session (7 days)
 - Update display name; pin a usual car park; change password (current password required)
 
@@ -371,7 +363,7 @@ Base URL (local): `http://localhost:4000/api`
 | --- | --- | --- |
 | GET | `/health` | Process is up |
 | POST | `/auth/register`, `/auth/login` | Create session |
-| POST | `/auth/reset-password` | Forgot-password reset by email (no mailbox) |
+| POST | `/auth/forgot-password`, `/auth/reset-password` | Request a reset email and redeem a one-time token |
 | GET | `/auth/me` | Current user |
 | PATCH | `/auth/profile`, `/auth/password` | Account updates (profile can set `usualMallId`) |
 | GET | `/malls` | List / filter Klang Valley catalog car parks with last-hour crowding risk |
@@ -456,9 +448,7 @@ mysql -u root -p < database/schema/001_initial.sql
 mysql -u root -p < database/seed/001_malls.sql
 ```
 
-Copy the repository `.env.example` to **`backend/.env`**. The API reads that file (`backend/src/server.js`). Set `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and a long `JWT_SECRET`. On macOS, prefer `DB_HOST=127.0.0.1` if `localhost` cannot connect (Unix socket vs TCP).
-
-For the live-traffic map and the nearby-parking list, set `GOOGLE_MAPS_API_KEY`. On that Cloud key, enable **Maps JavaScript API** and **Places API (New)**. If the key is restricted by HTTP referrer, allow the frontend origin (usually `http://localhost:5173/*`). Without the key, catalog search and crowding risk still work; the map and Google list return a configuration message. Optional `ADMIN_EMAIL` and `ADMIN_PASSWORD` override the admin account created on startup.
+Create `backend/.env` with `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` and a random `JWT_SECRET` of at least 32 characters. Use separate browser, Places and Routes keys in production. See the [operating guide](docs/decision-support.md) for restrictions, SMTP, backups and migration checks.
 
 Do not commit `.env` files, passwords, or the Maps key.
 

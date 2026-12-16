@@ -134,12 +134,13 @@ export function hourlySeriesFromRows(rows = [], { from, to, openHour = 0, closeH
   const byKey = new Map(rows.map((row) => [`${row.mallId}|${new Date(row.hourStart).toISOString()}`, row]));
   const mallIds = [...new Set(rows.map((row) => Number(row.mallId)))].sort((a, b) => a - b);
   const start = new Date(from);
-  start.setMinutes(0, 0, 0);
+  start.setUTCMinutes(0, 0, 0);
   const end = new Date(to);
   const series = new Map(mallIds.map((id) => [id, []]));
   for (let t = start.getTime(); t < end.getTime(); t += 3600000) {
     const at = new Date(t);
-    if (at.getHours() < openHour || at.getHours() >= closeHour) continue;
+    const local = new Date(t + 28800000);
+    if (local.getUTCHours() < openHour || local.getUTCHours() >= closeHour) continue;
     for (const mallId of mallIds) {
       const row = byKey.get(`${mallId}|${at.toISOString()}`);
       const counts = {
@@ -148,7 +149,7 @@ export function hourlySeriesFromRows(rows = [], { from, to, openHour = 0, closeH
         navigationRequests: Number(row?.navigationRequests) || 0,
         favourites: Number(row?.favourites) || 0
       };
-      series.get(mallId).push({ timestamp: at.toISOString(), weekday: at.getDay(), hour: at.getHours(), actualScore: classifyDemand(counts).score });
+      series.get(mallId).push({ timestamp: at.toISOString(), weekday: local.getUTCDay(), hour: local.getUTCHours(), actualScore: classifyDemand(counts).score });
     }
   }
   return series;
@@ -236,7 +237,7 @@ export function evaluateForecastChronological(observations = [], options = {}) {
   }
 
   const slotKey = (o) => {
-    const d = new Date(o.timestamp);
+    const d = new Date(Date.parse(o.timestamp) + 28800000);
     const wd = o.weekday ?? d.getUTCDay();
     const hr = o.hour ?? d.getUTCHours();
     return `${wd}:${hr}`;

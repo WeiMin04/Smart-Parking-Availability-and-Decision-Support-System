@@ -48,8 +48,8 @@ test('precision and recall are null, not 1.0, when no high-risk hours were predi
 
 test('hourly series zero-fills opening hours and scores counts with the production PDI classification', () => {
   const series = hourlySeriesFromRows(
-    [{ mallId: 7, hourStart: new Date(2026, 9, 1, 12), searches: 0, views: 3, navigationRequests: 1, favourites: 0 }],
-    { from: new Date(2026, 9, 1, 0), to: new Date(2026, 9, 2, 0), openHour: 10, closeHour: 22 }
+    [{ mallId: 7, hourStart: new Date('2026-10-01T12:00:00+08:00'), searches: 0, views: 3, navigationRequests: 1, favourites: 0 }],
+    { from: new Date('2026-10-01T00:00:00+08:00'), to: new Date('2026-10-02T00:00:00+08:00'), openHour: 10, closeHour: 22 }
   );
   const mall = series.get(7);
   assert.equal(mall.length, 12, 'one row per opening hour');

@@ -138,13 +138,13 @@ test('mall, compare and popularity responses document PDI, cost basis and distin
   const popular = await call('GET', '/malls/popular', { expect: 200 });
   assert.ok(popular.items.length >= 1, 'three real users make the first mall eligible');
   assert.ok(popular.items[0].popularity.distinctUsers >= 2);
-  const compare = await call('GET', '/malls/compare', { query: `?mallIds=${first},${ids.suria || second}&durationMinutes=150`, expect: 200 });
+  const compare = await call('GET', '/malls/compare', { query: `?mallIds=${first},${ids.suria || second}&durationMinutes=150&arrivalAt=2026-12-17T02:00:00Z`, expect: 200 });
   const priced = compare.items.find((item) => item.estimatedCost.available);
   if (priced) assert.equal(typeof priced.estimatedCost.basis, 'string');
   if (ids.suria) {
     const suria = compare.items.find((item) => item.id === ids.suria);
-    assert.equal(suria.estimatedCost.available, false);
-    assert.equal(suria.structuredRate.verificationStatus, 'needs_review');
+    assert.equal(suria.estimatedCost.available, true);
+    assert.equal(suria.structuredRate.verificationStatus, 'official_verified');
   }
   await call('GET', '/malls/compare', { query: `?mallIds=${first}`, expect: 400 });
   await call('GET', '/malls/{id}', { params: { id: first }, token: tokens.driver, expect: 200 });

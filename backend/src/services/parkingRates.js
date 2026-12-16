@@ -1,3 +1,4 @@
+import { published, klccCharge, overlaps } from './tariffs.js';
 import { db } from '../config/db.js';
 import { configuredHolidayDates, holidayCalendarStatus } from '../config/publicHolidays.js';
 
@@ -63,10 +64,10 @@ export function summariseRate(rate) {
   const flat = formatMoney(rate.flatAmount, rate.currency);
   const max = formatMoney(rate.dailyMaxAmount, rate.currency);
   if (flat) parts.push(`${flat} flat`);
-  if (first && next) parts.push(`${first} first hour, then ${next}/hour`);
+  if (rate.steps?.length) parts.push(describeSteps(rate.steps, rate.currency));
+  else if (first && next) parts.push(`${first} first hour, then ${next}/hour`);
   else if (first) parts.push(`${first} first hour`);
   else if (next) parts.push(`${next}/hour`);
-  if (!first && !next && !flat && Array.isArray(rate.steps) && rate.steps.length) parts.push(describeSteps(rate.steps, rate.currency));
   if (max) parts.push(`max ${max}`);
   if (!parts.length && rate.rateDescriptionOriginal) parts.push(rate.rateDescriptionOriginal);
   if (!parts.length) return { summary: 'Rate unavailable', available: false };
@@ -83,6 +84,9 @@ export function mapRateRow(row, steps = []) {
   if (!row) return null;
   const mapped = {
     id: Number(row.id),
+    zone: row.zone || 'standard',
+    graceMinutes: Number(row.graceMinutes || 0),
+    ruleCode: row.ruleCode || null,
     parkingFacilityId: Number(row.parkingFacilityId ?? row.parking_facility_id),
     sourceId: Number(row.sourceId ?? row.source_id),
     sourceName: row.sourceName || row.source_name || null,
@@ -280,7 +284,9 @@ function minutesLeftInWindow(rate, minute) {
  * rate on a weekend or a weekday/weekend rate on a configured public holiday. Within a group
  * a priceable rate is preferred over one flagged for review.
  */
-export function selectRate(rates = [], { dayType = 'weekday', at = null } = {}) {
+export function selectRate(rates = [], { dayType = 'weekday', at = null, zone = 'standard', vehicleType = 'car' } = {}) {
+  rates = rates.filter(rate => (!at || isRateCurrent(rate, at))
+    && (rate.zone || 'standard') === zone && (!rate.vehicleType || rate.vehicleType === vehicleType));
   const minute = at ? klMinuteOfDay(at) : null;
   const pick = (group) => group.find((rate) => isPriceableStatus(rate.verificationStatus)) || group[0] || null;
   const groups = [
@@ -353,6 +359,10 @@ export function estimateParkingCost(rate, durationMinutes, options = {}) {
     return { available: false, amount: null, formatted: null, reason: `Rate applies to ${rate.dayType.replace('_', ' ')}, not ${dayType.replace('_', ' ')}.`, disclaimer };
   }
 
+  if (arrival && !rate.ruleCode && !hasTimeWindow(rate) && rate.rateType !== 'overnight'
+      && (rate.dayType !== 'all_days' || rate.dailyMaxAmount != null) && klMinuteOfDay(arrival) + mins > 1440) {
+    return { available: false, amount: null, formatted: null, reason: 'A midnight tariff change requires operator confirmation.', disclaimer };
+  }
   const billableHours = Math.ceil(mins / 60);
   const currency = rate.currency || 'MYR';
   const verified = rate.verificationStatus
@@ -362,7 +372,14 @@ export function estimateParkingCost(rate, durationMinutes, options = {}) {
   let basis = '';
   let capApplied = false;
 
-  if (rate.rateType === 'flat' || rate.rateType === 'entry' || rate.rateType === 'overnight') {
+  if (rate.graceMinutes && mins <= rate.graceMinutes) {
+    amount = 0;
+    basis = 'Within the published grace period';
+  } else if (rate.ruleCode === 'klcc-202612') {
+    const charge = arrival && klccCharge(arrival, mins, (dayType || dayTypeFor(arrival)) === 'public_holiday');
+    if (!charge) return { available: false, amount: null, formatted: null, reason: 'KLCC charging conditions require review for this time window.', disclaimer };
+    ({ amount, basis, capApplied } = charge);
+  } else if (rate.rateType === 'flat' || rate.rateType === 'entry' || rate.rateType === 'overnight') {
     if (rate.flatAmount == null) {
       return { available: false, amount: null, formatted: null, reason: 'Flat rate amount is missing.', disclaimer };
     }
@@ -473,6 +490,14 @@ export async function ensureRateTables() {
     amount DECIMAL(8,2) NOT NULL,
     INDEX idx_rate_steps_rate (parking_rate_id, step_order)
   )`);
+  for (const column of ["zone VARCHAR(50) NOT NULL DEFAULT 'standard'", 'grace_minutes SMALLINT UNSIGNED NOT NULL DEFAULT 0', 'rule_code VARCHAR(40) NULL']) {
+    await db.execute('ALTER TABLE parking_rates ADD COLUMN ' + column).catch(error => {
+      if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+    });
+  }
+  await db.execute(`CREATE TABLE IF NOT EXISTS parking_rate_history (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, rate_id BIGINT UNSIGNED NOT NULL,
+    snapshot JSON NOT NULL, reviewed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(rate_id, reviewed_at))`);
   await db.execute('ALTER TABLE parking_rates ADD CONSTRAINT fk_rates_facility FOREIGN KEY (parking_facility_id) REFERENCES parking_facilities(id) ON DELETE CASCADE').catch(() => {});
   await db.execute('ALTER TABLE parking_rates ADD CONSTRAINT fk_rates_source FOREIGN KEY (source_id) REFERENCES parking_rate_sources(id) ON DELETE RESTRICT').catch(() => {});
   await db.execute('ALTER TABLE parking_rate_steps ADD CONSTRAINT fk_rate_steps_rate FOREIGN KEY (parking_rate_id) REFERENCES parking_rates(id) ON DELETE CASCADE').catch(() => {});
@@ -593,6 +618,7 @@ async function insertCuratedRate(facilityId, {
  */
 export async function ensureCuratedParkingRates() {
   await ensureRateTables();
+  await ensurePublishedRates();
   const [rated] = await db.execute('SELECT DISTINCT parking_facility_id AS id FROM parking_rates');
   const facilitiesWithRates = new Set(rated.map((row) => Number(row.id)));
   const manualId = await ensureSource(
@@ -691,31 +717,6 @@ export async function ensureCuratedParkingRates() {
         { fromHour: 0, toHour: 4, amount: 4 },
         { fromHour: 4, toHour: null, amount: 2 }
       ]
-    },
-    {
-      mallName: 'Mid Valley Megamall Parking',
-      rateType: 'progressive',
-      dayType: 'weekday',
-      firstHourAmount: 3,
-      subsequentHourAmount: 2.5,
-      dailyMaxAmount: null,
-      original: 'From Jan 2026 weekdays: RM3 first 3 hours, then higher hourly rates',
-      steps: [
-        { fromHour: 0, toHour: 3, amount: 3 },
-        { fromHour: 3, toHour: 4, amount: 1 },
-        { fromHour: 4, toHour: null, amount: 2.5 }
-      ]
-    },
-    {
-      mallName: 'Suria KLCC Parking',
-      rateType: 'hourly',
-      dayType: 'weekday',
-      firstHourAmount: 5,
-      subsequentHourAmount: 4,
-      dailyMaxAmount: null,
-      original: 'Mon–Sat daytime progressive tariff (curated from Suria KLCC parking page)',
-      verificationStatus: 'needs_review',
-      notes: SURIA_REVIEW_NOTE
     }
   ];
   for (const item of curated) {
@@ -725,7 +726,37 @@ export async function ensureCuratedParkingRates() {
   }
 }
 
-const RATE_SELECT = `SELECT r.id, r.parking_facility_id AS parkingFacilityId, r.source_id AS sourceId,
+async function ensurePublishedRates() {
+  for (const { mall, url, rules } of published) {
+    const parkingFacilityId = await facilityIdForMallName(mall);
+    if (!parkingFacilityId) continue;
+    const sourceId = await ensureSource(mall + ' • official Dec 2026', 'official_website', url, 'Standard passenger car');
+    for (const rule of rules) {
+      const [existing] = await db.execute(
+        'SELECT * FROM parking_rates WHERE parking_facility_id = ? AND (day_type = ? OR day_type = ? OR ? = ?)',
+        [parkingFacilityId, rule.day, 'all_days', rule.day, 'all_days']);
+      // Only upgrade the exact prototype rows. Preserve administrator changes and disabled records.
+      const legacy = existing.length === 1 && existing[0];
+      if (existing.length && !(legacy && legacy.is_active && !legacy.source_reference &&
+          legacy.created_at.getTime() === legacy.updated_at.getTime() &&
+          !legacy.valid_from && !legacy.valid_until && !legacy.start_time && legacy.zone === 'standard' &&
+          !legacy.grace_minutes && legacy.vehicle_type === 'car' &&
+          ['Mon–Sat daytime progressive tariff (curated from Suria KLCC parking page)',
+           'From Jan 2026 weekdays: RM3 first 3 hours, then higher hourly rates'].includes(legacy.rate_description_original))) continue;
+      await saveRate({
+        parkingFacilityId, sourceId, sourceReference: url, rateType: rule.code ? 'other' : 'progressive',
+        dayType: rule.day, vehicleType: 'car', startTime: null, endTime: null, firstHourAmount: null,
+        subsequentHourAmount: null, flatAmount: null, dailyMaxAmount: rule.cap ?? null, currency: 'MYR',
+        rateDescriptionOriginal: rule.description || 'Standard car parking', validFrom: '2026-12-16',
+        validUntil: null, lastVerifiedAt: '2026-12-16', confidenceStatus: 'verified',
+        verificationStatus: 'official_verified', notes: null, isActive: 1, ruleCode: rule.code || null,
+        steps: (rule.steps || []).map(([fromHour, toHour, amount], i) => ({ fromHour, toHour, amount, stepOrder: i + 1 }))
+      }, legacy?.id);
+    }
+  }
+}
+
+const RATE_SELECT = `SELECT r.id, r.zone, r.grace_minutes AS graceMinutes, r.rule_code AS ruleCode, r.parking_facility_id AS parkingFacilityId, r.source_id AS sourceId,
       r.source_reference AS sourceReference, r.verification_status AS verificationStatus,
       r.rate_type AS rateType, r.day_type AS dayType, r.vehicle_type AS vehicleType,
       TIME_FORMAT(r.start_time, '%H:%i') AS startTime, TIME_FORMAT(r.end_time, '%H:%i') AS endTime,
@@ -811,7 +842,7 @@ export async function rateCoverageSummary(now = new Date()) {
   };
 }
 
-export async function ratesForMallIds(mallIds = []) {
+export async function ratesForMallIds(mallIds = [], at = new Date()) {
   const ids = [...new Set(mallIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))];
   if (!ids.length) return new Map();
   const placeholders = ids.map(() => '?').join(', ');
@@ -822,8 +853,15 @@ export async function ratesForMallIds(mallIds = []) {
     ids
   );
   const byMall = new Map();
+  const [rows] = await db.execute(`${RATE_SELECT} JOIN parking_facilities p ON p.id = r.parking_facility_id
+    WHERE p.mall_id IN (${placeholders}) AND r.is_active = 1 ORDER BY ${RATE_ORDER}`, ids);
+  const [steps] = await db.execute(`SELECT t.* FROM parking_rate_steps t JOIN parking_rates r ON t.parking_rate_id = r.id
+    JOIN parking_facilities p ON p.id = r.parking_facility_id WHERE p.mall_id IN (${placeholders})
+    AND r.is_active = 1 ORDER BY t.step_order`, ids);
   for (const facility of facilities) {
-    const rates = await ratesForFacility(facility.facilityId);
+    const rates = rows.filter(row => row.parkingFacilityId === facility.facilityId)
+      .map(row => mapRateRow(row, steps.filter(step => step.parking_rate_id === row.id)))
+      .filter(rate => !at || isRateCurrent(rate, at));
     const current = byMall.get(Number(facility.mallId)) || {
       mallId: Number(facility.mallId),
       facilityId: Number(facility.facilityId),
@@ -832,7 +870,7 @@ export async function ratesForMallIds(mallIds = []) {
       primary: null
     };
     current.rates.push(...rates);
-    if (!current.primary && rates[0]) current.primary = rates[0];
+    current.primary = (at && selectRate(current.rates, { at, dayType: dayTypeFor(at) })) || current.rates[0] || null;
     byMall.set(Number(facility.mallId), current);
   }
   for (const id of ids) {
@@ -978,6 +1016,10 @@ export function validateRateBody(body = {}, options = {}) {
   if (rateType === 'hourly' && firstHourAmount == null && subsequentHourAmount == null) return { error: 'An hourly rate needs a first-hour or hourly amount.' };
   if (rateType === 'daily_max' && dailyMaxAmount == null) return { error: 'A daily-max rate needs the daily maximum amount.' };
   if (rateType === 'other' && !rateDescriptionOriginal) return { error: 'Describe the tariff for an "other" rate type.' };
+  const zone = String(body.zone ?? 'standard').trim().toLowerCase();
+  const graceMinutes = Number(body.graceMinutes ?? 0);
+  if (!zone || zone.length > 50 || !Number.isInteger(graceMinutes) || graceMinutes < 0 || graceMinutes > 1440)
+    return { error: 'Invalid zone or grace period.' };
   const vehicleType = String(body.vehicleType || body.vehicle_type || 'car');
   if (!['car', 'motorcycle', 'other'].includes(vehicleType)) return { error: 'Unsupported vehicle type.' };
   return {
@@ -987,7 +1029,7 @@ export function validateRateBody(body = {}, options = {}) {
       sourceReference,
       rateType,
       dayType,
-      vehicleType,
+      vehicleType, zone, graceMinutes,
       startTime,
       endTime,
       firstHourAmount,
@@ -1037,6 +1079,17 @@ export async function saveRate(value, id = null) {
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
+    await conn.execute('SELECT id FROM parking_facilities WHERE id = ? FOR UPDATE', [value.parkingFacilityId]);
+    const [others] = await conn.execute(`${RATE_SELECT} WHERE r.parking_facility_id = ? AND r.is_active = 1 AND r.id <> ?`, [value.parkingFacilityId, id || 0]);
+    if (value.isActive && value.verificationStatus !== 'expired' && others.some(row =>
+      row.verificationStatus !== 'expired' && overlaps(value, mapRateRow(row)))) {
+      throw Object.assign(new Error('Conflicting tariff window'), { code: 'RATE_OVERLAP' });
+    }
+    if (id) {
+      const [[previous]] = await conn.execute('SELECT * FROM parking_rates WHERE id = ? FOR UPDATE', [id]);
+      const [steps] = await conn.execute('SELECT * FROM parking_rate_steps WHERE parking_rate_id = ?', [id]);
+      await conn.execute('INSERT INTO parking_rate_history (rate_id, snapshot) VALUES (?, ?)', [id, JSON.stringify({ ...previous, steps })]);
+    }
     const fields = [
       value.parkingFacilityId, value.sourceId, value.sourceReference, value.rateType, value.dayType, value.vehicleType,
       value.startTime, value.endTime, value.firstHourAmount, value.subsequentHourAmount, value.flatAmount, value.dailyMaxAmount,
@@ -1063,6 +1116,8 @@ export async function saveRate(value, id = null) {
       );
       rateId = result.insertId;
     }
+    await conn.execute('UPDATE parking_rates SET zone = ?, grace_minutes = ?, rule_code = ? WHERE id = ?',
+      [value.zone || 'standard', value.graceMinutes || 0, value.ruleCode || null, rateId]);
     if (Array.isArray(value.steps)) {
       await conn.execute('DELETE FROM parking_rate_steps WHERE parking_rate_id = ?', [rateId]);
       for (const step of value.steps) {

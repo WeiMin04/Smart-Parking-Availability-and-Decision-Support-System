@@ -198,9 +198,10 @@ async function layoutPass(browser, name, session) {
   });
   await guarded(name, 'layout', 'comparison modal fits the viewport', async () => {
     const add = page.locator('button[aria-label^="Add "][aria-label$=" to comparison"]');
-    await add.nth(0).click();
-    await add.nth(0).click();
-    await page.locator('.compare-tray-actions button.secondary-action').click();
+    await add.first().evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await add.first().click();
+    await add.first().evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await add.first().click();
     await waitCompareLoaded(page);
     const fit = await page.evaluate(() => {
       const panel = document.querySelector('.compare-panel').getBoundingClientRect();
@@ -245,10 +246,13 @@ async function functionalPass(browser, session) {
     await page.locator('#parking-map').scrollIntoViewIfNeeded();
     await page.waitForSelector('.google-traffic-map .gm-style, .google-traffic-map .empty-state', { timeout: 20000 });
     const error = await page.locator('.google-traffic-map .empty-state').textContent().catch(() => null);
-    record(vp, 'map', 'Google map loads', !error, error ? `map error shown: ${error}` : 'Google Maps JS rendered (.gm-style present)');
+    record(vp, 'map', 'Google map loads', error && process.env.E2E_OFFLINE === 'true' ? null : !error, error ? `map error shown: ${error}` : 'Google Maps JS rendered (.gm-style present)');
   });
   await guarded(vp, 'map', 'nearby parking for "Suria KLCC"', async () => {
+    const response = page.waitForResponse(r => r.url().endsWith('/places/nearby') && r.request().method() === 'POST');
     await page.locator('.quick-links button', { hasText: 'Suria KLCC' }).click();
+    const nearby = await response;
+    if (process.env.E2E_OFFLINE === 'true') record(vp, 'map', 'catalogue fallback', (await nearby.json()).source === 'catalogue');
     await page.waitForFunction(() => {
       const list = document.querySelector('.parking-map-list');
       return list && !list.innerText.includes('Finding nearby parking') && !list.innerText.startsWith('Search a place such as');
@@ -376,14 +380,15 @@ async function functionalPass(browser, session) {
   const names = [];
   await guarded(vp, 'compare', 'one car park selected', async () => {
     names.push((await add.nth(0).getAttribute('aria-label')).replace(/^Add | to comparison$/g, ''));
-    await add.nth(0).click();
+    await add.first().evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await add.first().click();
     const tray = (await page.locator('.compare-tray strong').textContent()).trim();
     record(vp, 'compare', 'one car park: Compare is disabled', tray === 'Compare (1/3)' && (await trayButton.isDisabled()), `${tray}; button disabled=${await trayButton.isDisabled()}`);
   });
   await guarded(vp, 'compare', 'two car parks', async () => {
     names.push((await add.nth(0).getAttribute('aria-label')).replace(/^Add | to comparison$/g, ''));
-    await add.nth(0).click();
-    await trayButton.click();
+    await add.first().evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await add.first().click();
     await waitCompareLoaded(page);
     const costs = await compareCosts(page);
     record(vp, 'compare', 'two car parks: two columns', costs.length === 2, costs.map((c) => `${c.name}: ${c.cost}`).join('; '));
@@ -392,6 +397,7 @@ async function functionalPass(browser, session) {
     const escaped = await tabStaysInDialog(page);
     record(vp, 'focus', 'Tab stays inside the compare modal', escaped.length === 0, escaped.length ? `focus left dialog at presses ${escaped.slice(0, 4).join(', ')}` : '25 Tab presses stayed inside');
     await page.keyboard.press('Escape');
+    await page.waitForSelector(".compare-tray-actions button.secondary-action:focus", { timeout: 3000 });
     const closed = (await page.locator('[aria-labelledby="compare-title"]').count()) === 0;
     const after = await focusInfo(page);
     record(vp, 'focus', 'Escape closes the compare modal', closed);
@@ -399,16 +405,16 @@ async function functionalPass(browser, session) {
   });
   await guarded(vp, 'compare', 'three car parks and costs match the API', async () => {
     names.push((await add.nth(0).getAttribute('aria-label')).replace(/^Add | to comparison$/g, ''));
-    await add.nth(0).click();
-    await trayButton.click();
+    await add.first().evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await add.first().click();
     await waitCompareLoaded(page);
     const costs = await compareCosts(page);
     await shot(page, 'desktop-09-compare-three');
-    const ids = await page.evaluate(async (wanted) => {
-      const response = await fetch(`${window.location.protocol}//localhost:4000/api/malls`);
+    const ids = await page.evaluate(async ({ wanted, api }) => {
+      const response = await fetch(`${api}/malls`);
       const all = await response.json();
       return wanted.map((name) => (Array.isArray(all) ? all : all.malls || []).find((m) => m.name === name)?.id);
-    }, names);
+    }, { wanted: names, api: API });
     const expected = await apiCompare(ids, 120);
     const mismatches = costs.filter((c) => expected.get(c.name) !== c.cost);
     record(vp, 'compare', 'three car parks: three columns', costs.length === 3, costs.map((c) => `${c.name}: ${c.cost}`).join('; '));
@@ -454,9 +460,9 @@ async function functionalPass(browser, session) {
     record(vp, 'compare', 'remove from compare inside the modal (tray hidden while open)', trayHiddenWhileOpen && columns === 2 && trayAfter === 'Compare (1/3)' && disabled, `trayHidden=${trayHiddenWhileOpen}; 3→${columns}→${one}; after close: ${trayAfter} disabled=${disabled}`);
   });
   await guarded(vp, 'states', 'comparison error state', async () => {
-    await add.nth(0).click();
-    await page.route('**/api/malls/compare**', (route) => route.abort());
-    await trayButton.click();
+    await page.route('**/api/malls/compare**', route => route.abort());
+    await add.first().evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await add.first().click();
     const alert = page.locator('[aria-labelledby="compare-title"] [role="alert"]');
     await alert.waitFor({ timeout: 10000 });
     await shot(page, 'desktop-10-compare-error');
@@ -576,7 +582,7 @@ async function functionalPass(browser, session) {
   // ---------- Loading state ----------
   ({ context, page } = await newPage(browser, vp, session));
   await guarded(vp, 'states', 'loading state while the API is slow', async () => {
-    await page.route('**/localhost:4000/api/malls**', async (route) => {
+    await page.route(API + '/malls**', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 3000));
       await route.continue().catch(() => {});
     });
@@ -651,7 +657,7 @@ async function functionalPass(browser, session) {
   // ---------- Backend unreachable ----------
   ({ context, page } = await newPage(browser, vp, session));
   await guarded(vp, 'states', 'error state when the backend is unreachable', async () => {
-    await page.route('**/localhost:4000/**', (route) => route.abort());
+    await page.route(API + '/**', (route) => route.abort());
     await page.goto(BASE, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(3000);
     const messages = await page.$$eval('[role="alert"], .empty-state, .form-error, .notice', (els) => els.map((e) => e.textContent.trim()).filter(Boolean));
@@ -669,7 +675,7 @@ async function functionalPass(browser, session) {
 fs.mkdirSync(OUT, { recursive: true });
 fs.mkdirSync(REDESIGN_OUT, { recursive: true });
 const session = await login();
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'chrome' }), headless: true });
 const startedAt = new Date().toISOString();
 try {
   await functionalPass(browser, session);

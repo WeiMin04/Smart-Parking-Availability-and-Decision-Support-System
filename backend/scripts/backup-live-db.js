@@ -6,7 +6,7 @@
  *   3. checks the file exists and is non-empty, records size and SHA-256
  *   4. restores it into a disposable parkwise_backupcheck_* database and compares exact
  *      row counts table by table, then drops only that disposable database
- *   5. writes backups/<file>.manifest.json and docs/evidence/live-backup-manifest.json
+ *   5. writes backups/<file>.manifest.json and optionally docs/evidence/live-backup-manifest.json
  * Never prints the password. Never deletes a backup file.
  */
 import { spawnSync } from 'node:child_process';
@@ -45,7 +45,7 @@ async function exactCounts(admin, dbName) {
 }
 
 async function main() {
-  if (!LIVE_DB) throw new Error('DB_NAME is not set in backend/.env.');
+  if (!/^[a-zA-Z0-9_]+$/.test(LIVE_DB || '')) throw new Error('DB_NAME is not set in backend/.env.');
   const admin = await mysql.createConnection(conn);
   const [[server]] = await admin.query('SELECT VERSION() version, @@hostname hostname');
   const [[exists]] = await admin.query('SELECT COUNT(*) n FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?', [LIVE_DB]);
@@ -57,9 +57,9 @@ async function main() {
   const file = path.join(dir, `${LIVE_DB}-${stamp}.sql`);
 
   const liveCountsBefore = await exactCounts(admin, LIVE_DB);
-  const out = fs.openSync(file, 'w');
+  const out = fs.openSync(file, 'wx', 0o600);
   const dump = spawnSync('mysqldump', [
-    ...cliArgs, '--single-transaction', '--no-tablespaces', '--routines', '--triggers', '--hex-blob', '--set-gtid-purged=OFF', LIVE_DB
+    ...cliArgs, '--single-transaction', '--no-tablespaces', '--routines', '--triggers', '--hex-blob', ...(server.version.includes('MariaDB') ? [] : ['--set-gtid-purged=OFF']), LIVE_DB
   ], { env: childEnv, stdio: ['ignore', out, 'pipe'], encoding: 'utf8' });
   fs.closeSync(out);
   if (dump.status !== 0) throw new Error(`mysqldump failed: ${String(dump.stderr).replace(conn.password || '\u0000', '***')}`);
@@ -106,9 +106,11 @@ async function main() {
     verified: !restoreError && mismatches.length === 0
   };
   fs.writeFileSync(`${file}.manifest.json`, JSON.stringify(manifest, null, 2));
-  const evidenceDir = path.join(root, 'docs/evidence');
-  fs.mkdirSync(evidenceDir, { recursive: true });
-  fs.writeFileSync(path.join(evidenceDir, 'live-backup-manifest.json'), JSON.stringify(manifest, null, 2));
+  if (process.env.WRITE_BACKUP_EVIDENCE === 'true') {
+    const evidenceDir = path.join(root, 'docs/evidence');
+    fs.mkdirSync(evidenceDir, { recursive: true });
+    fs.writeFileSync(path.join(evidenceDir, 'live-backup-manifest.json'), JSON.stringify(manifest, null, 2));
+  }
   console.log(JSON.stringify({ verified: manifest.verified, file: manifest.file, sizeBytes: stat.size, sha256, mismatches }, null, 2));
   if (!manifest.verified) process.exit(2);
 }

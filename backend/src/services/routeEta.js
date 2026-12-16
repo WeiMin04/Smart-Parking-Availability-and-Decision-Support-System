@@ -1,24 +1,14 @@
+import { googleJson } from './google.js';
 /**
  * Driving distance / ETA via Google Routes API when enabled.
  * Never invents ETA from straight-line distance.
  */
 
 const ROUTES_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
-const ROUTE_CACHE_TTL_MS = 3 * 60 * 1000;
-const ROUTE_FETCH_TIMEOUT_MS = 4500;
-const routeCache = new Map();
-
 export function isValidLatLng(lat, lng) {
   return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
 }
 
-export function clearRouteCache() {
-  routeCache.clear();
-}
-
-function cacheKey(oLat, oLng, dLat, dLng) {
-  return `${oLat.toFixed(4)},${oLng.toFixed(4)}->${dLat.toFixed(4)},${dLng.toFixed(4)}`;
-}
 
 export function straightLineDistanceKm(from, to) {
   const fromLat = Number(from?.latitude ?? from?.lat);
@@ -39,7 +29,7 @@ export function straightLineDistanceKm(from, to) {
 }
 
 function routeKey() {
-  return process.env.GOOGLE_ROUTES_API_KEY || process.env.GOOGLE_MAPS_API_KEY || '';
+  return process.env.GOOGLE_ROUTES_API_KEY || (process.env.NODE_ENV !== 'production' && process.env.GOOGLE_MAPS_API_KEY) || '';
 }
 
 export function routesConfigured() {
@@ -85,15 +75,9 @@ export async function computeRouteMetrics(origin, destination) {
       message: 'Driving ETA unavailable — Google Routes is not configured.'
     };
   }
-  const ck = cacheKey(oLat, oLng, dLat, dLng);
-  const cached = routeCache.get(ck);
-  if (cached && cached.expiresAt > Date.now()) {
-    return { ...cached.value, cached: true };
-  }
   try {
-    const response = await fetch(ROUTES_URL, {
+    const { response, payload } = await googleJson(ROUTES_URL, {
       method: 'POST',
-      signal: AbortSignal.timeout(ROUTE_FETCH_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': key,
@@ -108,7 +92,6 @@ export async function computeRouteMetrics(origin, destination) {
         units: 'METRIC'
       })
     });
-    const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       return {
         ...base,
@@ -150,8 +133,6 @@ export async function computeRouteMetrics(origin, destination) {
           : null,
       method: 'google_routes'
     };
-    if (routeCache.size > 500) routeCache.clear();
-    routeCache.set(ck, { value: result, expiresAt: Date.now() + ROUTE_CACHE_TTL_MS });
     return result;
   } catch (err) {
     const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';

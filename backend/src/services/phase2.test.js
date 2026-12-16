@@ -13,8 +13,7 @@ import {
 import {
   isValidLatLng,
   straightLineDistanceKm,
-  computeRouteMetrics,
-  clearRouteCache
+  computeRouteMetrics
 } from './routeEta.js';
 
 test('2.1 PDI sensitivity analysis reports baseline, deltas, and navigation dominance', () => {
@@ -85,7 +84,7 @@ test('2.4 Route ETA validates coordinate ranges and never invents ETA when uncon
   assert.equal(isValidLatLng(3.07, 190), false);
   assert.equal(straightLineDistanceKm({ lat: 95, lng: 101 }, { lat: 3.07, lng: 101.6 }), null);
 
-  clearRouteCache();
+
   const prevKey = process.env.GOOGLE_ROUTES_API_KEY;
   const prevMaps = process.env.GOOGLE_MAPS_API_KEY;
   delete process.env.GOOGLE_ROUTES_API_KEY;

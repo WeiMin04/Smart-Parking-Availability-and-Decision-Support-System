@@ -288,6 +288,14 @@ test('Trips: 6 simultaneous creations by one user for the same mall create exact
   assert.equal(await scalar("SELECT COUNT(*) FROM interaction_logs WHERE user_id = ? AND interaction_type = 'planning'", [users.alice.id]), 1);
 });
 
+test('Trips: non-Boolean replacement never cancels the active trip', async () => {
+  for (const replace of ['false', 'true', 1, null, {}]) {
+    const result = await api('POST', '/api/trips', { token: users.alice.token, body: { mallId: mallIds[1], replace } });
+    assert.equal(result.status, 400);
+  }
+  assert.equal((await trips.findActiveTrip(users.alice.id)).mallId, mallIds[0]);
+});
+
 test('Trips: simultaneous creations by one user for different malls (no replace) -> one 201, others 409', async () => {
   const results = await Promise.all(mallIds.slice(0, 3).map((mallId) => (
     api('POST', '/api/trips', { token: users.dave.token, body: { mallId } })
@@ -437,7 +445,6 @@ test('Password reset: invalid, expired, valid, reused and concurrent tokens; bru
 });
 
 test('Compare (HTTP): duration cost uses the structured stepped tariff end-to-end; missing rates stay unavailable', async () => {
-  const { dayTypeFor } = await import('../src/services/parkingRates.js');
   const utama = await scalar("SELECT id FROM malls WHERE name LIKE '1 Utama%' LIMIT 1");
   const pyramid = await scalar("SELECT id FROM malls WHERE name LIKE 'Sunway Pyramid Indoor%' LIMIT 1");
   const unrated = await scalar(
@@ -447,11 +454,11 @@ test('Compare (HTTP): duration cost uses the structured stepped tariff end-to-en
   );
   assert.ok(utama && pyramid && unrated, 'seeded malls with and without structured rates exist');
 
-  const five = await api('GET', `/api/malls/compare?mallIds=${utama},${pyramid},${unrated}&durationMinutes=300`);
+  const five = await api('GET', `/api/malls/compare?mallIds=${utama},${pyramid},${unrated}&durationMinutes=300&arrivalAt=2026-12-17T02:00:00Z`);
   assert.equal(five.status, 200);
   const byId = new Map(five.body.items.map((item) => [Number(item.id), item]));
   assert.equal(byId.get(Number(utama)).estimatedCost.amount, 6, '1 Utama: RM4 first 4h + 1 × RM2');
-  assert.equal(byId.get(Number(pyramid)).estimatedCost.amount, dayTypeFor() === 'weekend' ? 7 : 6);
+  assert.equal(byId.get(Number(pyramid)).estimatedCost.amount, 6);
   assert.equal(byId.get(Number(unrated)).estimatedCost.available, false);
   assert.equal(byId.get(Number(unrated)).estimatedCost.amount, null);
 
@@ -461,30 +468,16 @@ test('Compare (HTTP): duration cost uses the structured stepped tariff end-to-en
 
 // ---------- Rate provenance, review status and the admin rate workflow ----------
 
-test('Rates (DB): curated seeds are manually_curated, never official; Suria KLCC is flagged for review and not priced', async () => {
-  const official = await scalar("SELECT COUNT(*) FROM parking_rates WHERE verification_status IN ('official_verified', 'operator_confirmed')");
-  assert.equal(official, 0, 'no seeded rate has a recorded official source, so none is labelled confirmed');
-  const [suria] = await db.execute(
-    `SELECT r.verification_status AS status, r.confidence_status AS confidence, r.notes, r.first_hour_amount AS first, r.subsequent_hour_amount AS next
-     FROM parking_rates r JOIN parking_facilities p ON p.id = r.parking_facility_id JOIN malls m ON m.id = p.mall_id
-     WHERE m.name = 'Suria KLCC Parking'`
-  );
-  assert.equal(suria.length, 1);
-  assert.equal(suria[0].status, 'needs_review');
-  assert.equal(suria[0].confidence, 'unverified');
-  assert.match(suria[0].notes, /RM9/);
-  assert.deepEqual([Number(suria[0].first), Number(suria[0].next)], [5, 4], 'the conflicting amounts are kept, not silently replaced');
-
+test('Rates: KLCC uses the official standard schedule and keeps curated estimates distinct', async () => {
+  assert.equal(await scalar("SELECT COUNT(*) FROM parking_rates WHERE verification_status = 'official_verified' AND source_reference IS NULL"), 0);
   const suriaId = await scalar("SELECT id FROM malls WHERE name = 'Suria KLCC Parking'");
   const utama = await scalar("SELECT id FROM malls WHERE name LIKE '1 Utama%' LIMIT 1");
-  const compare = await api('GET', `/api/malls/compare?mallIds=${suriaId},${utama}&durationMinutes=120`);
+  const compare = await api('GET', `/api/malls/compare?mallIds=${suriaId},${utama}&durationMinutes=120&arrivalAt=2026-12-17T02:00:00Z`);
   assert.equal(compare.status, 200);
   assert.ok(compare.body.pricingContext.dayType);
   const suriaItem = compare.body.items.find((item) => Number(item.id) === Number(suriaId));
-  assert.equal(suriaItem.estimatedCost.available, false);
-  assert.equal(suriaItem.estimatedCost.amount, null);
-  assert.match(suriaItem.estimatedCost.reason, /review/);
-  assert.equal(suriaItem.structuredRate.verificationStatus, 'needs_review');
+  assert.equal(suriaItem.estimatedCost.amount, 10);
+  assert.equal(suriaItem.structuredRate.verificationStatus, 'official_verified');
   const utamaItem = compare.body.items.find((item) => Number(item.id) === Number(utama));
   assert.equal(utamaItem.estimatedCost.verified, false, 'a curated price is shown but not claimed as verified');
 });
@@ -493,13 +486,13 @@ test('Rates (DB): upgrade reclassifies legacy labels once; re-bootstrap is inser
   const { ensureCuratedParkingRates } = await import('../src/services/parkingRates.js');
   await db.execute('ALTER TABLE parking_rates DROP COLUMN verification_status');
   await db.execute(`UPDATE parking_rates r JOIN parking_facilities p ON p.id = r.parking_facility_id JOIN malls m ON m.id = p.mall_id
-    SET r.confidence_status = IF(m.name = 'Suria KLCC Parking', 'reported', 'verified')`);
+    SET r.confidence_status = 'verified'`);
   const before = await scalar('SELECT COUNT(*) FROM parking_rates');
   await ensureCuratedParkingRates();
   assert.equal(await scalar('SELECT COUNT(*) FROM parking_rates'), before, 'upgrade adds no rows');
-  assert.equal(await scalar("SELECT COUNT(*) FROM parking_rates WHERE confidence_status = 'verified'"), 0,
+  assert.equal(await scalar("SELECT COUNT(*) FROM parking_rates WHERE confidence_status = 'verified' AND source_reference IS NULL"), 0,
     'legacy "verified" without an official source URL is downgraded to manually curated');
-  assert.equal(await scalar("SELECT COUNT(*) FROM parking_rates WHERE verification_status = 'needs_review'"), 1);
+  assert.equal(await scalar("SELECT COUNT(*) FROM parking_rates WHERE verification_status = 'official_verified'"), 7);
 
   const rateId = await scalar(`SELECT r.id FROM parking_rates r JOIN parking_facilities p ON p.id = r.parking_facility_id
     JOIN malls m ON m.id = p.mall_id WHERE m.name LIKE '1 Utama%' LIMIT 1`);
@@ -551,6 +544,9 @@ test('Rates (HTTP): admin rate workflow validates evidence, steps and downgrades
   const forced = await api('PATCH', `/api/parking-rates/${created.body.id}`, { token, body: { verificationStatus: 'needs_review', force: true } });
   assert.equal(forced.status, 200);
   assert.equal(forced.body.rate.confidenceStatus, 'unverified');
+  assert.ok(await scalar('SELECT COUNT(*) FROM parking_rate_history WHERE rate_id = ?', [created.body.id]));
+  const { saveRate } = await import('../src/services/parkingRates.js');
+  await assert.rejects(saveRate({ ...forced.body.rate, isActive: 1 }), { code: 'RATE_OVERLAP' });
 
   const badSource = await api('POST', '/api/parking-rates/sources', { token, body: { name: 'Some official page', sourceType: 'official_website' } });
   assert.equal(badSource.status, 400);
@@ -565,4 +561,27 @@ test('Rates (HTTP): admin rate workflow validates evidence, steps and downgrades
     coverage.officialSourceVerified + coverage.operatorConfirmed + coverage.manuallyCurated + coverage.userReported + coverage.needsReview
     + admin.body.rates.filter((rate) => rate.isActive && rate.verificationStatus === 'expired').length);
   assert.ok(admin.body.rates.some((rate) => rate.mallName && rate.facilityName));
+});
+
+test('Concurrent monitor runs deduplicate trip alerts, stop after cancellation and expire stale plans', async () => {
+  const { evaluateTrips, notifyActive } = await import('../src/services/monitor.js');
+  await createUser('monitor');
+  const { id, token } = users.monitor;
+  const mallId = mallIds[0];
+  const plan = () => api('POST', '/api/trips', { token, body: { mallId } });
+  assert.equal((await plan()).status, 201);
+  const trip = await trips.findActiveTrip(id);
+  await db.execute("UPDATE malls SET status = 'inactive' WHERE id = ?", [mallId]);
+  try {
+    await Promise.all([evaluateTrips(), evaluateTrips()]);
+    const count = () => scalar('SELECT COUNT(*) FROM notifications WHERE user_id = ?', [id]);
+    assert.equal(await count(), 1);
+    await db.execute('UPDATE trip_plans SET planned_at = NOW() - INTERVAL 7 HOUR WHERE id = ?', [trip.id]);
+    await evaluateTrips();
+    assert.equal(await trips.findActiveTrip(id), null);
+    assert.equal(await notifyActive(trip, 'risk', 'late alert'), null);
+    assert.equal(await count(), 1);
+  } finally {
+    await db.execute("UPDATE malls SET status = 'active' WHERE id = ?", [mallId]);
+  }
 });

@@ -31,7 +31,7 @@ const schemas = {
   Session: obj({ token: { type: 'string', description: 'JWT (7 days). Carries the user\'s session version, so it stops working after a password change, a password reset or "sign out of all devices".' }, user: ref('User') }),
   Forecast: obj({
     score: nullable({ type: 'number', description: 'Forecast crowding-risk estimate 0–100, or null when there is not enough real data.' }),
-    level: str, label: str, at: str, horizonHours: int, confidence: str, method: str, historicalScore: nullable(num)
+    level: str, label: str, at: str, horizonHours: num, confidence: str, method: str, historicalScore: nullable(num)
   }, ['score', 'level', 'label', 'horizonHours', 'confidence', 'method']),
   Demand: {
     description: 'Parking Demand Index (PDI): a behaviour-derived crowding-risk estimate from app activity and trip plans. It is not occupancy, not a count of vacant bays and not a sensor reading. Google TrafficLayer shows road traffic only and does not feed PDI.',
@@ -56,7 +56,7 @@ const schemas = {
   RateStep: obj({ id: int, stepOrder: int, fromHour: int, toHour: nullable({ type: 'integer', description: 'null = open-ended last step' }), amount: num }),
   Rate: obj({
     id: int, parkingFacilityId: int, sourceId: int, sourceName: str, sourceType: str, sourceUrl: nullable(str),
-    sourceReference: nullable(str), verificationStatus: ref('VerificationStatus'),
+    zone: str, graceMinutes: int, sourceReference: nullable(str), verificationStatus: ref('VerificationStatus'),
     confidenceStatus: { type: 'string', enum: ['verified', 'reported', 'unverified', 'expired'], description: 'Legacy label derived from verificationStatus.' },
     rateType: { type: 'string', enum: ['flat', 'hourly', 'progressive', 'daily_max', 'entry', 'overnight', 'other'] },
     dayType: { type: 'string', enum: ['weekday', 'weekend', 'public_holiday', 'all_days'] },
@@ -96,7 +96,7 @@ const schemas = {
     description: 'Rejected with 400 when inconsistent: official_verified needs an http(s) source URL, operator_confirmed needs a reference, confirmed statuses need lastVerifiedAt, steps must start at hour 0 and be contiguous, and each rate type needs its amount fields.',
     required: ['parkingFacilityId', 'sourceId', 'rateType', 'dayType'],
     properties: {
-      parkingFacilityId: int, sourceId: int, sourceReference: nullable(str), verificationStatus: ref('VerificationStatus'),
+      parkingFacilityId: int, sourceId: int, zone: str, graceMinutes: int, sourceReference: nullable(str), verificationStatus: ref('VerificationStatus'),
       rateType: str, dayType: str, vehicleType: nullable(str), startTime: nullable(str), endTime: nullable(str),
       firstHourAmount: nullable(num), subsequentHourAmount: nullable(num), flatAmount: nullable(num), dailyMaxAmount: nullable(num),
       currency: str, rateDescriptionOriginal: nullable(str), validFrom: nullable(str), validUntil: nullable(str), lastVerifiedAt: nullable(str), notes: nullable(str),
@@ -148,7 +148,7 @@ const schemas = {
 
 const mallInput = obj({ name: str, address: str, city: str, openingHours: nullable(str), description: nullable(str), latitude: nullable(num), longitude: nullable(num), status: { type: 'string', enum: ['active', 'inactive'] } }, ['name', 'address', 'city']);
 const parkingInput = obj({ mallId: int, name: str, totalBays: nullable(int), rateDescription: nullable(str), operatingHours: nullable(str), layoutDescription: nullable(str), status: { type: 'string', enum: ['active', 'inactive'] } }, ['mallId', 'name']);
-const eventInput = obj({ mallId: int, title: str, eventDate: { type: 'string', description: 'YYYY-MM-DD' } }, ['mallId', 'title', 'eventDate']);
+const eventInput = obj({ sourceUrl: str, mallId: int, title: str, eventDate: { type: 'string', description: 'YYYY-MM-DD' } }, ['mallId', 'title', 'eventDate']);
 const rateWrite = obj({ id: int, rate: ref('Rate'), rates: arrayOf(ref('Rate')) }, ['rate']);
 
 const paths = {
@@ -172,12 +172,12 @@ const paths = {
 
   '/malls': { get: { tags: ['Malls'], summary: 'List active car parks with crowding risk', parameters: [query('q', str, 'Filter by name or city')], responses: { 200: json('Car parks', arrayOf(ref('MallSummary'))) } } },
   '/malls/search': { post: { tags: ['Malls'], summary: 'Search car parks (logged as search activity)', requestBody: body(obj({ query: str })), responses: { 200: json('Matching car parks with nearby lots', arrayOf(ref('MallSummary'))), 400: error('Empty query'), 429: error('Too many searches') } } },
-  '/malls/for-you': { get: { tags: ['Malls'], summary: 'Personal recommendations', security: auth, responses: { 200: json('Ranked recommendations', obj({ personalised: bool, method: str, usualMallId: nullable(int), activeTrip: nullable({ type: 'object' }), recommendations: arrayOf(ref('MallSummary')), recommendationTotal: int, hasMore: bool, previewLimit: int })), ...AUTH_ERRORS } } },
+  '/malls/for-you': { get: { tags: ['Malls'], summary: 'Personal recommendations', security: auth, parameters: [query('arrivalAt', str, 'ISO timestamp with explicit timezone'), query('travelMinutes', int, 'Travel time when arrivalAt is absent'), query('zone', str, 'Default standard'), query('durationMinutes', int, '1–1440, default 120'), query('destinationLat', num, 'Destination latitude'), query('destinationLng', num, 'Destination longitude')], responses: { 200: json('Ranked recommendations', obj({ personalised: bool, method: str, usualMallId: nullable(int), activeTrip: nullable({ type: 'object' }), recommendations: arrayOf(ref('MallSummary')), recommendationTotal: int, hasMore: bool, previewLimit: int })), ...AUTH_ERRORS } } },
   '/malls/popular': { get: { tags: ['Malls'], summary: 'Popular Parking (30 days)', description: 'Counts each signed-in user once per car park and signal. Real data only unless DEMO_MODE is enabled; a car park needs at least two distinct users to appear.', parameters: [query('limit', int, '1–30, default 12'), query('source', { type: 'string', enum: ['real', 'synthetic', 'all'] }, 'Ignored (forced to real) unless DEMO_MODE is enabled')], responses: { 200: json('Popular car parks', obj({ windowDays: int, dataSource: str, isDemo: bool, label: str, items: arrayOf(ref('PopularItem')), previewLimit: int })) } } },
   '/malls/compare': {
     get: {
       tags: ['Malls'], summary: 'Compare 2–3 car parks',
-      parameters: [query('mallIds', str, 'Comma-separated ids (alias: ids)'), query('durationMinutes', int, '1–1440, default 120'), query('originLat', num, 'Optional origin for distance and route'), query('originLng', num, 'Optional origin for distance and route')],
+      parameters: [query('arrivalAt', str, 'ISO timestamp with explicit timezone'), query('travelMinutes', int, 'Travel time when arrivalAt is absent'), query('zone', str, 'Default standard'), query('mallIds', str, 'Comma-separated ids (alias: ids)'), query('durationMinutes', int, '1–1440, default 120'), query('originLat', num, 'Optional origin for distance and route'), query('originLng', num, 'Optional origin for distance and route')],
       responses: { 200: json('Comparison', obj({ maxItems: int, durationMinutes: int, pricingContext: ref('PricingContext'), items: arrayOf(ref('CompareItem')) })), 400: error('Fewer than 2 or more than 3 ids'), 404: error('Not enough matching car parks') }
     }
   },
@@ -190,7 +190,7 @@ const paths = {
     get: { tags: ['Parking rates'], summary: 'Structured rates for one car park', parameters: [query('mallId', int, 'Mall id'), query('facilityId', int, 'Parking facility id (alias: parkingFacilityId)')], responses: { 200: json('Rates with verification status', ref('RateDisplay')), 400: error('mallId or facilityId required'), 404: error('Not found') } },
     post: { tags: ['Parking rates (admin)'], summary: 'Create a rate', security: auth, requestBody: body(ref('RateInput')), responses: { 201: json('Created', rateWrite), 400: error('Validation failed, or unknown facility or source'), ...ADMIN_ERRORS } }
   },
-  '/parking-rates/compare': { get: { tags: ['Parking rates'], summary: 'Structured rates for several car parks', parameters: [query('mallIds', str, 'Comma-separated mall ids (alias: ids)')], responses: { 200: json('Rates by mall', obj({ mallIds: arrayOf(int), ratesByMall: { type: 'object', additionalProperties: ref('RateDisplay') } })), 400: error('No ids') } } },
+  '/parking-rates/compare': { get: { tags: ['Parking rates'], summary: 'Structured rates for several car parks', parameters: [query('arrivalAt', str, 'ISO timestamp with explicit timezone'), query('travelMinutes', int, 'Travel time when arrivalAt is absent'), query('zone', str, 'Default standard'), query('mallIds', str, 'Comma-separated mall ids (alias: ids)')], responses: { 200: json('Rates by mall', obj({ mallIds: arrayOf(int), ratesByMall: { type: 'object', additionalProperties: ref('RateDisplay') } })), 400: error('No ids') } } },
   '/parking-rates/admin': { get: { tags: ['Parking rates (admin)'], summary: 'All rates with coverage', security: auth, responses: { 200: json('Rates and coverage', obj({ rates: arrayOf({ allOf: [ref('Rate'), obj({ facilityName: str, mallId: int, mallName: str })] }), coverage: ref('RateCoverage') })), ...ADMIN_ERRORS } } },
   '/parking-rates/coverage': { get: { tags: ['Parking rates (admin)'], summary: 'Rate coverage summary', security: auth, responses: { 200: json('Coverage', ref('RateCoverage')), ...ADMIN_ERRORS } } },
   '/parking-rates/sources': {

@@ -10,7 +10,7 @@ export async function runBootstrap() {
   await ensureAppTables();
   await ensureMallCatalog();
   await ensureParkingRateData();
-  await ensureTodayEvents();
+  if (isDemoMode()) await ensureTodayEvents();
   await ensureHistoricalDemandSamples();
   return ensureAdminUser();
 }
@@ -169,6 +169,19 @@ export async function ensureAppTables() {
   await db.execute("ALTER TABLE trip_plans ADD COLUMN data_source ENUM('real', 'synthetic') NOT NULL DEFAULT 'real'").catch(() => {});
   await db.execute('CREATE INDEX idx_interaction_logs_source_created ON interaction_logs (data_source, created_at)').catch(() => {});
   await db.execute('CREATE INDEX idx_trip_plans_source_status ON trip_plans (data_source, status)').catch(() => {});
+  for (const query of [
+    'ALTER TABLE mall_events ADD COLUMN source_url VARCHAR(500) NULL',
+    'ALTER TABLE notifications ADD COLUMN trigger_key VARCHAR(100) NULL',
+    'CREATE UNIQUE INDEX uq_notification_trigger ON notifications (user_id, trigger_key)',
+    'ALTER TABLE trip_plans ADD COLUMN last_level VARCHAR(24) NULL',
+    'CREATE UNIQUE INDEX uq_mall_name_city ON malls (name, city)',
+    'CREATE UNIQUE INDEX uq_facility_name ON parking_facilities (mall_id, name)',
+    'CREATE INDEX idx_events_date_mall ON mall_events (event_date, mall_id)'
+  ]) {
+    await db.execute(query).catch(error => {
+      if (!['ER_DUP_FIELDNAME', 'ER_DUP_KEYNAME'].includes(error.code)) throw error;
+    });
+  }
 }
 
 function sampleIntensity(name, hour, weekday) {
@@ -205,7 +218,7 @@ export async function ensureHistoricalDemandSamples(env = process.env) {
   const types = ['search', 'view', 'view', 'navigation', 'favourite', 'planning'];
   const rows = [];
   for (let dayShift = 3; dayShift <= 27; dayShift += 1) {
-    const weekday = new Date(Date.now() - dayShift * 86400000).getDay();
+    const weekday = new Date(Date.now() + 28800000 - dayShift * 86400000).getUTCDay();
     for (const hour of [12, 15, 19, 21]) {
       for (const mall of malls) {
         const count = sampleIntensity(mall.name, hour, weekday);

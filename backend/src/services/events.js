@@ -1,3 +1,5 @@
+import { isDemoMode } from '../config/dataPolicy.js';
+import { notifyActive } from './monitor.js';
 import { db } from '../config/db.js';
 import { findActiveTrip } from './trips.js';
 
@@ -15,7 +17,7 @@ export function parkingRiskMessage({ mallName, eventTitle, plannedTrip = false, 
 
 export async function eventsTodayByMallId() {
   const [rows] = await db.execute(
-    'SELECT mall_id AS mallId, title, description FROM mall_events WHERE event_date = CURDATE() ORDER BY id'
+    'SELECT mall_id AS mallId, title, description FROM mall_events WHERE event_date = CURDATE() AND (source_url IS NOT NULL OR ?) ORDER BY id', [isDemoMode()]
   );
   const map = new Map();
   for (const row of rows) {
@@ -28,8 +30,8 @@ export async function eventsTodayByMallId() {
 
 export async function eventTodayForMall(mallId) {
   const [rows] = await db.execute(
-    'SELECT title, description FROM mall_events WHERE mall_id = ? AND event_date = CURDATE() ORDER BY id LIMIT 1',
-    [mallId]
+    'SELECT title, description FROM mall_events WHERE mall_id = ? AND event_date = CURDATE() AND (source_url IS NOT NULL OR ?) ORDER BY id LIMIT 1',
+    [mallId, isDemoMode()]
   );
   if (!rows[0]) return null;
   return { title: rows[0].title, description: rows[0].description || null };
@@ -66,16 +68,16 @@ export async function syncEventNotifications(userId) {
     if (!mallName || !title) continue;
     const plannedTrip = Boolean(active && Number(active.mallId) === Number(mallId));
     const message = parkingRiskMessage({ mallName, eventTitle: title, plannedTrip });
-    const [existing] = await db.execute(
-      `SELECT id FROM notifications
-       WHERE user_id = ? AND mall_id = ? AND created_at >= CURDATE() AND message LIKE ? LIMIT 1`,
-      [userId, mallId, `%${title}%`]
-    );
-    if (existing.length) continue;
+    if (plannedTrip) {
+      const alert = await notifyActive(active, 'event', message);
+      if (alert) created.push(alert);
+      continue;
+    }
     const [result] = await db.execute(
-      'INSERT INTO notifications (user_id, mall_id, message) VALUES (?, ?, ?)',
-      [userId, mallId, message]
+      "INSERT INTO notifications (user_id, mall_id, message, trigger_key) VALUES (?, ?, ?, CONCAT('event:', ?, ':', CURDATE())) ON DUPLICATE KEY UPDATE id = id",
+      [userId, mallId, message, mallId]
     );
+    if (!result.insertId) continue;
     created.push({ id: result.insertId, mallId: Number(mallId), message, isRead: false });
   }
   return created;

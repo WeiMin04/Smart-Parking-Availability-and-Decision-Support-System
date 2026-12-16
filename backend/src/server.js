@@ -1,3 +1,4 @@
+import { startMonitor } from './services/monitor.js';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -60,20 +61,27 @@ app.use('/api/trips', writeLimiter, tripRoutes);
 app.use('/api/places', placesLimiter, placeRoutes);
 app.use('/api/parking-rates', parkingRateRoutes);
 app.use((error, _req, res, _next) => {
-  console.error(error?.message || 'Unexpected server error');
+  if (error.code === 'RATE_OVERLAP') return res.status(409).json({ message: 'Overlapping rate for this zone and day.' });
+  if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ message: 'This record already exists.' });
+  if (error.type === 'entity.parse.failed') return res.status(400).json({ message: 'Invalid JSON.' });
+  console.error(JSON.stringify({ event: 'request_failed', code: error.code || 'internal' }));
   res.status(500).json({ message: 'An unexpected server error occurred.' });
 });
 
 const port = process.env.PORT || 4000;
+if (!Number.isInteger(+port) || +port < 1 || +port > 65535) throw new Error('Invalid PORT');
+if (process.env.NODE_ENV === 'production' && (!process.env.DB_NAME || (process.env.JWT_SECRET || '').length < 32))
+  throw new Error('Set DB_NAME and a strong JWT_SECRET before production startup');
 runBootstrap()
   .then(async (admin) => {
     const [[connected]] = await db.query('SELECT DATABASE() AS name');
+    startMonitor();
     app.listen(port, () => {
       console.log(`API listening on ${port} (database: ${connected.name}${isDemoMode() ? ', DEMO_MODE' : ''})`);
-      if (admin?.created) console.log(`Initial admin account created for ${admin.email}.`);
+      if (admin?.created) console.log('Initial admin created.');
     });
   })
   .catch((error) => {
-    console.error('Unable to prepare database tables.', error?.message || error);
+    console.error(JSON.stringify({ event: 'bootstrap_failed', code: error.code || 'internal' }));
     process.exit(1);
   });

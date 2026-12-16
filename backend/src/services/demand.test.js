@@ -130,9 +130,8 @@ test('derives funnel intention quality from planners versus viewers', () => {
 });
 
 test('forecast blends historical hour pattern with current PDI', () => {
-  const now = new Date();
-  now.setHours(10, 0, 0, 0);
-  const weekday = now.getDay() + 1;
+  const now = new Date('2026-12-03T10:00:00+08:00');
+  const weekday = 5;
   const hourly = [
     { mallId: 1, weekday, hour: 11, searches: 8, views: 10, navigationRequests: 4, favourites: 2, sampleDays: 4, uniqueUsers: 12, events: 24 },
     { mallId: 1, weekday, hour: 12, searches: 8, views: 10, navigationRequests: 4, favourites: 2, sampleDays: 4, uniqueUsers: 12, events: 24 }

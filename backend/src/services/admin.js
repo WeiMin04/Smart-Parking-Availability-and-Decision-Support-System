@@ -1,3 +1,13 @@
+function invalidHours(value) {
+  if (!value || !/\d:/.test(value)) return false;
+  const range = value.match(/^(\d{1,2}):(\d\d)\s*(am|pm)?\s*[-–]\s*(\d{1,2}):(\d\d)\s*(am|pm)?$/i);
+  if (!range) return true;
+  const [, a, b, c, x, y, z] = range;
+  if (!!c !== !!z || +b > 59 || +y > 59) return true;
+  if ([a, x].some(h => c ? +h < 1 || +h > 12 : +h > 23)) return true;
+  return +a === +x && b === y && c?.toLowerCase() === z?.toLowerCase();
+}
+
 const INTERACTION_TYPES = ['search', 'view', 'favourite', 'planning', 'navigation', 'arrival', 'trip_cancelled'];
 
 export function rate(numerator, denominator) {
@@ -62,6 +72,7 @@ export function validateMallBody(body = {}, { partial = false } = {}) {
   const openingHours = body.openingHours != null || body.opening_hours != null
     ? String(body.openingHours ?? body.opening_hours).trim()
     : undefined;
+  if (invalidHours(openingHours)) return { error: 'Invalid opening hours.' };
   const description = body.description != null ? String(body.description).trim() : undefined;
   const statusProvided = Object.prototype.hasOwnProperty.call(body, 'status');
   const status = statusProvided ? normalizeStatus(body.status) : undefined;
@@ -107,6 +118,7 @@ export function validateParkingBody(body = {}, { partial = false } = {}) {
   const operatingHours = body.operatingHours != null || body.operating_hours != null
     ? String(body.operatingHours ?? body.operating_hours).trim()
     : undefined;
+  if (invalidHours(operatingHours)) return { error: 'Invalid operating hours.' };
   const layoutDescription = body.layoutDescription != null || body.layout_description != null
     ? String(body.layoutDescription ?? body.layout_description).trim()
     : undefined;

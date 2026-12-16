@@ -511,13 +511,16 @@ router.get('/events', async (req, res, next) => {
 
 router.post('/events', async (req, res, next) => {
   try {
+    const source = String(req.body.sourceUrl || '').trim();
+    if (source && (source.length > 500 || !URL.canParse(source) || new URL(source).protocol !== 'https:'))
+      return res.status(400).json({ message: 'Use an HTTPS event source.' });
     const parsed = validateEventBody(req.body);
     if (parsed.error) return res.status(400).json({ message: parsed.error });
     const { mallId, title, eventDate } = parsed.value;
     if (!(await mallExists(mallId))) return res.status(404).json({ message: 'Mall not found.' });
     const [result] = await db.execute(
-      'INSERT INTO mall_events (mall_id, title, event_date) VALUES (?, ?, ?)',
-      [mallId, title, eventDate]
+      'INSERT INTO mall_events (mall_id, title, event_date, source_url) VALUES (?, ?, ?, ?)',
+      [mallId, title, eventDate, source || null]
     );
     const [rows] = await db.execute(
       `SELECT ${EVENT_FIELDS} FROM mall_events e JOIN malls m ON m.id = e.mall_id WHERE e.id = ?`,
@@ -534,14 +537,17 @@ router.patch('/events/:id', async (req, res, next) => {
   try {
     const [current] = await db.execute(`SELECT ${EVENT_FIELDS} FROM mall_events e JOIN malls m ON m.id = e.mall_id WHERE e.id = ?`, [req.params.id]);
     if (!current[0]) return res.status(404).json({ message: 'Event not found.' });
+    const source = String(req.body.sourceUrl || '').trim();
+    if (source && (source.length > 500 || !URL.canParse(source) || new URL(source).protocol !== 'https:'))
+      return res.status(400).json({ message: 'Use an HTTPS event source.' });
     const parsed = validateEventBody(req.body, { partial: true });
     if (parsed.error) return res.status(400).json({ message: parsed.error });
     const next = parsed.value;
     if (next.mallId && !(await mallExists(next.mallId))) return res.status(404).json({ message: 'Mall not found.' });
     await db.execute(
-      'UPDATE mall_events SET mall_id = ?, title = ?, event_date = ? WHERE id = ?',
+      'UPDATE mall_events SET source_url = ?, mall_id = ?, title = ?, event_date = ? WHERE id = ?',
       [
-        next.mallId ?? current[0].mallId,
+        source || null, next.mallId ?? current[0].mallId,
         next.title ?? current[0].title,
         next.eventDate ?? sqlDate(current[0].eventDate),
         req.params.id

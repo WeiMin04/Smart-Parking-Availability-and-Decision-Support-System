@@ -78,7 +78,7 @@ test('Recommendation: unknown crowding is neutral (50), not "quietest"', () => {
   const unknown = decisionScoreBreakdown({ forecastScore: null, hasHistory: false });
   const knownZero = decisionScoreBreakdown({ forecastScore: 0, hasHistory: false });
   assert.equal(unknown.inputs.quiet, 50);
-  assert.equal(knownZero.inputs.quiet, 100);
+  assert.equal(knownZero.inputs.forecast, 100);
   assert.ok(unknown.total < knownZero.total);
 });
 
@@ -89,7 +89,7 @@ test('Forecast: weak history + no current signal stays insufficient; history alo
   assert.equal(none.method, 'fallback_current');
   const at = new Date('2026-12-03T10:00:00+08:00');
   const target = new Date(at.getTime() + 3600000);
-  const hourly = [{ mallId: 1, weekday: target.getDay() + 1, hour: target.getHours(), searches: 0, views: 0, navigationRequests: 6, favourites: 0, sampleDays: 3, uniqueUsers: 4, events: 18 }];
+  const hourly = [{ mallId: 1, weekday: new Date(+target + 28800000).getUTCDay() + 1, hour: new Date(+target + 28800000).getUTCHours(), searches: 0, views: 0, navigationRequests: 6, favourites: 0, sampleDays: 3, uniqueUsers: 4, events: 18 }];
   const historyOnly = forecastFromHistory(hourly, 1, 1, insufficient, at);
   assert.equal(historyOnly.method, 'historical_hour');
   assert.equal(historyOnly.score, historyOnly.historicalScore);
