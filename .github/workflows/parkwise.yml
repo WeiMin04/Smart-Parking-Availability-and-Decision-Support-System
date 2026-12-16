@@ -1,0 +1,48 @@
+name: Parkwise checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ephemeral
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pephemeral"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_USER: root
+      DB_PASSWORD: ephemeral
+      DB_NAME: unused
+      JWT_SECRET: isolated-ci-database-test-secret-only
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          for dir in backend frontend e2e; do npm ci --prefix "$dir"; done
+          npm --prefix frontend run build
+          npm --prefix backend test
+          npm --prefix backend run openapi:check
+          npm --prefix backend run test:integration
+      - name: Check driver flows without external credentials
+        env:
+          E2E_OFFLINE: 'true'
+          TEST_DB_NAME: parkwise_e2e
+        run: |
+          node backend/scripts/prepare-e2e-db.js
+          node backend/src/server.js &
+          npm --prefix frontend run dev &
+          curl -fsS --retry 15 --retry-connrefused http://localhost:4000/api/health
+          curl -fsS --retry 15 --retry-connrefused http://localhost:5173/
+          npm --prefix e2e test
