@@ -1,5 +1,5 @@
 {
-  "createdAt": "2026-12-03T13:09:05.930Z",
+  "createdAt": "2026-12-08T12:44:04.258Z",
   "database": "smart_parking",
   "server": {
     "host": "127.0.0.1",
@@ -7,9 +7,9 @@
     "mysqlVersion": "8.4.5",
     "hostname": "Wei-Mins-MacBook-Pro.local"
   },
-  "file": "backups/smart_parking-2026-12-03T13-09-05-507Z.sql",
-  "sizeBytes": 613973,
-  "sha256": "e7ed5088e588486028a6b7acdbc5c198d428543db92c6b747391b77476de5413",
+  "file": "backups/smart_parking-2026-12-08T12-44-02-806Z.sql",
+  "sizeBytes": 613934,
+  "sha256": "180f6ed61a9b9838264321a595ab252bde45dd336b0296a5c59b4bd225fcfb6d",
   "liveRowCounts": {
     "interaction_logs": 11963,
     "mall_events": 141,
@@ -25,7 +25,7 @@
     "users": 7
   },
   "restoreCheck": {
-    "disposableDatabase": "parkwise_backupcheck_1796303345693",
+    "disposableDatabase": "parkwise_backupcheck_1796733843632",
     "restored": true,
     "error": null,
     "restoredRowCounts": {
