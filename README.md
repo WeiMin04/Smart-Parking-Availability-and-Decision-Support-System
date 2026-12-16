@@ -4,6 +4,8 @@
 
 [Parkwise implementation and testing report](docs/Parkwise_Implementation_and_Testing_Report.md)
 
+[ERD, use case, activity and sequence diagrams](docs/system-design/Parkwise_Diagrams.md)
+
 Parkwise is a **decision-support** web application for drivers in the **Klang Valley**, with a detailed Sunway City cluster plus major lots in Kuala Lumpur, Petaling Jaya, Puchong, and Shah Alam. It helps you decide *whether now is a sensible time to leave for a car park*, based on how much interest other app users have shown in the **last hour**. The catalog is not malls only: it includes shopping malls, a theme park, a hospital, university campuses, an office tower, a hotel, and BRT park-and-ride.
 
 It is **not** a live parking-lot occupancy system. There are no sensors, cameras, RFID readers, or barrier feeds. The number you see is a **crowding-risk score** (Parking Demand Index, or PDI), not a count of empty bays.

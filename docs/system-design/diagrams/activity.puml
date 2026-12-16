@@ -1,0 +1,55 @@
+@startuml
+!include style.puml
+title Parkwise  /  From search to trip completion
+start
+:Sign in and search for parking;
+:Find matching catalogue lots and log search activity;
+if (Google Places results available?) then (yes)
+  :Combine Google and local matches;
+else (no)
+  :Use available catalogue results;
+endif
+:Review estimated crowding and alternatives;
+if (Compare two or three lots?) then (yes)
+  :Choose intended stay and resolve arrival time;
+  :Show applicable quotes or mark cost unavailable;
+endif
+:Select a destination and request a trip;
+if (Destination active?) then (yes)
+else (no)
+  :Show error and preserve any current trip;
+  stop
+endif
+if (Active trip to this lot?) then (yes)
+  :Reuse the active trip;
+else (no)
+  if (Another trip active?) then (yes)
+    :Show replacement dialog;
+    if (Driver confirms?) then (yes)
+      :Request replacement with Boolean true;
+    else (no)
+      :Keep the existing trip;
+      stop
+    endif
+  endif
+  :Cancel any prior trip and create plan\nin one transaction;
+  if (Write succeeds?) then (yes)
+    :Commit new PLANNING trip;
+  else (no)
+    :Roll back and preserve previous state;
+    stop
+  endif
+endif
+if (Cancel or expire before navigation?) then (yes)
+  :Mark CANCELLED;
+else (no)
+  :Start or continue NAVIGATING;
+  if (How does navigation end?) then (Confirm arrival)
+    :Mark ARRIVED;
+  else (Cancellation or expiry)
+    :Mark CANCELLED;
+  endif
+endif
+:End active-trip alerts and retain trip history;
+stop
+@enduml

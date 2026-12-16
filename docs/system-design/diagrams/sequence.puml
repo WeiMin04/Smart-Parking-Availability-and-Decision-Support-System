@@ -1,0 +1,64 @@
+@startuml
+!include style.puml
+title Parkwise  /  Replacing a trip and confirming arrival
+hide footbox
+skinparam maxMessageSize 205
+skinparam Padding 2
+skinparam ParticipantPadding 10
+skinparam ArrowFontSize 14
+autonumber
+actor Driver as D
+participant "React app" as UI
+participant "Express API" as API
+participant "Trip service" as T
+database MySQL as DB
+participant "Trip monitor" as M
+== A different trip is active ==
+D -> UI : Plan trip to B
+UI -> API : POST /api/trips  (B, replace=false)
+API -> T : Begin trip transaction
+T -> DB : Begin, lock driver, check B and read active trip
+DB --> T : Active trip A
+T -> DB : Commit without changing A
+T --> API : Conflict
+API --> UI : 409 ACTIVE_TRIP
+UI --> D : Ask whether to replace A
+alt Driver declines
+  D -> UI : Keep A
+  UI --> D : A remains active
+else Driver confirms
+  D -> UI : Replace A with B
+  UI -> API : POST /api/trips  (B, replace=true)
+  API -> T : Begin replacement transaction
+  T -> DB : Begin, lock driver and recheck destination and trip
+  DB --> T : B available, trip A active
+  T -> DB : Cancel A, create plan B and log both actions
+  alt Write fails
+    T -> DB : Roll back
+    T --> API : Transaction failed
+    API --> UI : Error, A retained
+  else Writes succeed
+    T -> DB : Commit
+    T --> API : New trip B
+    API --> UI : 201 PLANNING with demand summary
+    D -> UI : Start navigation
+    UI -> API : POST /api/trips/{id}/navigate
+    API -> T : Check owner and transition
+    T -> DB : Set NAVIGATING and log navigation
+    API --> UI : 200 NAVIGATING
+    loop Every five minutes while active
+      M -> DB : Load trips, demand and sourced events
+      M -> T : Lock driver and recheck active trip
+      opt Eligible alert for the same active trip
+        M -> DB : Insert notification with unique trigger key
+      end
+    end
+    D -> UI : Confirm arrival
+    UI -> API : POST /api/trips/{id}/arrive
+    API -> T : Validate NAVIGATING to ARRIVED
+    T -> DB : Record arrival and log activity
+    API --> UI : 200 ARRIVED
+    UI --> D : Show completed trip
+  end
+end
+@enduml
