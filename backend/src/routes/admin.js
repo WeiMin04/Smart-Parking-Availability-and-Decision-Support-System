@@ -13,8 +13,38 @@ import {
   validateParkingBody
 } from '../services/admin.js';
 
+import { SITUATION_TTL_MINUTES } from '../services/situation.js';
+
 const router = Router();
 router.use(requireAuth, requireAdmin);
+
+router.get('/reports', async (req, res, next) => {
+  try {
+    const [reports] = await db.execute(
+      `SELECT r.id, m.name AS mallName, r.kind, r.detail, r.created_at AS createdAt,
+              CASE WHEN r.created_at < DATE_SUB(NOW(), INTERVAL ? MINUTE) THEN 'Expired'
+                   WHEN r.hidden_at IS NOT NULL THEN 'Hidden'
+                   ELSE 'Active' END AS status
+       FROM situation_reports r JOIN malls m ON m.id = r.mall_id
+       ORDER BY r.created_at DESC, r.id DESC LIMIT 100`, [SITUATION_TTL_MINUTES]);
+    res.json({ reports });
+  } catch (error) { next(error); }
+});
+
+router.patch('/reports/:id', async (req, res, next) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1 || typeof req.body?.hidden !== 'boolean') {
+    return res.status(400).json({ message: 'Provide a report ID and a Boolean hidden flag.' });
+  }
+  try {
+    const [result] = await db.execute(
+      `UPDATE situation_reports SET hidden_at = IF(?, NOW(), NULL)
+       WHERE id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)`,
+      [req.body.hidden, id, SITUATION_TTL_MINUTES]);
+    if (!result.affectedRows) return res.status(404).json({ message: 'Report missing or expired.' });
+    res.sendStatus(204);
+  } catch (error) { next(error); }
+});
 
 const MALL_FIELDS = 'id, name, address, city, opening_hours AS openingHours, description, latitude, longitude, status, created_at AS createdAt';
 const PARKING_FIELDS = 'id, mall_id AS mallId, name, total_bays AS totalBays, rate_description AS rateDescription, operating_hours AS operatingHours, layout_description AS layoutDescription, status';

@@ -11,9 +11,9 @@ These figures describe the application at revision `2b65965`. Use the SVG files 
 
 ## 1. Entity relationships and schema audit
 
-**The previous ERD was incomplete.** The reference database contains **14 tables, 122 columns and 17 enforced foreign keys**. The earlier diagram listed 13 tables. All 17 foreign keys remain present.
+**The previous ERD was incomplete.** The reference database contains **14 tables, 123 columns and 17 enforced foreign keys**. The earlier diagram listed 13 tables. All 17 foreign keys remain present.
 
-The audit used a fresh, isolated MySQL 8.4.5 instance. It applied [001_initial.sql](../../database/schema/001_initial.sql), the [catalogue seed](../../database/seed/001_malls.sql) and the [application bootstrap](../../backend/src/config/ensureSchema.js). After a second bootstrap, the generated document passed the schema check. The audit also checked all 122 field names, base types and nullability flags in the printable ERD against the generated column dictionary. An older installation may retain additional legacy fields.
+The audit used a fresh, isolated MySQL 8.4.5 instance. It applied [001_initial.sql](../../database/schema/001_initial.sql), the [catalogue seed](../../database/seed/001_malls.sql) and the [application bootstrap](../../backend/src/config/ensureSchema.js). After a second bootstrap, the generated document passed the schema check. The audit also checked all 123 field names, base types and nullability flags in the printable ERD against the generated column dictionary. An older installation may retain additional legacy fields.
 
 | Object | Correction and significance |
 |---|---|

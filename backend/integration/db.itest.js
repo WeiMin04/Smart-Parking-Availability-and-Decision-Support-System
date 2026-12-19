@@ -402,6 +402,14 @@ test('Authorisation: admin endpoints require an admin token on the server', asyn
   assert.ok(ok.body.dataSourceBreakdown.syntheticTotal > 0);
 });
 
+test('Report moderation requires an administrator and a Boolean visibility choice', async () => {
+  const token = users.alice.token;
+  assert.equal((await api('GET', '/api/admin/reports')).status, 401);
+  assert.equal((await api('GET', '/api/admin/reports', { token })).status, 403);
+  assert.equal((await api('PATCH', '/api/admin/reports/1', { token, body: { hidden: true } })).status, 403);
+  assert.equal((await api('PATCH', '/api/admin/reports/1', { token: users.admin.token, body: { hidden: 'false' } })).status, 400);
+});
+
 // ---------- Password reset ----------
 
 test('Password reset: generic response for known/unknown email; without SMTP no undeliverable token is created', async () => {

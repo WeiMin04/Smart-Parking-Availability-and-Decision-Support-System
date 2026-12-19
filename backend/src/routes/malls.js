@@ -169,7 +169,7 @@ async function loadSituationNotes() {
   const [rows] = await db.execute(
     `SELECT id, mall_id AS mallId, kind, detail, created_at AS createdAt
      FROM situation_reports
-     WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
+     WHERE hidden_at IS NULL AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
      ORDER BY created_at DESC`,
     [SITUATION_TTL_MINUTES]
   );

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { adminRequest, apiFetch, errorMessage, readJson } from './api';
 import type { Session, User } from './types';
 
-type AdminView = 'dashboard' | 'demand' | 'interactions' | 'trips' | 'malls' | 'parking' | 'rates' | 'events' | 'users' | 'profile' | 'mall';
+type AdminView = 'reports' | 'dashboard' | 'demand' | 'interactions' | 'trips' | 'malls' | 'parking' | 'rates' | 'events' | 'users' | 'profile' | 'mall';
 type LooseRecord = Record<string, any>;
 type FormFieldEvent = React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>;
 
@@ -36,6 +36,7 @@ const NAV: Array<[Exclude<AdminView, 'mall'>, string]> = [
   ['parking', 'Parking'],
   ['rates', 'Rates'],
   ['events', 'Events'],
+  ['reports', 'Situation Reports'],
   ['users', 'Users'],
   ['profile', 'Profile']
 ];
@@ -358,6 +359,72 @@ function DemandPage({ token, onOpenMall }: { token: string | null; onOpenMall: (
           </table>
         </div>
       </>}
+    </section>
+  );
+}
+
+function ReportsPage({ token, onNotice }: { token: string | null; onNotice: (notice: string) => void }) {
+  const { data, error, reload } = useAdminLoad(token, () => adminRequest('/admin/reports', token));
+  const [filter, setFilter] = useState('All');
+  const [busy, setBusy] = useState(false);
+  const reports = asList(data?.reports);
+  const visible = reports.filter(report => filter === 'All' || report.status === filter);
+  const labels: Record<string, string> = { traffic: 'Traffic', lot_closed: 'Closure', entrance_queue: 'Entrance queue', other: 'Other' };
+
+  async function moderate(report: LooseRecord) {
+    const hidden = report.status === 'Active';
+    setBusy(true);
+    try {
+      await adminRequest(`/admin/reports/${report.id}`, token, { method: 'PATCH', body: JSON.stringify({ hidden }) });
+      onNotice(hidden ? 'Report hidden from drivers.' : 'Report restored for drivers.');
+    } catch (err) {
+      onNotice(errorMessage(err));
+    } finally {
+      reload();
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="admin-page">
+      <header className="admin-heading">
+        <div>
+          <p className="overline">COMMUNITY NOTES</p>
+          <h2>Situation Reports</h2>
+          <p>Review the latest 100 driver reports. Notes expire after 45 minutes and do not affect crowding risk.</p>
+        </div>
+        <div className="admin-filters compact">
+          <label>Status
+            <select value={filter} onChange={event => setFilter(event.target.value)}>
+              {['All', 'Active', 'Hidden', 'Expired'].map(status => <option key={status}>{status}</option>)}
+            </select>
+          </label>
+          <button className="secondary-action" onClick={reload}>Refresh</button>
+        </div>
+      </header>
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      <div className="analytics-table-wrap">
+        <table className="analytics-table">
+          <thead><tr><th>Car park</th><th>Category</th><th>Driver note</th><th>Submitted</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            {visible.map(report => (
+              <tr key={report.id}>
+                <td><strong>{report.mallName}</strong></td>
+                <td>{labels[report.kind]}</td>
+                <td style={{ overflowWrap: 'anywhere' }}>{report.detail || '—'}</td>
+                <td>{formatWhen(report.createdAt)}</td>
+                <td>{report.status}</td>
+                <td>{report.status === 'Expired' ? '—' :
+                  <button className="text-link" disabled={busy} onClick={() => moderate(report)}>
+                    {report.status === 'Active' ? 'Hide' : 'Restore'}
+                  </button>}
+                </td>
+              </tr>
+            ))}
+            {!visible.length && !error && <tr><td colSpan={6}>{data ? 'No matching reports.' : 'Loading reports…'}</td></tr>}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
@@ -1353,6 +1420,7 @@ export function AdminApp({ user, token, notice, onNotice, onSignOut, onUpdated, 
         {notice && <div className="notice" role="status">{notice}<button onClick={() => onNotice('')} aria-label="Dismiss notification">×</button></div>}
         {view === 'dashboard' && <DashboardPage token={token} onOpenMall={openMall} onGo={go} />}
         {view === 'demand' && <DemandPage token={token} onOpenMall={openMall} />}
+        {view === 'reports' && <ReportsPage token={token} onNotice={onNotice} />}
         {view === 'interactions' && <InteractionsPage token={token} />}
         {view === 'trips' && <TripsPage token={token} onOpenMall={openMall} />}
         {view === 'mall' && mallId && <MallInsightPage token={token} mallId={mallId} onBack={() => go('demand')} />}

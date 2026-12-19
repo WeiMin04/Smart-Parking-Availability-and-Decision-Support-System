@@ -131,6 +131,7 @@ entity situation_reports {
   * kind : enum
     detail : varchar
   * created_at : timestamp
+    hidden_at : timestamp
 }
 entity trip_plans {
   * id : bigint <<PK>>

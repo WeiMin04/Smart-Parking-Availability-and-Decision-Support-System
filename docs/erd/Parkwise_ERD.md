@@ -160,6 +160,7 @@ erDiagram
         enum kind
         varchar detail "nullable"
         timestamp created_at
+        timestamp hidden_at "nullable"
     }
     trip_plans {
         bigint id PK
@@ -389,6 +390,7 @@ Indexes: `fk_saved_mall` (mall_id).
 | `kind` | `enum('traffic','entrance_queue','lot_closed','other')` | no |  |  |  |
 | `detail` | `varchar(180)` | yes |  |  |  |
 | `created_at` | `timestamp` | no |  | `CURRENT_TIMESTAMP` |  |
+| `hidden_at` | `timestamp` | yes |  |  |  |
 
 Indexes: `idx_situation_mall_time` (mall_id,created_at); `idx_situation_user_time` (user_id,created_at).
 

@@ -155,6 +155,9 @@ export async function ensureAppTables() {
     INDEX idx_situation_mall_time (mall_id, created_at),
     INDEX idx_situation_user_time (user_id, created_at)
   )`);
+  await db.execute('ALTER TABLE situation_reports ADD COLUMN hidden_at TIMESTAMP NULL DEFAULT NULL').catch(error => {
+    if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+  });
   // Foreign keys may already exist on migrated databases; ignore duplicate-constraint errors.
   await db.execute('ALTER TABLE users ADD CONSTRAINT fk_users_usual_mall FOREIGN KEY (usual_mall_id) REFERENCES malls(id) ON DELETE SET NULL').catch(() => {});
   await db.execute('ALTER TABLE trip_plans ADD CONSTRAINT fk_trip_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE').catch(() => {});

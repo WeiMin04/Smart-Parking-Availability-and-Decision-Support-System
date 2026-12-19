@@ -200,6 +200,13 @@ test('trip, saved and notification responses match', async () => {
 
 test('admin responses match', async () => {
   const token = tokens.admin;
+  const { reports } = await call('GET', '/admin/reports', { token, expect: 200 });
+  const params = { id: reports[0].id };
+  for (const hidden of [true, false]) {
+    await call('PATCH', '/admin/reports/{id}', { token, params, body: { hidden }, expect: 204 });
+    const updated = await call('GET', '/admin/reports', { token, expect: 200 });
+    assert.equal(updated.reports[0].status, hidden ? 'Hidden' : 'Active');
+  }
   for (const route of ['/admin/summary', '/admin/analytics', '/admin/interactions', '/admin/trips', '/admin/users', '/admin/malls', '/admin/parking', '/admin/events']) {
     await call('GET', route, { token, expect: 200 });
   }

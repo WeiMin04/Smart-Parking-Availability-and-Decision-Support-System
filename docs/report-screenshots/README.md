@@ -1,55 +1,47 @@
-# Parkwise report screenshots
+# Parkwise report figures
 
-Captured 19 December 2026 from [application revision 17659ac](https://github.com/WeiMin04/Smart-Parking-Availability-and-Decision-Support-System/commit/17659ac). Select a PNG below, then use **Download raw file** on GitHub to keep the original resolution. The figure numbers are suggested placements.
+Select a file and choose **Download raw file** for the full-resolution PNG. Filenames use leading zeros so that A.10 follows A.09. The table uses the report numbering.
 
-## Chapter 4
+Captured on 19 December 2026 with Chromium against an isolated demo database. Driver captures use the unchanged driver interface from 637d945. Administrator captures include the Situation Reports update in this commit.
 
-Figure | Suggested caption | PNG files
----|---|---
-4-01 | Main driver interface and destination search | [Driver home](chapter-4/4-01-driver-home.png)
-4-02 | Parking search results and an individual car park’s information panel | [Parking information](chapter-4/4-02-parking-information.png) · [Search results](chapter-4/4-02-search-results.png)
-4-03 | Rate rules and estimated costs for the same stay at two car parks | [Cost comparison](chapter-4/4-03-cost-comparison.png)
-4-04 | Parking Demand Index (PDI) and estimated crowding indicators | [Risk analysis](chapter-4/4-04-risk-analysis.png)
-4-05 | Historical demand analysis and one-hour forecasts by location | [Demand forecast](chapter-4/4-05-demand-forecast.png) · [Forecast table](chapter-4/4-05-forecast-table.png)
-4-06 | Personalised parking recommendations for the demo driver | [Personalised](chapter-4/4-06-personalised.png)
-4-07 | Nearby alternatives for Suria KLCC, before and after scrolling | [Overview](chapter-4/4-07-overview.png) · [Alternatives](chapter-4/4-07-alternatives.png)
-4-08 | Trip planning and the active navigation controls | [Planning](chapter-4/4-08-planning.png) · [Navigation](chapter-4/4-08-navigation.png)
-4-09 | Proactive risk and alternative alerts across separate trips | [Notifications](chapter-4/4-09-notifications.png)
-4-10 | Administrator dashboard and system overview | [Admin dashboard](chapter-4/4-10-admin-dashboard.png)
+## [Chapter 4](figures/chapter-4/)
 
-## Appendix
+Figure | Section | Caption | PNG files
+---|---|---|---
+4.1 | 4.3.2 | Main Driver Interface | [Driver home](figures/chapter-4/4.01-driver-home.png)
+4.2 | 4.3.2 | Parking Information and Estimated Cost Comparison | [Parking information](figures/chapter-4/4.02-parking-information.png) · [Cost comparison](figures/chapter-4/4.02-cost-comparison.png)
+4.3 | 4.3.4 | Parking Demand Index and Crowding Risk Visualisation | [Risk analysis](figures/chapter-4/4.03-risk-analysis.png)
+4.4 | 4.3.5 | Personalised Parking Recommendation | [Personalised](figures/chapter-4/4.04-personalised.png)
+4.5 | 4.3.6 | Alternative Parking Suggestion | [Overview](figures/chapter-4/4.05-overview.png) · [Alternatives](figures/chapter-4/4.05-alternatives.png)
+4.6 | 4.3.7 | Trip Planning and Navigation | [Planning](figures/chapter-4/4.06-planning.png) · [Navigation](figures/chapter-4/4.06-navigation.png)
+4.7 | 4.3.8 | Proactive Parking Notification | [Notifications](figures/chapter-4/4.07-notifications.png)
+4.8 | 4.3.10 | Administrator Dashboard | [Admin dashboard](figures/chapter-4/4.08-admin-dashboard.png)
 
-Figure | Suggested caption | PNG files
----|---|---
-A01 | User registration and login | [Register](appendix/A01-register.png) · [Login](appendix/A01-login.png)
-A02 | Password recovery request form | [Password recovery](appendix/A02-password-recovery.png)
-A03 | Nearby parking discovery using local catalogue results | [Nearby catalogue](appendix/A03-nearby-catalogue.png)
-A04 | Driver preference settings | [Preferences](appendix/A04-preferences.png)
-A05 | Arrival confirmation and trip history including cancellation (see 4-08 for the cancel control) | [Arrival](appendix/A05-arrival.png) · [Trip history](appendix/A05-trip-history.png)
-A06 | Saved parking locations | [Saved](appendix/A06-saved.png)
-A07 | Situation reporting displayed as an entrance queue note | [Situation report](appendix/A07-situation-report.png)
-A08 | Administrative management interfaces | [Activity](appendix/A08-activity.png) · [Events](appendix/A08-events.png) · [Facilities](appendix/A08-facilities.png) · [Locations](appendix/A08-locations.png) · [Rates](appendix/A08-rates.png) · [Roles](appendix/A08-roles.png) · [Trips](appendix/A08-trips.png)
-A09 | Responsive layouts on phone (390 × 844) and tablet (820 × 1180) | [Phone](appendix/A09-phone.png) · [Tablet](appendix/A09-tablet.png)
-A10 | Detailed automated checks and production build output | [Api 1](appendix/A10-api-1.png) · [Browser 1](appendix/A10-browser-1.png) · [Browser 2](appendix/A10-browser-2.png) · [Build 1](appendix/A10-build-1.png) · [Integration 1](appendix/A10-integration-1.png) · [Integration 2](appendix/A10-integration-2.png) · [Unit 1](appendix/A10-unit-1.png) · [Unit 2](appendix/A10-unit-2.png) · [Unit 3](appendix/A10-unit-3.png)
+## [Appendix A — Supplementary System Interface Screenshots](figures/appendix/)
 
-## How to interpret the figures
+Figure | Section | Caption | PNG files
+---|---|---|---
+A.1 | A | User Registration Interface | [Register](figures/appendix/A.01-register.png)
+A.2 | A | User Login Interface | [Login](figures/appendix/A.02-login.png)
+A.3 | A | Password Recovery Interface | [Password recovery](figures/appendix/A.03-password-recovery.png)
+A.4 | A | Recorded Parking-Related User Interactions | [Activity](figures/appendix/A.04-activity.png)
+A.5 | A | Active Trip Replacement Confirmation | [Trip replacement](figures/appendix/A.05-trip-replacement.png)
+A.6 | A | Trip Arrival Confirmation | [Arrival](figures/appendix/A.06-arrival.png)
+A.7 | A | Trip Cancellation Interface | [Trip cancellation](figures/appendix/A.07-trip-cancellation.png) · [Cancelled history](figures/appendix/A.07-cancelled-history.png)
+A.8 | A | User Profile Interface | [User profile](figures/appendix/A.08-user-profile.png)
+A.9 | A | Parking Preference Configuration Interface | [Preferences](figures/appendix/A.09-preferences.png)
+A.10 | A | Saved Parking Locations Interface | [Saved](figures/appendix/A.10-saved.png)
+A.11 | A | Parking Location Management Interface | [Locations](figures/appendix/A.11-locations.png)
+A.12 | A | Parking Facility Management Interface | [Facilities](figures/appendix/A.12-facilities.png)
+A.13 | A | Parking Tariff Management Interface | [Rates](figures/appendix/A.13-rates.png)
+A.14 | A | Mall Event Management Interface | [Events](figures/appendix/A.14-events.png)
+A.15 | A | Situation Report Management Interface | [Situation reports](figures/appendix/A.15-situation-reports.png)
 
-- Chromium rendered the running React application against an isolated MySQL database. The driver, administrator, activity, history and trips are demonstration data. PDI and forecasts estimate crowding risk. They do not measure occupied spaces. Scores can change between captures as activity is recorded.
-- Google Maps and Routes were unconfigured. A03 shows the catalogue fallback. Figure 4-08 shows Parkwise trip state only. No live driving directions or travel times were verified.
-- The trip monitor was run manually on separate trips to generate 4-09. Similar alerts can appear for different trips. This capture does not establish the scheduler interval.
-- A02 shows the request screen. No external recovery email was sent during capture.
-- A07 shows the saved card after an authenticated POST to `/malls/1/reports`. The current driver screen displays the note but does not mount the submission form. Use this as evidence of report display only.
+## Evidence notes
 
-## Test evidence
+- Use paired images as panels (a) and (b) under one caption. Figure 4.5 shows the same panel at two scroll positions.
+- PDI estimates crowding from activity. The driver, activity, alerts and trip history are demonstration data. Google routing was unconfigured, so Figure 4.6 shows the Parkwise navigation state. Figure A.3 shows the request form only.
+- A.5 shows the choice before replacement. A.7 shows the cancel control and the resulting history entry. The current app cancels immediately when the control is selected.
+- A.15 shows **Admin → Situation Reports** with demonstration reports submitted via the API. Administrators can filter the latest 100 reports and hide or restore unexpired notes. Changes apply on the next driver data refresh. The original 45-minute expiry and 15-minute submission cooldown still apply.
 
-A10 contains browser-rendered, paginated copies of the recorded output. Blank lines and npm update notices were omitted from the images. The text files below retain the run details without npm update notices.
-
-Check | Result | Output
----|---|---
-Backend unit tests | 116 passed | [Unit log](appendix/outputs/unit.txt)
-MySQL and API integration | 41 passed | [Integration log](appendix/outputs/integration.txt)
-Offline Chromium across four viewport sizes | 58 passed, 0 failed, 7 informational observations | [Browser log](appendix/outputs/browser.txt)
-OpenAPI consistency | 60 implemented operations matched 60 documented operations | [API log](appendix/outputs/api.txt)
-TypeScript and Vite production build | Passed | [Build log](appendix/outputs/build.txt)
-
-The seven observations include unavailable Google Maps, content-dependent sections and layout captures. They are excluded from the pass count.
+[Earlier screenshot catalogue and test evidence](capture-catalogue.md) uses the original capture identifiers. Use the table above for report numbering.
