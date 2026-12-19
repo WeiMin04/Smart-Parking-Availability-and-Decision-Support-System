@@ -1,5 +1,7 @@
 # Parkwise CP2 Report — Actual Application Screenshots
 
+[Chapter 4 and Appendix screenshots with test evidence · 19 December 2026](../../report-screenshots/)
+
 All images were captured from the running Parkwise web application at `http://127.0.0.1:5173/` on 19 November 2026. No UI was redesigned or fabricated; screenshots show live rendered pages with existing database data.
 
 **Location:** `docs/ui-previews/cp2-report/`

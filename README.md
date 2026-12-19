@@ -1,5 +1,7 @@
 # Smart Parking Availability and Decision Support System
 
+[Chapter 4 and Appendix screenshots with test evidence · 19 December 2026](docs/report-screenshots/)
+
 > Computer Science Capstone Project 2 · academic web prototype · Klang Valley car parks
 
 [Parkwise implementation and testing report](docs/Parkwise_Implementation_and_Testing_Report.md)
