@@ -1,6 +1,6 @@
 # Parkwise CP2 · Supplementary implementation and testing evidence
 
-**51 of 53 figures are available.** A.17 and A.20 have no implemented interface. Select a caption below for the full-resolution PNG. Every row in the [manifest](evidence-manifest.csv) identifies its source, date, revision and limitations. The [extended register](appendix-b/extended-test-register.csv) records individual checks, including observations and the initial tooling failure.
+**52 of 54 figures are available.** A.17 and A.20 have no implemented interface. Select a caption below for the full-resolution PNG. Every row in the [manifest](evidence-manifest.csv) identifies its source, date, revision and limitations. The [extended register](appendix-b/extended-test-register.csv) records individual checks, including observations and the initial tooling failure.
 
 [Appendix A](appendix-a/) · [Appendix B](appendix-b/) · [Appendix C](appendix-c/) · [Raw evidence](raw-evidence/)
 
@@ -11,7 +11,7 @@ The 20 December 2026 run used [486e398](https://github.com/WeiMin04/Smart-Parkin
 - **Environment.** [Recorded versions and lock hashes](raw-evidence/environment.txt) include Debian 13, three visible x86-64 CPUs on AMD EPYC 9V74, approximately 9.7 GiB visible memory, Node 24.22.3, npm 11.19.1, MySQL 8.4.5 and Chromium 156. UTC run dates are separate from displayed Malaysia times. Browser captures use Playwright with a scale factor of 2. Some show a component or table region within the listed viewport.
 - **Isolation.** A working copy used the tracked code and installed dependencies. The supported [preparation script](../backend/scripts/prepare-e2e-db.js) created disposable accounts and the local parkwise_e2e_cpfinal schema. Empirical checks, backup and timing preceded demo seeding. The offline driver suite used parkwise_e2e_cpdriver on ports 5192 and 4022. Integration suites manage their own disposable schemas. No production records were accessed.
 - **Capture method.** The React single-page app supports capture states through parkwiseCapture and authenticated in-app navigation. Registration, login and recovery use the actual dialogs. Driver actions used saved locations, Suria KLCC search, planning, replacement, navigation, arrival and cancellation. Admin screens use the built-in management views. Solid masks cover email fields or the account email. No mail was sent externally. A.4 is a rendered database extract because the interaction dashboard aggregates records. No user identifiers were selected.
-- **Controlled evidence.** The demo API ran on port 4023 with DEMO_MODE enabled. The [source census](raw-evidence/database/sources.json) recorded 11,679 synthetic interactions and 15 scripted actions classified as real by the schema. Neither represents participant activity. A.19 shows the first five rows of the one-hour forecast and confidence columns. A.18 preserves the unavailable estimate. A low-level classifier test maps empty counts to zero, while the HTTP evidence gate returns insufficient activity. Use the latter for driver-facing claims.
+- **Controlled evidence.** The demo API ran on port 4023 with DEMO_MODE enabled. The [source census](raw-evidence/database/sources.json) recorded 11,679 synthetic interactions and 15 scripted actions classified as real by the schema. Neither represents participant activity. A.25 shows the first five rows of the one-hour forecast and confidence columns. A.18 preserves the unavailable estimate. A low-level classifier test maps empty counts to zero, while the HTTP evidence gate returns insufficient activity. Use the latter for driver-facing claims.
 - **Technical figures.** B and C are rendered log excerpts, query results or comparisons derived from linked outputs. Headers and cautions supply editorial context. They are not terminal screenshots. B.7–B.13 and C.8–C.11 reuse specific assertions across suites. Cross-reference them rather than counting additional tests. The original machine logs retain warnings and observations.
 
 ## Reconcile the report before submission
@@ -69,12 +69,13 @@ A.15 | [Administrator situation report management](appendix-a/A15_situation_mana
 A.16 | [Nearby parking discovery interface](appendix-a/A16_nearby_discovery.png) | [main.tsx](../frontend/src/main.tsx) | Local catalogue search for Suria KLCC. No Google service.
 A.17 | Driver situation reporting | [main.tsx](../frontend/src/main.tsx) | The driver form is defined but never mounted. A.15 covers administration only.
 A.18 | [Insufficient activity and unavailable crowding estimate](appendix-a/A18_insufficient_demand.png) | [main.tsx](../frontend/src/main.tsx) | Captured
-A.19 | [One-hour demand forecast and confidence in a controlled scenario](appendix-a/A19_historical_forecast.png) | [admin.tsx](../frontend/src/admin.tsx) | First five rows, forecast columns. Synthetic history, no occupancy measurement.
+A.19 | [Desktop Interface (1440 × 900)](appendix-a/A19_desktop_interface.png) | [main.tsx](../frontend/src/main.tsx) | Driver home on 00448f1. Exported at CSS pixel size. Google Maps was unconfigured.
 A.20 | Previous tariff configurations | [main.tsx](../frontend/src/main.tsx) · [history-detail.json](raw-evidence/database/history-detail.json) | There is no tariff history screen. A notes-only edit created a database snapshot.
 A.21 | [Driver interface at 820 × 1180](appendix-a/A21_tablet_interface.png) | [main.tsx](../frontend/src/main.tsx) | Captured
 A.22 | [Driver interface at 390 × 844](appendix-a/A22_mobile_interface.png) | [main.tsx](../frontend/src/main.tsx) | Captured
 A.23 | [Driver interface at 320 × 640](appendix-a/A23_small_mobile_interface.png) | [main.tsx](../frontend/src/main.tsx) | Captured
 A.24 | [Responsive parking comparison interface at mobile viewport](appendix-a/A24_mobile_comparison.png) | [main.tsx](../frontend/src/main.tsx) | Visible mobile comparison panel. Further columns require scrolling.
+A.25 | [One-hour demand forecast and confidence in a controlled scenario](appendix-a/A25_historical_forecast.png) | [admin.tsx](../frontend/src/admin.tsx) | First five rows, forecast columns. Synthetic history, no occupancy measurement.
 
 ## Appendix B · Extended functional testing
 
@@ -119,9 +120,9 @@ C.14 | [Eligibility for empirical forecasting and recommendation evaluation](app
 
 Appendix | Requested | Available | Unavailable | Duplicate
 ---|---:|---:|---:|---:
-A | 24 | 22 | 2 | 0
+A | 25 | 23 | 2 | 0
 B | 15 | 15 | 0 | 0
 C | 14 | 14 | 0 | 0
-**Total** | **53** | **51** | **2** | **0**
+**Total** | **54** | **52** | **2** | **0**
 
-The available total includes 49 current figures and two retrieved archival figures. Both unavailable entries are classified as Not implemented.
+The available total includes 50 current figures and two retrieved archival figures. Both unavailable entries are classified as Not implemented.
