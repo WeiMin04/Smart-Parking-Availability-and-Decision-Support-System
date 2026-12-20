@@ -12,7 +12,7 @@ The 20 December 2026 run used [486e398](https://github.com/WeiMin04/Smart-Parkin
 - **Isolation.** A working copy used the tracked code and installed dependencies. The supported [preparation script](../backend/scripts/prepare-e2e-db.js) created disposable accounts and the local parkwise_e2e_cpfinal schema. Empirical checks, backup and timing preceded demo seeding. The offline driver suite used parkwise_e2e_cpdriver on ports 5192 and 4022. Integration suites manage their own disposable schemas. No production records were accessed.
 - **Capture method.** The React single-page app supports capture states through parkwiseCapture and authenticated in-app navigation. Registration, login and recovery use the actual dialogs. Driver actions used saved locations, Suria KLCC search, planning, replacement, navigation, arrival and cancellation. Admin screens use the built-in management views. Solid masks cover email fields or the account email. No mail was sent externally. A.4 is a rendered database extract because the interaction dashboard aggregates records. No user identifiers were selected.
 - **Controlled evidence.** The demo API ran on port 4023 with DEMO_MODE enabled. The [source census](raw-evidence/database/sources.json) recorded 11,679 synthetic interactions and 15 scripted actions classified as real by the schema. Neither represents participant activity. A.25 shows the first five rows of the one-hour forecast and confidence columns. A.18 preserves the unavailable estimate. A low-level classifier test maps empty counts to zero, while the HTTP evidence gate returns insufficient activity. Use the latter for driver-facing claims.
-- **Technical figures.** B and C are rendered log excerpts, query results or comparisons derived from linked outputs. Headers and cautions supply editorial context. They are not terminal screenshots. B.7–B.13 and C.8–C.11 reuse specific assertions across suites. Cross-reference them rather than counting additional tests. The original machine logs retain warnings and observations.
+- **Technical figures.** B and C are rendered log excerpts, query results or comparisons derived from linked outputs. Headers and cautions supply editorial context. They are not terminal screenshots. B.7–B.11 and C.8–C.11 reuse specific assertions across suites. Cross-reference them rather than counting additional tests. The original machine logs retain warnings and observations.
 
 ## Reconcile the report before submission
 
@@ -77,6 +77,8 @@ A.23 | [Driver interface at 320 × 640](appendix-a/A23_small_mobile_interface.pn
 A.24 | [Responsive parking comparison interface at mobile viewport](appendix-a/A24_mobile_comparison.png) | [main.tsx](../frontend/src/main.tsx) | Visible mobile comparison panel. Further columns require scrolling.
 A.25 | [One-hour demand forecast and confidence in a controlled scenario](appendix-a/A25_historical_forecast.png) | [admin.tsx](../frontend/src/admin.tsx) | First five rows, forecast columns. Synthetic history, no occupancy measurement.
 
+The trip tests formerly listed as B.12 and B.13 are now [C.10](appendix-c/C10_concurrent_trip_tests.png) and [C.11](appendix-c/C11_transaction_rollback.png). Password recovery and external API reliability moved to C.15 and C.16.
+
 ## Appendix B · Extended functional testing
 
 Figure | Caption and PNG | Evidence | Finding or limitation
@@ -92,8 +94,6 @@ B.8 | [PDI calculation, score boundaries and classification test results](append
 B.9 | [Historical forecasting and fallback test results](appendix-b/B09_forecast_tests.png) | [unit.txt](raw-evidence/test-logs/unit.txt) | Historical blending and fallback assertions passed. Functional behaviour only.
 B.10 | [Recommendation scoring and ranking test results](appendix-b/B10_recommendation_tests.png) | [unit.txt](raw-evidence/test-logs/unit.txt) | Weighted scoring and ordering assertions passed. No independent relevance labels.
 B.11 | [Notification eligibility, duplicate prevention and suppression tests](appendix-b/B11_notification_tests.png) | [unit.txt](raw-evidence/test-logs/unit.txt) · [integration.txt](raw-evidence/test-logs/integration.txt) | Eligibility, deduplication and post-cancellation suppression passed.
-B.12 | [Concurrent trip creation and single active trip verification](appendix-b/B12_concurrent_trip_tests.png) | [integration.txt](raw-evidence/test-logs/integration.txt) | Concurrency assertions preserved a single active trip per driver.
-B.13 | [Replacement validation and rollback after cancellation](appendix-b/B13_transaction_rollback.png) | [integration.txt](raw-evidence/test-logs/integration.txt) | Invalid replacements and forced rollback preserved the previous trip.
 B.14 | [Implemented and documented REST API contract verification](appendix-b/B14_api_contract.png) | [api.txt](raw-evidence/test-logs/api.txt) | 62 implemented and documented operations matched. First attempt omitted the YAML in the working copy. Rerun used the committed YAML.
 B.15 | [External service failure and catalogue fallback evidence](appendix-b/B15_external_service_fallback.png) | [driver.txt](raw-evidence/test-logs/driver.txt) | Catalogue fallback passed with Google unconfigured. No live provider outage was simulated.
 
@@ -101,6 +101,7 @@ B.15 | [External service failure and catalogue fallback evidence](appendix-b/B15
 
 Figure | Caption and PNG | Evidence | Finding or limitation
 ---|---|---|---
+
 C.1 | [Personalised recommendation API response time measurements](appendix-c/C01_recommendation_performance.png) | [recommendation.json](raw-evidence/performance/recommendation.json) | Nearest-rank p95 65.933 ms, below 500 ms. One warm-up and 30 sequential local calls including JSON parsing. No provider latency.
 C.2 | [Parking comparison API response time measurements](appendix-c/C02_comparison_performance.png) | [comparison.json](raw-evidence/performance/comparison.json) | Nearest-rank p95 9.060 ms, below 500 ms. One warm-up and 30 sequential local calls including JSON parsing. No provider latency.
 C.3 | [SQL EXPLAIN output for recent interaction retrieval](appendix-c/C03_interaction_query_plan.png) | [recent.json](raw-evidence/database/recent.json) | Selected idx_interaction_logs_source_created with range access. Plan estimates for the demonstration dataset only.
@@ -110,19 +111,21 @@ C.6 | [Database restoration output](appendix-c/C06_database_restore.png) | [rest
 C.7 | [Original and restored database table row count comparison](appendix-c/C07_restored_row_counts.png) | [restore.json](raw-evidence/database/restore.json) · [counts.txt](raw-evidence/database/counts.txt) | All 14 table counts matched. Row counts cannot establish content or schema equivalence.
 C.8 | [Authentication and session revocation test evidence](appendix-c/C08_authentication_security.png) | [integration.txt](raw-evidence/test-logs/integration.txt) | Authentication and session revocation assertions passed.
 C.9 | [Role-based authorisation and resource ownership test evidence](appendix-c/C09_authorisation_security.png) | [integration.txt](raw-evidence/test-logs/integration.txt) | Role restrictions and trip ownership checks passed.
-C.10 | [Password reset token validation and invalidation evidence](appendix-c/C10_password_recovery_security.png) | [integration.txt](raw-evidence/test-logs/integration.txt) | Recovery, expiration, replay and invalidation checks passed. Controlled mail transport. No real email sent.
-C.11 | [External API failure handling and reliability evidence](appendix-c/C11_external_api_reliability.png) | [unit.txt](raw-evidence/test-logs/unit.txt) | Input checks, request sharing, limited retry and mapping passed. Controlled tests. See B.15 for offline catalogue behaviour.
+C.10 | [Concurrent Trip Creation Testing Results](appendix-c/C10_concurrent_trip_tests.png) | [integration.txt](raw-evidence/test-logs/integration.txt) | Concurrency assertions preserved a single active trip per driver.
+C.11 | [Transaction Rollback Verification Results](appendix-c/C11_transaction_rollback.png) | [integration.txt](raw-evidence/test-logs/integration.txt) | Invalid replacements and forced rollback preserved the previous trip.
 C.12 | [Backend dependency vulnerability audit](appendix-c/C12_backend_security_audit.png) | [backend-all.json](raw-evidence/security/backend-all.json) · [backend-prod.json](raw-evidence/security/backend-prod.json) | 4 findings in each scope. 0 critical, 0 high, 4 moderate. Same findings across scopes. Runtime exposure has not been established.
 C.13 | [Frontend dependency vulnerability audit](appendix-c/C13_frontend_security_audit.png) | [frontend-all.json](raw-evidence/security/frontend-all.json) · [frontend-prod.json](raw-evidence/security/frontend-prod.json) | 10 findings in each scope. 1 critical, 2 high, 7 moderate. Same findings across scopes. Runtime exposure has not been established.
 C.14 | [Eligibility for empirical forecasting and recommendation evaluation](appendix-c/C14_empirical_evaluation_status.png) | [evaluation.json](raw-evidence/database/evaluation.json) | No eligible history or independent labels. Read-only check before scripted activity. No performance metrics for predictive quality.
+C.15 | [Password reset token validation and invalidation evidence](appendix-c/C15_password_recovery_security.png) | [integration.txt](raw-evidence/test-logs/integration.txt) | Recovery, expiration, replay and invalidation checks passed. Controlled mail transport. No real email sent.
+C.16 | [External API failure handling and reliability evidence](appendix-c/C16_external_api_reliability.png) | [unit.txt](raw-evidence/test-logs/unit.txt) | Input checks, request sharing, limited retry and mapping passed. Controlled tests. See B.15 for offline catalogue behaviour.
 
 ## Figure totals
 
 Appendix | Requested | Available | Unavailable | Duplicate
 ---|---:|---:|---:|---:
 A | 25 | 23 | 2 | 0
-B | 15 | 15 | 0 | 0
-C | 14 | 14 | 0 | 0
+B | 13 | 13 | 0 | 0
+C | 16 | 16 | 0 | 0
 **Total** | **54** | **52** | **2** | **0**
 
 The available total includes 50 current figures and two retrieved archival figures. Both unavailable entries are classified as Not implemented.
