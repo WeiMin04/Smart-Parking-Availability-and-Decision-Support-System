@@ -1,0 +1,15 @@
+486e3986cbe15dd5ec08b34f217b09c950527adb
+9d8a37ed1bdffc949cb6dd942e39ff86b9a2d333
+9d8a37ed1bdffc949cb6dd942e39ff86b9a2d333
+165d8fd0416f7938264fb6931ea97228b00933f05940e78a5d5e8e40b2bfdca6  backend/package-lock.json
+9887144a462cb549dba74c11cd6f08238df1e428d12c62e78ad59dfb5c8bbfc4  frontend/package-lock.json
+Sun Dec 20 09:59:40 UTC 2026
+v24.22.3
+11.19.1
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+Architecture:                            x86_64
+CPU(s):                                  3
+Model name:                              AMD EPYC 9V74 80-Core Processor
+MemTotal:       10207456 kB
+mysql  Ver 8.4.5 for Linux on x86_64 (MySQL Community Server - GPL)

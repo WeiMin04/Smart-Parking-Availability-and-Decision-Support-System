@@ -1,0 +1,279 @@
+{
+  "startedAt": "2026-12-04T02:33:56.923Z",
+  "finishedAt": "2026-12-04T02:34:08.400Z",
+  "browser": "Google Chrome 158.0.8127.108 (headless, playwright-core)",
+  "baseUrl": "http://localhost:5173",
+  "apiUrl": "http://localhost:4000/api",
+  "database": "parkwise_e2e",
+  "totals": {
+    "pass": 32,
+    "fail": 0,
+    "observed": 0
+  },
+  "results": [
+    {
+      "area": "admin",
+      "check": "administrator signs in through the UI and lands on the console",
+      "result": "PASS",
+      "detail": "System Overview"
+    },
+    {
+      "area": "admin",
+      "check": "Dashboard page renders without errors",
+      "result": "PASS",
+      "detail": "System Overview"
+    },
+    {
+      "area": "a11y",
+      "check": "axe (WCAG 2.x A/AA) on admin Dashboard",
+      "result": "PASS",
+      "detail": "0 violations (axe 4.14.1)"
+    },
+    {
+      "area": "admin",
+      "check": "Demand page renders without errors",
+      "result": "PASS",
+      "detail": "Crowding-Risk Analytics"
+    },
+    {
+      "area": "a11y",
+      "check": "axe (WCAG 2.x A/AA) on admin Demand",
+      "result": "PASS",
+      "detail": "0 violations (axe 4.14.1)"
+    },
+    {
+      "area": "admin",
+      "check": "Interactions page renders without errors",
+      "result": "PASS",
+      "detail": "Driver Interaction Logs"
+    },
+    {
+      "area": "a11y",
+      "check": "axe (WCAG 2.x A/AA) on admin Interactions",
+      "result": "PASS",
+      "detail": "0 violations (axe 4.14.1)"
+    },
+    {
+      "area": "admin",
+      "check": "Trips page renders without errors",
+      "result": "PASS",
+      "detail": "Trip Intent & Funnel"
+    },
+    {
+      "area": "a11y",
+      "check": "axe (WCAG 2.x A/AA) on admin Trips",
+      "result": "PASS",
+      "detail": "0 violations (axe 4.14.1)"
+    },
+    {
+      "area": "admin",
+      "check": "Malls page renders without errors",
+      "result": "PASS",
+      "detail": "Car Park Directory"
+    },
+    {
+      "area": "a11y",
+      "check": "axe (WCAG 2.x A/AA) on admin Malls",
+      "result": "PASS",
+      "detail": "0 violations (axe 4.14.1)"
+    },
+    {
+      "area": "admin",
+      "check": "Parking page renders without errors",
+      "result": "PASS",
+      "detail": "Parking Facilities"
+    },
+    {
+      "area": "a11y",
+      "check": "axe (WCAG 2.x A/AA) on admin Parking",
+      "result": "PASS",
+      "detail": "0 violations (axe 4.14.1)"
+    },
+    {
+      "area": "admin",
+      "check": "Rates page renders without errors",
+      "result": "PASS",
+      "detail": "Parking Rates & Verification"
+    },
+    {
+      "area": "a11y",
+      "check": "axe (WCAG 2.x A/AA) on admin Rates",
+      "result": "PASS",
+      "detail": "0 violations (axe 4.14.1)"
+    },
+    {
+      "area": "admin",
+      "check": "Events page renders without errors",
+      "result": "PASS",
+      "detail": "Upcoming Mall Events"
+    },
+    {
+      "area": "a11y",
+      "check": "axe (WCAG 2.x A/AA) on admin Events",
+      "result": "PASS",
+      "detail": "0 violations (axe 4.14.1)"
+    },
+    {
+      "area": "admin",
+      "check": "Users page renders without errors",
+      "result": "PASS",
+      "detail": "User Accounts & Roles"
+    },
+    {
+      "area": "a11y",
+      "check": "axe (WCAG 2.x A/AA) on admin Users",
+      "result": "PASS",
+      "detail": "0 violations (axe 4.14.1)"
+    },
+    {
+      "area": "admin",
+      "check": "Profile page renders without errors",
+      "result": "PASS",
+      "detail": "Administrator Profile"
+    },
+    {
+      "area": "a11y",
+      "check": "axe (WCAG 2.x A/AA) on admin Profile",
+      "result": "PASS",
+      "detail": "0 violations (axe 4.14.1)"
+    },
+    {
+      "area": "rates",
+      "check": "coverage cards match the coverage API",
+      "result": "PASS",
+      "detail": "Active car parks: UI 23 / API 23; With structured rates: UI 9 / API 9; Needs review: UI 1 / API 1; Manually curated: UI 9 / API 9; Official source verified: UI 0 / API 0"
+    },
+    {
+      "area": "rates",
+      "check": "Suria KLCC rate is shown as Needs review with the discrepancy note",
+      "result": "PASS",
+      "detail": "Suria KLCC Parking KLCC basement car park Weekday: RM5 first hour, then RM4/hour weekday Needs review Needs review: structured RM5 first hour + RM4/hour (RM9 for 2 h) conflicts with the free-text source (Mon–Sat before n"
+    },
+    {
+      "area": "rates",
+      "check": "server-side step validation is shown in the form",
+      "result": "PASS",
+      "detail": "Step 2: must start where the previous step ends (no gaps or overlaps)."
+    },
+    {
+      "area": "rates",
+      "check": "a valid progressive rate is saved and listed as Manually curated",
+      "result": "PASS",
+      "detail": "IOI Mall Puchong Parking IOI Mall Puchong car park RM3 first 2 hours, then RM1/hour 2 step(s) all days Manually curated Parkwise curated operator notes — yes Edit Deactivate"
+    },
+    {
+      "area": "rates",
+      "check": "confirming a rate requires evidence; downgrade needs explicit consent",
+      "result": "PASS",
+      "detail": "without evidence: \"Operator confirmation needs a document or correspondence reference.\"; confirmed=true; downgrade: \"Refusing to downgrade a better-evidenced rate without force=true.\""
+    },
+    {
+      "area": "rates",
+      "check": "deactivating a rate keeps it listed as inactive",
+      "result": "PASS",
+      "detail": "IOI Mall Puchong Parking IOI Mall Puchong car park RM3 first 2 hours, then RM1/hour 2 step(s) all days Operator confirmed E2E operator letter ref 001 2026-12-01"
+    },
+    {
+      "area": "authz",
+      "check": "a driver token cannot use the rate administration API",
+      "result": "PASS",
+      "detail": "403, 403, 403"
+    },
+    {
+      "area": "session",
+      "check": "a session revoked elsewhere is signed out in the open tab",
+      "result": "PASS",
+      "detail": "Your session has ended (for example, the password was changed). Please sign in again."
+    },
+    {
+      "area": "session",
+      "check": "Profile → \"Sign out of all devices\" signs out this tab and invalidates other tokens",
+      "result": "PASS",
+      "detail": "tab signed out=true; other device token → 401"
+    },
+    {
+      "area": "a11y",
+      "check": "axe on the reset-password dialog",
+      "result": "PASS",
+      "detail": "0 violations"
+    },
+    {
+      "area": "reset",
+      "check": "an emailed #reset= link opens the reset form with the code filled in and removes it from the URL",
+      "result": "PASS",
+      "detail": "prefilled=true; url=http://localhost:5173/; unknown token → \"Reset token is invalid or has expired.\""
+    }
+  ],
+  "axe": [
+    {
+      "page": "admin/Dashboard",
+      "violations": [],
+      "incomplete": 2
+    },
+    {
+      "page": "admin/Demand",
+      "violations": [],
+      "incomplete": 2
+    },
+    {
+      "page": "admin/Interactions",
+      "violations": [],
+      "incomplete": 2
+    },
+    {
+      "page": "admin/Trips",
+      "violations": [],
+      "incomplete": 3
+    },
+    {
+      "page": "admin/Malls",
+      "violations": [],
+      "incomplete": 2
+    },
+    {
+      "page": "admin/Parking",
+      "violations": [],
+      "incomplete": 2
+    },
+    {
+      "page": "admin/Rates",
+      "violations": [],
+      "incomplete": 3
+    },
+    {
+      "page": "admin/Events",
+      "violations": [],
+      "incomplete": 2
+    },
+    {
+      "page": "admin/Users",
+      "violations": [],
+      "incomplete": 2
+    },
+    {
+      "page": "admin/Profile",
+      "violations": [],
+      "incomplete": 2
+    },
+    {
+      "page": "dialog/reset-password",
+      "violations": [],
+      "incomplete": 0
+    }
+  ],
+  "screenshots": [
+    "docs/evidence/browser/admin-dashboard.png",
+    "docs/evidence/browser/admin-demand.png",
+    "docs/evidence/browser/admin-interactions.png",
+    "docs/evidence/browser/admin-trips.png",
+    "docs/evidence/browser/admin-malls.png",
+    "docs/evidence/browser/admin-parking.png",
+    "docs/evidence/browser/admin-rates.png",
+    "docs/evidence/browser/admin-events.png",
+    "docs/evidence/browser/admin-users.png",
+    "docs/evidence/browser/admin-profile.png",
+    "docs/evidence/browser/admin-rates-validation-error.png",
+    "docs/evidence/browser/session-revoked-notice.png",
+    "docs/evidence/browser/reset-link-dialog.png"
+  ]
+}

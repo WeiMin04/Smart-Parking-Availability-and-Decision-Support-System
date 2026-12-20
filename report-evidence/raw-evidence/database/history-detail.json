@@ -1,0 +1,15 @@
+{
+  "sql": "SELECT rate_id,reviewed_at,snapshot->'$.rule_code' AS rule_code,snapshot->'$.day_type' AS day_type,snapshot->'$.rate_type' AS rate_type,snapshot->'$.steps' AS steps,snapshot->'$.flat_amount' AS flat_amount,snapshot->'$.daily_max_amount' AS daily_max_amount FROM parking_rate_history ORDER BY id DESC LIMIT 1",
+  "rows": [
+    {
+      "rate_id": 1,
+      "reviewed_at": "2026-12-20 17:59:40",
+      "rule_code": null,
+      "day_type": "weekday",
+      "rate_type": "hourly",
+      "steps": [],
+      "flat_amount": null,
+      "daily_max_amount": "12.00"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+MYT                  Action           Destination                         Source
+2026-12-20 17:59:33  favourite        Sunway Pyramid Indoor Parking       real
+2026-12-20 17:59:31  trip_cancelled   Sunway Pyramid Outdoor Parking      real
+2026-12-20 17:59:30  planning         Sunway Pyramid Outdoor Parking      real
+2026-12-20 17:59:28  arrival          Sunway Pyramid Indoor Parking       real
+2026-12-20 17:59:28  navigation       Sunway Pyramid Indoor Parking       real
+2026-12-20 17:59:28  planning         Sunway Pyramid Indoor Parking       real
+2026-12-20 17:59:28  trip_cancelled   Sunway Pyramid Outdoor Parking      real

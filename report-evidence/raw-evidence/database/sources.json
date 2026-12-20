@@ -1,0 +1,14 @@
+{
+  "timestamp": "2026-12-20T09:59:40.621Z",
+  "sql": "SELECT data_source,COUNT(*) AS n FROM interaction_logs GROUP BY data_source",
+  "rows": [
+    {
+      "data_source": "real",
+      "n": 15
+    },
+    {
+      "data_source": "synthetic",
+      "n": 11679
+    }
+  ]
+}

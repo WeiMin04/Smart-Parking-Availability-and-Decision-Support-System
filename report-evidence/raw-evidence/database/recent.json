@@ -1,0 +1,20 @@
+{
+  "timestamp": "2026-12-20T09:59:40.618Z",
+  "sql": "EXPLAIN SELECT id, mall_id AS mallId, user_id AS userId, interaction_type AS type, created_at AS createdAt FROM interaction_logs WHERE created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR) AND interaction_type IN ('search', 'view', 'navigation', 'favourite') AND data_source IN ('real')",
+  "rows": [
+    {
+      "id": 1,
+      "select_type": "SIMPLE",
+      "table": "interaction_logs",
+      "partitions": null,
+      "type": "range",
+      "possible_keys": "idx_interaction_logs_source_created",
+      "key": "idx_interaction_logs_source_created",
+      "key_len": "5",
+      "ref": null,
+      "rows": 15,
+      "filtered": 50,
+      "Extra": "Using index condition; Using where"
+    }
+  ]
+}

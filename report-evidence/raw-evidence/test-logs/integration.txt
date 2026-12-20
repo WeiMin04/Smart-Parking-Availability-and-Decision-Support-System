@@ -1,0 +1,63 @@
+
+> test:integration
+> node --test --test-concurrency=1 integration/*.itest.js
+
+[auth] password reset requested but SMTP delivery is not configured
+✔ 1. Without SMTP configuration the request is answered honestly and no usable token is created (2267.510842ms)
+✔ 2. Known and unknown addresses get an identical response; only the known one receives an email (15.196987ms)
+✔ 3. The emailed link carries the token in the URL fragment; only its SHA-256 hash is stored and it is never logged or returned (7.383579ms)
+✔ 4. An SMTP failure keeps the generic response, logs only an error code, and voids the undelivered token (11.127031ms)
+✔ 5. Resetting with the emailed token works once and revokes every existing session (1193.557823ms)
+✔ 6. Changing the password signs out other devices and returns a working token for this one (317.026377ms)
+✔ 7. A wrong current password is rejected with 400 and does not end the session (612.591041ms)
+✔ 8. Sign out on all devices revokes every token for the account (648.617865ms)
+✔ 9. Tokens issued before session versions existed (no sv claim) stay valid until the first revocation (5.674313ms)
+✔ 10. Role comes from the database: a demoted administrator loses admin access with the same token (38.727358ms)
+✔ 11. A deleted account and a forged signature are both rejected; a revoked token on a public route is treated as anonymous (19.563402ms)
+✔ 12. Mail configuration is validated: https is required in production and credentials must come as a pair (0.475329ms)
+✔ Popular Parking (DB): real-only by default; synthetic seed rows and repeated single-user actions do not rank (1707.186503ms)
+✔ Popular Parking (HTTP): ?source=synthetic is ignored without DEMO_MODE and labelled when DEMO_MODE=true (127.4447ms)
+✔ PDI (DB): production bootstrap seeds no synthetic rows; relabelling touches only seeder-fingerprint rows (16.89836ms)
+✔ PDI (DB): recent synthetic interactions and synthetic trips never affect production PDI; DEMO_MODE includes and labels them (80.494028ms)
+✔ PDI (HTTP): a car park without real activity reports insufficient data instead of a low score (40.691495ms)
+✔ Trips: 6 simultaneous creations by one user for the same mall create exactly one active trip (59.675212ms)
+✔ Trips: non-Boolean replacement never cancels the active trip (11.376729ms)
+✔ Trips: simultaneous creations by one user for different malls (no replace) -> one 201, others 409 (16.708583ms)
+✔ Trips: simultaneous creations by different users do not block or overwrite each other (10.221952ms)
+✔ Trips: concurrent replace=true requests leave exactly one active trip and cancel the rest (18.064724ms)
+✔ Trips: a failure after cancelling the old trip rolls back, so the user keeps the previous active trip (14.07565ms)
+✔ Trips: repeated concurrent arrival is idempotent (one ARRIVED transition, one arrival log) (28.383502ms)
+✔ Trips: repeated concurrent cancellation is idempotent (one CANCELLED transition, one cancel log) (9.796819ms)
+✔ Trips: invalid state transitions are rejected and another user cannot touch the trip (22.014579ms)
+✔ Privacy: favourites, trip history and personalisation are isolated per user (36.344394ms)
+✔ Authorisation: admin endpoints require an admin token on the server (28.100885ms)
+✔ Report moderation requires an administrator and a Boolean visibility choice (5.241258ms)
+[auth] password reset requested but SMTP delivery is not configured
+[auth] password reset requested but SMTP delivery is not configured
+✔ Password reset: generic response for known/unknown email; without SMTP no undeliverable token is created (4.437182ms)
+✔ Password reset: invalid, expired, valid, reused and concurrent tokens; brute force hits 429 (970.378703ms)
+✔ Compare (HTTP): duration cost uses the structured stepped tariff end-to-end; missing rates stay unavailable (15.33145ms)
+✔ Rates: KLCC uses the official standard schedule and keeps curated estimates distinct (36.684282ms)
+✔ Rates (DB): upgrade reclassifies legacy labels once; re-bootstrap is insert-only and preserves admin edits (86.394353ms)
+✔ Rates (HTTP): admin rate workflow validates evidence, steps and downgrades; coverage is measured (39.123848ms)
+✔ Concurrent monitor runs deduplicate trip alerts, stop after cancellation and expire stale plans (49.644211ms)
+[auth] password reset requested but SMTP delivery is not configured
+✔ system, auth and error responses match the documented schemas (2927.365346ms)
+✔ mall, compare and popularity responses document PDI, cost basis and distinct users (197.495042ms)
+✔ parking-rate public and admin responses match, including provenance and coverage (73.226023ms)
+✔ trip, saved and notification responses match (113.605424ms)
+✔ admin responses match (106.360488ms)
+✔ every documented operation except the Google-backed ones was exercised (0.675241ms)
+ℹ tests 42
+ℹ suites 0
+ℹ pass 42
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12958.805743
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

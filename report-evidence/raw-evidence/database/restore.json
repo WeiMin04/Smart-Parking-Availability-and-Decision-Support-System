@@ -1,0 +1,53 @@
+{
+  "createdAt": "2026-12-20T09:57:20.881Z",
+  "database": "parkwise_e2e_cpfinal",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 3337,
+    "mysqlVersion": "8.4.5",
+    "hostname": "6f65a2f3e5cc"
+  },
+  "file": "backups/parkwise_e2e_cpfinal-2026-12-20T09-57-19-509Z.sql",
+  "sizeBytes": 35958,
+  "sha256": "5e4fd67abe96e5ce4efa6f232005dc31614c2fd5797deac081b77c4a3714fb60",
+  "liveRowCounts": {
+    "interaction_logs": 0,
+    "mall_events": 0,
+    "malls": 23,
+    "notifications": 0,
+    "parking_facilities": 23,
+    "parking_rate_history": 0,
+    "parking_rate_sources": 4,
+    "parking_rate_steps": 21,
+    "parking_rates": 15,
+    "password_reset_tokens": 0,
+    "saved_malls": 0,
+    "situation_reports": 0,
+    "trip_plans": 0,
+    "users": 2
+  },
+  "restoreCheck": {
+    "disposableDatabase": "parkwise_backupcheck_1797760639715",
+    "restored": true,
+    "error": null,
+    "restoredRowCounts": {
+      "interaction_logs": 0,
+      "mall_events": 0,
+      "malls": 23,
+      "notifications": 0,
+      "parking_facilities": 23,
+      "parking_rate_history": 0,
+      "parking_rate_sources": 4,
+      "parking_rate_steps": 21,
+      "parking_rates": 15,
+      "password_reset_tokens": 0,
+      "saved_malls": 0,
+      "situation_reports": 0,
+      "trip_plans": 0,
+      "users": 2
+    },
+    "tablesWithCountMismatch": [],
+    "disposableDatabaseDropped": true
+  },
+  "verified": true
+}
