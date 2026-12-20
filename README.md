@@ -1,573 +1,151 @@
-# Smart Parking Availability and Decision Support System
+# Parkwise — Smart Parking Availability and Decision Support System
 
-[Chapter 4 and Appendix screenshots with test evidence · 19 December 2026](docs/report-screenshots/)
+Parkwise helps drivers choose a car park in Malaysia’s Klang Valley before they leave for a destination. It brings together estimated parking costs, distance, recent activity and historical demand for 23 car parks. The project is a Computer Science Capstone Project 2 web application.
 
-> Computer Science Capstone Project 2 · academic web prototype · Klang Valley car parks
+**Availability is an estimate.** Parkwise has no physical bay sensors. Its Parking Demand Index (PDI) describes crowding risk based on activity in the application. A low score cannot guarantee a vacant bay, and planning a trip does not reserve a space.
 
-[Parkwise implementation and testing report](docs/Parkwise_Implementation_and_Testing_Report.md)
+## How drivers use Parkwise
 
-[ERD, use case, activity and sequence diagrams](docs/system-design/Parkwise_Diagrams.md)
+A driver can search for a destination, inspect nearby car parks and compare the cost of a planned stay. For example, a driver visiting a shopping centre for three hours can compare the nearest car park with a quieter alternative, check whether a tariff is available and see how demand might change by arrival time.
 
-Parkwise is a **decision-support** web application for drivers in the **Klang Valley**, with a detailed Sunway City cluster plus major lots in Kuala Lumpur, Petaling Jaya, Puchong, and Shah Alam. It helps you decide *whether now is a sensible time to leave for a car park*, based on how much interest other app users have shown in the **last hour**. The catalog is not malls only: it includes shopping malls, a theme park, a hospital, university campuses, an office tower, a hotel, and BRT park-and-ride.
+Drivers can save locations, choose a usual car park and set preferences for cost, travel distance and crowding. An account keeps these preferences, trip history and in-app notifications together.
 
-It is **not** a live parking-lot occupancy system. There are no sensors, cameras, RFID readers, or barrier feeds. The number you see is a **crowding-risk score** (Parking Demand Index, or PDI), not a count of empty bays.
+Planning a trip records the driver’s intention. Starting navigation moves the trip into the navigating state. The driver can then confirm arrival or cancel. Each driver can have one active trip. Replacing it requires confirmation, and the database transaction preserves the previous trip if the replacement fails.
 
----
+A background task checks active trips every five minutes. It can warn drivers about changing crowding risk, an inactive destination or a better alternative. The system suppresses duplicate alerts and stops active-trip monitoring after arrival or cancellation.
 
-## Table of contents
+## How the estimates work
 
-1. [Why this project exists](#why-this-project-exists)
-2. [What the system is (and is not)](#what-the-system-is-and-is-not)
-3. [How the whole system works](#how-the-whole-system-works)
-4. [Parking Demand Index (PDI)](#parking-demand-index-pdi)
-5. [Decision support: recommendations and alternatives](#decision-support-recommendations-and-alternatives)
-6. [Trip planning](#trip-planning)
-7. [Notifications](#notifications)
-8. [What drivers can do in the app](#what-drivers-can-do-in-the-app)
-9. [Architecture and data](#architecture-and-data)
-10. [Technology stack](#technology-stack)
-11. [API overview](#api-overview)
-12. [Scope and limitations](#scope-and-limitations)
-13. [Setup and run](#setup-and-run)
-14. [Using the prototype](#using-the-prototype)
-15. [Tests and further documentation](#tests-and-further-documentation)
+### Crowding risk
 
----
+Parkwise considers searches, detail views, navigation requests and favourites over a rolling hour. Navigation carries more weight than a search or view. Repeated actions by the same signed-in driver at the same location count once per activity type, and older activity contributes less. Trip status provides additional evidence of likely arrivals and departures.
 
-## Why this project exists
+When there is enough evidence, Parkwise displays a score from 0 to 100.
 
-Finding parking in the **Klang Valley** is often uncertain: malls, campuses, offices, the hospital, and park-and-ride can all be busy on the same short drive. Many “smart parking” products try to solve this with hardware: bay sensors, cameras, or IoT counters. Those approaches are expensive to install and maintain, and they are outside the realistic scope of a capstone prototype.
-
-This project takes a different route that is still useful for **decision support**:
-
-- Publish car-park *information* (address, hours, layout, bay counts, and rates where an official tariff is copied).
-- Record *behaviour* in the application (search, view, save, navigate).
-- Convert today’s collective behaviour into a simple crowding-risk band (low → very high).
-- Recommend quieter **nearby lots in the same district** and warn you if estimated demand jumps while you still have a planned trip.
-- Show **Google live traffic** and a **Google nearby-parking list** for the place you searched, without treating either as occupancy or as a published fee.
-
-The goal is not to promise an empty space. The goal is to give drivers a **transparent, explainable estimate of interest** so they can choose a better time or **another nearby Klang Valley car park**. Road colour is a separate cue from Google; it does not change the crowding-risk score.
-
----
-
-## What the system is (and is not)
-
-| It is | It is not |
+| PDI | Estimated crowding risk |
 | --- | --- |
-| A driver-facing web app (Parkwise) | A hardware occupancy product |
-| An interest / demand **estimate** from app activity | A live “X bays free” display |
-| Explainable rules (unique users, 1-hour window, time decay, trip pressure) | A trained machine-learning black box |
-| Trip planning with user-confirmed arrival | GPS proof that you parked |
-| Decision support (you still decide) | Automatic booking or payment |
+| 0–24 | Low |
+| 25–59 | Moderate |
+| 60–79 | High |
+| 80–100 | Very high |
 
-If two people open the same car park at the same moment, they see the **same lot-level crowding-risk score**. Personalisation only changes *which nearby lots are suggested to you*, not the shared score.
+With insufficient activity, the driver sees that no estimate is available. Confidence reflects the strength of the available evidence. It does not measure the accuracy of a prediction.
 
----
+### Forecasts and recommendations
 
-## How the whole system works
+The forecast combines recent demand with historical activity for the relevant local hour. When history is sparse, the system relies more on current evidence. It can withhold a forecast when neither source supports an estimate.
 
-End-to-end, the prototype is a loop of **observe → estimate → advise → (optional) trip**.
+Parkwise converts five factors into comparable scores. Higher values favour the driver’s needs.
 
-```text
-  Driver (browser: React + TypeScript + Vite)
-           |  search / view / save / plan / navigate / arrive
-           v
-  Express API
-           |  writes interaction_logs, trip_plans, saved_malls, notifications
-           |  optional: Google Places nearby parking + Maps JavaScript traffic
-           v
-  MySQL  smart_parking
-           |
-           +-- last-hour searches, views, navigation, favourites
-           |         |
-           |         v
-           |      PDI score 0–100  +  band (low / moderate / high / very high)
-           |
-           +-- last 30 days of *your* PDI signals  -->  personal ranking
-           +-- active trip (if any)                 -->  trip-aware alerts & alternatives
-           |
-           v
-  UI: demand chip, breakdown, "for you", alternatives, CURRENT TRIP, alerts
+| Factor | Weight |
+| --- | ---: |
+| Lower current crowding risk | 30% |
+| Affordability for the planned stay | 25% |
+| Proximity to the destination | 20% |
+| Lower forecast crowding risk | 15% |
+| Match with driver preferences | 10% |
+
+These weights are design choices. Drivers without a personal history start with a neutral preference score. A missing tariff never counts as free parking. Independent driver choices and a longer activity history are still needed to evaluate recommendation quality and forecast accuracy.
+
+### Parking costs
+
+The tariff engine uses the intended arrival time and stay duration. Depending on the available rules, it accounts for day type, time bands, stepped hourly charges, flat rates, grace periods and daily caps. Local schedules use Malaysia time. When a reliable estimate cannot be calculated, the interface leaves the price unavailable. Drivers should confirm current rates with the operator.
+
+## Administration
+
+Administrators review activity trends, trip outcomes and demand estimates. They manage locations, facilities, tariff rules, verification sources, mall events and user roles. They can also hide or restore unexpired situation reports. These community notes expire after 45 minutes and do not change the PDI.
+
+The backend accepts authenticated situation reports, but the driver submission form is not currently connected to the interface. Tariff revisions are retained in the database without a dedicated history screen.
+
+## Architecture
+
+- **Frontend** — React, TypeScript and Vite provide responsive driver and administrator screens.
+- **Backend** — Node.js and Express handle authentication, role checks, search, recommendations, pricing, trips and scheduled monitoring.
+- **Database** — MySQL stores the catalogue, tariffs, activity, account preferences, trips and notifications. The application configures its database sessions for Malaysia time, UTC+08:00.
+- **Optional integrations** — Google Maps, Places and Routes support map display, place discovery and driving estimates. The local catalogue remains available without Google services. SMTP delivers single-use password recovery links.
+
+The repository has separate npm packages in `frontend`, `backend` and `e2e`. The `database` directory contains schema and seed scripts. The `docs` and `report-evidence` directories preserve design decisions, implementation records and evaluation evidence.
+
+## Run locally
+
+Use Node.js 22 or later, npm and MySQL 8.4. Run the following commands from the repository root.
+
+### 1. Install dependencies
+
+```sh
+npm ci --prefix backend
+npm ci --prefix frontend
 ```
 
-### 1. Information layer
+### 2. Initialise a fresh database
 
-The database stores **facts about car parks** that do not come from sensors: name, address, hours, description, approximate bay count, a **parking rate** where one is copied from official operator pages (September 2026), and a short **layout** line. The catalog is **23 lots** across the **Klang Valley**.
+The initial schema creates and selects `smart_parking`. Use these commands only for a fresh local installation. Existing installations should follow the upgrade procedure in `database/README.md`.
 
-The detailed Sunway City cluster has **11 lots**: Pyramid indoor/outdoor, Lagoon, Geo Avenue, Sunway Square Mall, Sunway Medical Centre, Sunway University, Monash University, BRT Park & Ride (SunU–Monash), Resort Hotel, and Menara Sunway. Those cards use the published Sunway tariffs below.
-
-The other **12 lots** are Suria KLCC, Pavilion Kuala Lumpur, Lot 10 Bukit Bintang, Mid Valley Megamall, The Gardens Mall, 1 Utama, Sunway Velocity, Paradigm Mall PJ, IPC Shopping Centre, IOI Mall Puchong, Setia City Mall, and KL Sentral. Their coordinates are approximate. Their rate text tells the driver to confirm the board on site. This catalog does not invent an hourly or daily fee.
-
-Bay counts are still approximate. Rates may change on site. Alternatives stay in the same district: about **8 km** of the lot you opened. If none are that close, the ranked list is used instead. A search also adds other catalog lots within **3 km** of a match, so looking up KLCC can surface nearby Parkwise lots without listing car parks on the other side of the valley. Explore shows **3 catalog cards** first; **Show all** opens the rest. A search is not capped at 3.
-
-Sources used for rates: [Sunway Pyramid FAQ](https://www.sunwaypyramid.com/faq) and [Getting Here](https://www.sunwaypyramid.com/getting-here); [Sunway Square FAQ](https://www.sunwaysquare.com/mall/faq); [Parking in Sunway City KL](https://www.sunway.city/kualalumpur/parking-in-sunway-city-kl/); [Suria KLCC Parking](https://www.suriaklcc.com.my/mall-services/parking/); [Pavilion KL About](https://www.pavilion-kl.com/about/); [Mid Valley car park rates PDF](https://midvalley.com.my/pdf/MVM_New_CarParkRates_2026.pdf); [The Gardens Mall Parking](https://www.thegardensmall.com.my/parking); [1 Utama Services](https://www.1utama.com.my/services/); [Sunway Velocity Getting Here](https://www.sunwayvelocitymall.com/getting-here); [IPC Parking Information](https://www.ipc.com.my/contact-us/parking-information/); [IOI Mall Puchong FAQ](https://ioimallpuchong.freshdesk.com/support/solutions/articles/150000204705-what-are-the-parking-rates-); [Setia City Mall Getting Here](https://setiacitymall.com/index.php/getting-here/); [NU Sentral About Us](https://www.nusentral.com/about-us/). Lot 10 and Paradigm PJ use commonly published board rates and still say to confirm on site. Monash Malaysia does not publish a public campus visitor tariff. Google nearby parking rows reuse a catalog rate when the pin is near a Parkwise lot; otherwise they say to check the board.
-
-### 2. Behaviour layer
-
-When you use the app, selected actions are written to `interaction_logs`. Those rows are the raw material for PDI and for personal recommendations.
-
-### 3. Estimation layer
-
-For each car park, the API counts **unique users** in the last hour, applies time decay, adds trip pressure, caps the result at 100, and maps it to a crowding-risk band. The lot dialog shows the breakdown so the score is inspectable.
-
-### 4. Decision-support layer
-
-- **Recommendation text** matches the band (for example, high demand suggests waiting or trying another nearby lot).
-- **Alternatives** are other Klang Valley catalog car parks, preferring lots within about 8 km, ranked by your preference and their current PDI.
-- **For you** on the home page uses the same ranking, and can switch to *trip alternatives* if your planned lot is already high / very high.
-- **Usual car park** (Profile) pins one lot so it shows first for that driver. The pin is ranking only; it does **not** change PDI.
-- **Situation notes** (“What is it like there now?”) are optional driver reports (traffic, entrance queue, closed area, or a short other note). They last about 45 minutes, have a 15-minute cooldown per lot, and are shown beside crowding risk — they never enter the PDI formula.
-- **Notifications** fire when an interaction causes that car park’s band to rise into high or very high.
-
-You remain responsible for the final parking decision.
-
-### 5. Map layer (Google, not PDI)
-
-Search does two separate things.
-
-1. **Parkwise catalog.** `POST /api/malls/search` finds catalog lots and logs search interest. That interest can move crowding risk. Explore, Saved, suggestions, and the lot dialog use this catalog.
-2. **Google, for the place you typed or clicked.** `POST /api/places/nearby` accepts a text query, map coordinates, or a Google `placeId` from a map POI click. It resolves that place, then lists up to **12** places of type `parking` within **1.5 km**, ranked by distance. Each row shows the Google name, address, and distance. Google does not publish an hourly or daily parking fee, so the row says **Google does not publish this fee.** Choosing a parking row moves the map pin. Clicking a mall/place icon on the map does the same nearby-parking refresh. Neither opens a Parkwise lot, creates a trip, or changes PDI.
-
-The on-page map is the **Maps JavaScript API** with a **TrafficLayer** (green / orange / red / dark red). The browser loads the script with the key from `GET /api/places/map-config`. That key must have **Maps JavaScript API** and **Places API (New)** enabled. Live road colour is Google’s latest traffic. It is not a Parkwise crowding-risk score and it is not a count of empty bays.
-
-Turn-by-turn directions still open in Google Maps (`mapsDirectionsUrl` / place links). There is no in-app booking.
-
----
-
-## Parking Demand Index (PDI)
-
-PDI is **crowding risk for the leave-home decision**, not car-park occupancy. It does not count cars in or cars out.
-
-### One-hour rolling window
-
-Parking pressure for “should I leave now?” should not accumulate all day.
-
-- Time zone: Malaysia (`+08:00` / `Asia/Kuala_Lumpur`)
-- Window: **the last 1 hour**
-- Logs older than one hour **drop out**, so the score can fall when interest goes quiet
-- Inside the hour, older clicks count less (0–20 min = 1.0, 20–40 min = 0.55, 40–60 min = 0.25)
-
-### Unique people, not raw clicks
-
-Each signed-in user contributes **at most once per signal** (search, view, navigation, favourite) in the window. Repeat taps from the same person do not keep increasing PDI.
-
-### Formula
-
-Interest uses the same weights as before, but the inputs are **decayed unique users**:
-
-| Signal | Weight | Why |
-| --- | --- | --- |
-| Unique search | × 2 | Early interest |
-| Unique view | × 3 | Stronger intent than a search |
-| Unique navigation | × 7 | Strongest “I am going” signal |
-| Unique favourite | × 1 | Preference, weaker than going there |
-
-Trip pressure can raise **or lower** the score:
-
-| Trip state | Effect | Why |
-| --- | --- | --- |
-| PLANNING or NAVIGATING | +8 each | Someone is heading there now |
-| ARRIVED within 2 hours | +5 each | Likely still at the destination (dwell heuristic) |
-| CANCELLED in the last hour | −4 each | They are not going; crowding proxy falls |
-| ARRIVED more than 2 hours ago | 0 | Assumed visit pressure has faded; no car-out sensor |
-
-```text
-interest = uniqueSearch×2 + uniqueView×3 + uniqueNav×7 + uniqueFav×1
-tripPressure = inbound×8 + occupying×5 − cancelled×4
-PDI = min(100, max(0, round(interest + tripPressure)))
-```
-
-### Bands and leave-home decision
-
-| Score | Level | Typical decision |
-| --- | --- | --- |
-| 0–24 | Low crowding risk | **Go now** |
-| 25–59 | Moderate crowding risk | **Go now**, allow a little extra time |
-| 60–79 | High crowding risk | **Wait** if later is usually quieter; otherwise **try another nearby car park** |
-| 80–100 | Very high crowding risk | **Try another nearby car park** |
-
-The UI never claims “X lots free.” The product output is **Go now / Wait / Try another car park**.
-
-### Worked example (from the project tests)
-
-If **eight unique people searched, ten viewed, four started navigation, and two favourited** (all recent enough for full weight, no trip pressure):
-
-```text
-8×2 + 10×3 + 4×7 + 2×1 = 16 + 30 + 28 + 2 = 76  →  High crowding risk
-```
-
-### What arrival is not
-
-**Arrival is never occupancy.** “I’ve arrived” is a user-confirmed trip record. It adds a short dwell-based crowding proxy for two hours, then drops off. It does not mean a parking bay is taken.
-
----
-
-## Decision support: recommendations and alternatives
-
-PDI is **shared** (car-park level, last hour). Ranking is **personal**.
-
-### Preference score (you, last 30 days)
-
-For signed-in users, the API sums the same four PDI weights on *your* logs from the last 30 days, grouped by car park. That preference is **not** reset at midnight, so “lots you actually use” still influence suggestions after a quiet morning.
-
-### Ranking rule
-
-Parkwise scores each candidate on five 0–100 scales. Current crowding contributes 30%, cost 25%, distance 20%, validated arrival forecasts 15% and personal preferences 10%. A usual car park contributes to preference. Unknown prices receive 40 points on the cost scale. Cold starts receive neutral preference points. The shared PDI still describes estimated crowding risk.
-
-[Read the operating guide and evaluation notes](docs/decision-support.md) for defaults, source dates, missing data, confidence, deployment and test evidence.
-
-### Explainable reasons
-
-Alternative cards can include phrases such as:
-
-- Lower estimated demand than this car park
-- Matches your previous parking interest
-- A quieter nearby car park based on recent application activity
-- Suitable alternative for your planned trip (when you already have a trip and that lot is high / very high)
-
----
-
-## Trip planning
-
-A trip is a **user-stated plan**, stored in `trip_plans`. At most **one active trip** (status `PLANNING` or `NAVIGATING`) is allowed per driver.
-
-```text
-PLANNING  --Start navigation-->  NAVIGATING  --I've arrived-->  ARRIVED
-    |                                |
-    +-------- Cancel trip -----------+
-                     |
-                     v
-                CANCELLED
-```
-
-| Action in the UI | Effect |
-| --- | --- |
-| Plan this trip | Creates `PLANNING`; inbound trip pressure (+8) |
-| Start navigation | Moves to `NAVIGATING`, logs unique `navigation` (**in PDI**, + inbound) |
-| I’ve arrived | Allowed only from `NAVIGATING`; dwell proxy (+5) for 2 hours, then 0 |
-| Cancel trip | Ends the plan; cancelled relief (−4) in the last hour |
-| Plan a different car park while one trip is active | Conflict dialog; you may replace the old trip |
-
-The home page **CURRENT TRIP** panel follows this lifecycle. If demand at the planned car park rises into high / very high, alerts and alternatives can refer to that trip.
-
----
-
-## Notifications
-
-An active trip can trigger an alert when risk becomes high, a quieter alternative appears, a sourced event approaches or the destination becomes inactive. The API checks every five minutes. A plan expires six hours after planning or starting navigation, whichever is later. Replacement requires JSON `true`.
-
-The Alerts page and the header bell list these messages. You can mark them read. They are decision support, not a live occupancy alarm.
-
----
-
-## What drivers can do in the app
-
-After sign-in, the UI is organised around Explore, Saved, and Alerts.
-
-**Account**
-
-- Register (name, email, password at least 8 characters) or log in
-- Forgot password with a single-use SMTP reset link when configured
-- JWT session (7 days)
-- Update display name; pin a usual car park; change password (current password required)
-
-**Explore**
-
-- Search by place, car-park name, or area (KLCC, Pavilion, Mid Valley, 1 Utama, Pyramid, Puchong, Shah Alam, Sentral). Catalog matches **log a search** and can include lots within 3 km. The same query asks Google for nearby parking beside the map.
-- Live traffic map for the searched place, plus the Google parking list (name, address, distance; no invented fee)
-- Catalog cards with today’s demand chip, crowding-risk score, and parking rate. Three cards show first until **Show all**
-- Lot dialog: hours, layout, **rate** (or “confirm the board”), Google traffic map, parking facilities, PDI breakdown, nearby alternatives, situation note, trip actions
-- Bookmark / unbookmark (favourite is logged when saving)
-- **Find parking near … on Google Maps** opens Google’s own parking search for that text
-
-**Saved**
-
-- List of bookmarked car parks with current crowding risk
-
-**Trips**
-
-- Active CURRENT TRIP panel on Explore
-- Trip history page (plan / navigate / arrive / cancel records) with status filter
-
-**Alerts**
-
-- Demand-change notifications for car parks you interact with
-
-Unauthenticated visitors see a landing explanation and are asked to sign in before using the planner.
-
-Signed-in **administrators** (`role: admin`) open the Parkwise Admin dashboard instead of the driver planner. That UI is the same TypeScript frontend (`frontend/src/admin.tsx`).
-
----
-
-## Architecture and data
-
-```text
-+---------------------------+
-|  Presentation             |
-|  React 18 + TypeScript    |
-|  + Vite                   |
-|  frontend/src/main.tsx    |
-|  frontend/src/admin.tsx   |
-+-------------+-------------+
-              |  HTTP JSON + Bearer token
-+-------------v-------------+
-|  Application              |
-|  Node.js + Express        |
-|  /api/auth  /api/malls    |
-|  /api/saved /api/trips    |
-|  /api/notifications       |
-|  /api/admin /api/places   |
-+-------------+-------------+
-              |
-+-------------v-------------+
-|  MySQL  smart_parking     |
-|  users, malls,            |
-|  parking_facilities,      |
-|  interaction_logs,        |
-|  saved_malls, trip_plans, |
-|  notifications            |
-+---------------------------+
-```
-
-| Table | Role |
-| --- | --- |
-| `users` | Driver and administrator accounts; bcrypt password hashes; optional `usual_mall_id` |
-| `malls` | Car-park directory (table name is historical; rows are Klang Valley lots, not malls only). `status` is `active` or `inactive` |
-| `parking_facilities` | Parking notes attached to a lot: bay count, rate text, hours, layout, and `status` |
-| `interaction_logs` | Behaviour used for PDI and preference |
-| `saved_malls` | Favourites |
-| `trip_plans` | Plan / navigate / arrive / cancel |
-| `notifications` | Demand-change messages |
-| `situation_reports` | Optional driver notes (traffic, entrance queue, closed area, other). About 45 minutes, not used in PDI |
-| `mall_events` | Operator events that can warn drivers a lot may be tighter that day |
-
-On API startup the server ensures those tables (including `usual_mall_id` and `status`), extends interaction types for trip events, upserts the catalog from `backend/src/config/mallCatalog.js`, and ensures the admin account. Admin-created lots are **kept** across restarts; deactivate them with `status = inactive` instead of deleting history. Google parking places are **not** stored in MySQL.
-
----
-
-## Technology stack
-
-| Layer | Technology |
-| --- | --- |
-| Frontend | React 18, TypeScript, Vite |
-| Backend | Node.js, Express |
-| Database | MySQL |
-| Auth | JWT (`jsonwebtoken`), bcrypt |
-| Demand logic | Deterministic weighted index in `backend/src/services/demand.js` |
-| Maps | Google Maps JavaScript API traffic layer; Places API (New) for nearby parking. Key stays in `backend/.env` |
-| Version control | Git and GitHub |
-
-There is **no** separate machine-learning service and **no** `ml/` training pipeline in this repository.
-
----
-
-## API overview
-
-Base URL (local): `http://localhost:4000/api`
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/health` | Process is up |
-| POST | `/auth/register`, `/auth/login` | Create session |
-| POST | `/auth/forgot-password`, `/auth/reset-password` | Request a reset email and redeem a one-time token |
-| GET | `/auth/me` | Current user |
-| PATCH | `/auth/profile`, `/auth/password` | Account updates (profile can set `usualMallId`) |
-| GET | `/malls` | List / filter Klang Valley catalog car parks with last-hour crowding risk |
-| POST | `/malls/search` | Search **and** log search interest (catalog only) |
-| GET | `/places/map-config` | Browser Maps JavaScript API key, or 503 if unset |
-| POST | `/places/nearby` | Geocode a place and list nearby Google parking (name, address, distance; `rate` is null) |
-| GET | `/malls/for-you` | Personalised (or trip-aware) suggestions |
-| GET | `/malls/:id` | Details, parking, PDI, nearby alternatives, recent situation notes |
-| POST | `/malls/:id/reports` | Optional driver situation note (not used in PDI) |
-| POST | `/malls/:id/interactions` | Log view / favourite / etc.; may create an alert |
-| GET | `/saved` | Saved car parks |
-| POST/DELETE | `/saved/:mallId` | Add or remove a favourite |
-| GET | `/trips` | Trip history for the signed-in driver (optional `?status=` / `?limit=`) |
-| GET | `/trips/active` | Current PLANNING / NAVIGATING trip |
-| GET | `/trips/:id` | One trip owned by the signed-in driver |
-| POST | `/trips` | Plan a trip (`replace` if one is already active) |
-| POST | `/trips/:id/navigate` | Start navigation (PDI navigation weight) |
-| POST | `/trips/:id/arrive` | Confirm arrival |
-| POST | `/trips/:id/cancel` | Cancel |
-| GET | `/notifications` | Alert inbox |
-| PATCH | `/notifications/:id/read`, `/notifications/read-all` | Mark alerts read |
-| GET | `/admin/summary`, `/admin/analytics`, `/admin/interactions`, `/admin/trips` | Operator overview (admin JWT) |
-| GET/POST/PATCH | `/admin/malls`, `/admin/parking`, `/admin/events` | Directory, parking facts, lot events (`status` active/inactive to deactivate without deleting history) |
-| GET | `/admin/analytics` | Current crowding risk per lot plus PDI interest charts (24h / 7d) |
-| GET/PATCH | `/admin/users` | Account list and role changes |
-
-The frontend defaults to `http://localhost:4000/api`. Override with `VITE_API_URL` if needed.
-
----
-
-## Scope and limitations
-
-**In scope for this prototype**
-
-- Driver web UI (React + TypeScript) and the APIs above
-- Administrator dashboard for signed-in `admin` accounts (demand, interactions, trips, car parks, parking, events, users)
-- Klang Valley car-park directory (23 lots: Sunway City tariffs plus valley lots that say to confirm the board)
-- Google Maps live traffic and a Google nearby-parking list for a searched place (not occupancy, not a tariff)
-- Interaction logging, 1-hour unique PDI with decay and trip pressure, explainable breakdown
-- Personalised ranking, usual-lot pin, situation notes (not in PDI), alternatives, trip flow, trip history, demand-change alerts
-- Admin activate/deactivate for malls and parking facilities; Demand page PDI interest charts (24h / 7d)
-- Unit tests for the PDI formula and for Google place mapping / distance
-- Written functional and usability checklists under `docs/testing/`
-
-**Out of scope (not built as product features)**
-
-- Live occupancy, cameras, sensors, or payment gates
-- GPS-verified arrival
-- Machine-learning models or notebooks
-- Guaranteeing a parking space
-- Copying a parking tariff from Google (Places does not provide that fee)
-- Scraping Google Maps HTML
-
-**Inherent limits of the method**
-
-- Quality of PDI depends on how many people use the app in the last hour
-- Early in the day, scores tend to stay low until activity accumulates
-- Approximate bay counts; published rates may still differ from the board on site
-- Recommendations can be wrong relative to the real car park; treat them as guidance
-
----
-
-## Setup and run
-
-### Prerequisites
-
-- Node.js and npm
-- MySQL Server
-- Git
-
-### Clone
-
-```bash
-git clone https://github.com/WeiMin04/Smart-Parking-Availability-and-Decision-Support-System.git
-cd Smart-Parking-Availability-and-Decision-Support-System
-```
-
-### Database
-
-```bash
+```sh
 mysql -u root -p < database/schema/001_initial.sql
-mysql -u root -p < database/seed/001_malls.sql
+mysql -u root -p smart_parking < database/seed/001_malls.sql
 ```
 
-Create `backend/.env` with `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` and a random `JWT_SECRET` of at least 32 characters. Use separate browser, Places and Routes keys in production. See the [operating guide](docs/decision-support.md) for restrictions, SMTP, backups and migration checks.
+Give the application a dedicated MySQL account with permission to read and write data and apply schema updates within this database. On startup, the backend applies its schema updates and initialises the catalogue.
 
-Do not commit `.env` files, passwords, or the Maps key.
+### 3. Configure the backend
 
-### Backend
+Create `backend/.env` locally. Replace the example values with your own settings. Keep credentials out of version control.
 
-```bash
-cd backend
-npm install
-npm start
+```dotenv
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=smart_parking
+DB_USER=parkwise
+DB_PASSWORD=replace_with_your_database_password
+JWT_SECRET=replace_with_a_randomly_generated_secret
+PORT=4000
+CORS_ORIGINS=http://localhost:5173
+DEMO_MODE=false
 ```
 
-- API: `http://localhost:4000`
-- Health: `GET http://localhost:4000/api/health`
-- Startup also ensures the admin account. Unless `ADMIN_EMAIL` / `ADMIN_PASSWORD` are set, the demo login is `admin@parkwise.local` / `ParkwiseAdmin1`. Sign in with email. An admin opens the dashboard instead of the driver planner.
-- If port 4000 is already in use, another API is still running. Stop that process before starting a second one.
+Generate a unique JWT secret with at least 32 random characters. To initialise an administrator, set `ADMIN_EMAIL` to an address you control and `ADMIN_PASSWORD` to a strong password before the first startup. An existing account with the configured administrator email can be promoted during startup.
 
-### Frontend
+For an isolated demonstration, enable `DEMO_MODE` on a separate database. This allows synthetic history to contribute to displayed estimates. Keep it disabled for real activity analysis.
 
-The driver and administrator UIs are a **React 18 + TypeScript** Vite app. Source files use `.tsx` / `.ts` (`frontend/src/main.tsx`, `admin.tsx`, `api.ts`, `types.ts`).
+### 4. Start the application
 
-```bash
-cd frontend
-npm install
-npm run dev
+Start the API in one terminal.
+
+```sh
+npm --prefix backend run dev
 ```
 
-Vite prints the local URL (usually `http://localhost:5173`). Keep both processes running while you use the app.
+Start the web application in a second terminal.
 
-Optional checks:
-
-```bash
-npm run typecheck   # tsc --noEmit
-npm run build       # typecheck, then production bundle
+```sh
+npm --prefix frontend run dev
 ```
 
----
+Open `http://localhost:5173` and register a driver account. The API health endpoint is `http://localhost:4000/api/health`. If the API runs elsewhere, set `VITE_API_URL` in `frontend/.env` to the API base address including `/api` and allow the frontend origin in the backend configuration.
 
-## Using the prototype
+### Optional services
 
-1. Open the frontend URL and create an account (or sign in).
-2. Search a place (for example **Suria KLCC**, Pavilion, Mid Valley, or Pyramid). Matching Parkwise lots receive a **search** log and crowding risk can move. The map shows Google live traffic at that place, and the list beside it is nearby Google parking (name, address, distance). The fee line stays “Google does not publish this fee.”
-3. Explore below the map is the Parkwise catalog (3 cards until **Show all**). Open **View parking info** for hours, layout, rate or “confirm the board”, the Google traffic map, the score, and **Why this crowding-risk score?** (`counts × weights`). This logs a **view**.
-4. Optionally save the lot (favourite), **Plan this trip**, then **Start navigation** (this is the PDI navigation signal; Google Maps opens for directions), then **I’ve arrived**.
-5. Compare nearby alternatives on the dialog and the “for you” / decision-support section. They stay in the same district when a lot within about 8 km exists.
-6. In **Profile**, pin a **Usual car park** so it shows first. Open a lot and optionally send **What is it like there now?** — that note is shown to other drivers for about 45 minutes and does not change crowding risk.
-7. Open **Trips** to review past ARRIVED / CANCELLED plans.
-8. Check Alerts if demand at a car park you use crosses into high or very high.
-9. As admin, use **Malls** / **Parking** to deactivate a lot without deleting history, and open **Demand** for PDI interest charts.
+For Google services, configure `GOOGLE_MAPS_API_KEY`, `GOOGLE_PLACES_API_KEY` and `GOOGLE_ROUTES_API_KEY` as needed. Restrict the browser key to approved web origins and keep server credentials private.
 
-If the API is down, the UI may show a small sample list only. Start the backend for the Klang Valley catalog, live scores, and the Google map. The popular chip **Suria KLCC** (and a plain “KLCC” Places query) pins the Petronas Twin Towers area.
+For recovery emails, configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` and `APP_BASE_URL`. Supply `SMTP_USER` and `SMTP_PASS` together when the provider requires authentication. Successful password resets invalidate the reset token and revoke existing sessions.
 
----
+## Testing and evaluation
 
-## Tests and further documentation
+Run the unit tests, API contract check and frontend production build from the repository root.
 
-```bash
-cd backend
-npm test
+```sh
+npm --prefix backend test
+npm --prefix backend run openapi:check
+npm --prefix frontend run build
 ```
 
-These tests check classification, unique-user capping, time decay, trip cancel/dwell pressure, leave-home decisions, the score-76 high-risk example, the 1-hour window, the 100 cap, and Google place mapping (including distance). They do not call Google.
+Run database integration tests only on an isolated MySQL instance with permission to create and drop disposable test databases.
 
-Frontend TypeScript:
-
-```bash
-cd frontend
-npm run typecheck
+```sh
+npm --prefix backend run test:integration
 ```
 
-| Document | What it is |
-| --- | --- |
-| `docs/Smart_Parking_Implementation_Blueprint.md` | Broader design blueprint (may describe ideas beyond the running app) |
-| `docs/Smart_Parking_Behaviour_Data_Accuracy_Enhancement.md` | Behaviour-data and trip-plan discussion |
-| `docs/system-design/mvp.md` | Early MVP notes (keep README as the source of truth for the 1-hour unique-user PDI) |
-| `docs/testing/functional-test-checklist.md` | Blueprint-aligned Pass/Fail functional cases for Week 12 evidence |
-| `docs/testing/usability-evaluation.md` | Task script, timings, and rating sheet for usability sessions |
+The browser regression suite uses Playwright with Chrome or Chromium. It requires the separate `e2e` dependencies, a running test application and disposable accounts. The GitHub Actions workflow demonstrates the offline test setup.
 
-When a design file disagrees with the running software, **this README and the code are the source of truth**.
-
-### Repository layout
-
-```text
-├── frontend/                 # Driver + admin UI (React 18 + TypeScript + Vite)
-│   ├── src/main.tsx          # Driver app entry
-│   ├── src/admin.tsx         # Administrator dashboard
-│   ├── src/googleMap.tsx     # Maps JavaScript API + traffic layer
-│   ├── src/maps.ts           # Directions and place links
-│   ├── src/api.ts            # API helpers
-│   ├── src/types.ts          # Shared TypeScript types
-│   └── tsconfig.json
-├── backend/                  # Express API, PDI, trips, auth, Places (JavaScript)
-│   ├── src/services/demand.js
-│   ├── src/services/places.js
-│   └── src/config/mallCatalog.js
-├── database/schema/          # SQL table definitions
-├── database/seed/            # Initial car-park seed (startup catalog replaces obsolete rows)
-├── docs/
-├── .env.example
-└── README.md
-```
-
----
-
-## Academic information
-
-| Item | Details |
-| --- | --- |
-| Project title | Smart Parking Availability and Decision Support System |
-| Programme | Computer Science Capstone Project 2 |
-| Type | University academic prototype |
-| Public UI language | English |
-| Repository | Source code, database scripts, and project notes |
-
-## License
-
-Intended for academic use. No open-source licence has been selected.
+Functional tests check that the application follows its rules. Local response times describe the tested environment. Neither establishes real-world parking availability, forecasting accuracy or usability.

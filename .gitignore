@@ -152,3 +152,7 @@ backups/
 
 # Disposable E2E test-account credentials
 e2e/.e2e-accounts.json
+
+# Local Finder metadata and accidental npm installs at the package-free root
+.DS_Store
+/package-lock.json
