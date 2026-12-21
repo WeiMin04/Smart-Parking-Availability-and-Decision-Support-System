@@ -2,10 +2,17 @@
 !include style.puml
 title Parkwise  /  Replacing a trip and confirming arrival
 hide footbox
-skinparam maxMessageSize 205
-skinparam Padding 2
-skinparam ParticipantPadding 10
+skinparam maxMessageSize 248
+skinparam Padding 5
+skinparam ParticipantPadding 23
 skinparam ArrowFontSize 14
+skinparam sequenceMessageAlign left
+skinparam sequenceMessageSpan true
+skinparam sequence {
+  ArrowThickness 1.4
+  MessageAlign left
+  LifeLineBorderThickness 1
+}
 autonumber
 actor Driver as D
 participant "React app" as UI
@@ -24,9 +31,11 @@ T --> API : Conflict
 API --> UI : 409 ACTIVE_TRIP
 UI --> D : Ask whether to replace A
 alt Driver declines
+||22||
   D -> UI : Keep A
   UI --> D : A remains active
 else Driver confirms
+||22||
   D -> UI : Replace A with B
   UI -> API : POST /api/trips  (B, replace=true)
   API -> T : Begin replacement transaction
@@ -34,29 +43,40 @@ else Driver confirms
   DB --> T : B available, trip A active
   T -> DB : Cancel A, create plan B and log both actions
   alt Write fails
+  ||22||
     T -> DB : Roll back
     T --> API : Transaction failed
     API --> UI : Error, A retained
   else Writes succeed
+  ||22||
     T -> DB : Commit
     T --> API : New trip B
     API --> UI : 201 PLANNING with demand summary
     D -> UI : Start navigation
     UI -> API : POST /api/trips/{id}/navigate
     API -> T : Check owner and transition
-    T -> DB : Set NAVIGATING and log navigation
+    T -> DB : Set NAVIGATING and log navigation, commit
+    T --> API : Committed trip B
+    API -> DB : Refresh demand and check for a rise
     API --> UI : 200 NAVIGATING
-    loop Every five minutes while active
-      M -> DB : Load trips, demand and sourced events
+    loop Five-minute check while B is active and unexpired
+    ||22||
+      M -> DB : Read active trips and demand context
       M -> T : Lock driver and recheck active trip
-      opt Eligible alert for the same active trip
-        M -> DB : Insert notification with unique trigger key
+      T -> DB : Lock user and read active trip
+      DB --> T : B still active
+      T --> M : Continue under lock
+      opt Eligible alert for B, subject to cooldown
+      ||22||
+        M -> DB : Insert with unique trip and trigger key
       end
+      T -> DB : Commit monitor transaction
     end
     D -> UI : Confirm arrival
     UI -> API : POST /api/trips/{id}/arrive
     API -> T : Validate NAVIGATING to ARRIVED
-    T -> DB : Record arrival and log activity
+    T -> DB : Record arrival and log activity, commit
+    T --> API : Committed trip B
     API --> UI : 200 ARRIVED
     UI --> D : Show completed trip
   end

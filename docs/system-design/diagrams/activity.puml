@@ -1,28 +1,38 @@
 @startuml
 !include style.puml
 title Parkwise  /  From search to trip completion
+skinparam ActivityFontSize 16
+skinparam ArrowFontSize 14
 start
 :Sign in and search for parking;
 :Find matching catalogue lots and log search activity;
 if (Google Places results available?) then (yes)
   :Combine Google and local matches;
 else (no)
-  :Use available catalogue results;
+  :Check catalogue fallback;
+  if (Local matches available?) then (yes)
+    :Use catalogue results;
+  else (no)
+    :Show search error or no matches;
+    stop
+  endif
 endif
-:Review estimated crowding and alternatives;
+:Review risk, confidence and alternatives\nor show insufficient activity;
 if (Compare two or three lots?) then (yes)
   :Choose intended stay and resolve arrival time;
   :Show applicable quotes or mark cost unavailable;
 endif
 :Select a destination and request a trip;
-if (Destination active?) then (yes)
-else (no)
-  :Show error and preserve any current trip;
+if (Destination inactive or missing?) then (yes)
+  :Return 404 and keep any active trip;
   stop
+else (no)
+  :Check the driver’s active trip under lock;
 endif
 if (Active trip to this lot?) then (yes)
   :Reuse the active trip;
 else (no)
+  :Check for a different destination;
   if (Another trip active?) then (yes)
     :Show replacement dialog;
     if (Driver confirms?) then (yes)
@@ -40,16 +50,17 @@ else (no)
     stop
   endif
 endif
-if (Cancel or expire before navigation?) then (yes)
+if (Cancelled or stale before navigation?) then (yes)
   :Mark CANCELLED;
 else (no)
   :Start or continue NAVIGATING;
-  if (How does navigation end?) then (Confirm arrival)
+  :Check active trips every five minutes\nfor alerts or expiry after six hours;
+  if (Arrival confirmed?) then (yes)
     :Mark ARRIVED;
-  else (Cancellation or expiry)
+  else (cancel / expiry)
     :Mark CANCELLED;
   endif
 endif
-:End active-trip alerts and retain trip history;
+:Stop trip alerts and retain history;
 stop
 @enduml
