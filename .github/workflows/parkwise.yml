@@ -35,7 +35,7 @@ jobs:
           openssl pkey -pubin -in "$RUNNER_TEMP/mysql-public.pem" -noout
           {
             echo 'DB_SERVER_PUBLIC_KEY<<END_MYSQL_KEY'
-            cat "$RUNNER_TEMP/mysql-public.pem"
+            openssl pkey -pubin -in "$RUNNER_TEMP/mysql-public.pem" -pubout
             echo 'END_MYSQL_KEY'
           } >> "$GITHUB_ENV"
       - run: |
