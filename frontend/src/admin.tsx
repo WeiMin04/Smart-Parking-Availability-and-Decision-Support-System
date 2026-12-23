@@ -171,8 +171,8 @@ function DashboardPage({ token, onOpenMall, onGo }: { token: string | null; onOp
           <p className="overline">OPERATOR OVERVIEW</p>
           <h2>System Overview</h2>
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <label htmlFor="admin-source-filter" style={{ fontSize: '0.85rem' }}>Data source:</label>
+        <div className="admin-source-tools">
+          <label htmlFor="admin-source-filter">Data source:</label>
           <select
             id="admin-source-filter"
             value={sourceFilter}
