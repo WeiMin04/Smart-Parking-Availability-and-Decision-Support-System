@@ -28,6 +28,7 @@ export const db = mysql.createPool({
   host,
   port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER,
+  serverPublicKey: process.env.DB_SERVER_PUBLIC_KEY,
   password: process.env.DB_PASSWORD,
   database: activeDatabaseName,
   timezone: '+08:00',

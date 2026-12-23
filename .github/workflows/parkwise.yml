@@ -29,6 +29,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Pin the disposable MySQL server public key
+        run: |
+          docker cp "${{ job.services.mysql.id }}:/var/lib/mysql/public_key.pem" "$RUNNER_TEMP/mysql-public.pem"
+          openssl pkey -pubin -in "$RUNNER_TEMP/mysql-public.pem" -noout
+          {
+            echo 'DB_SERVER_PUBLIC_KEY<<END_MYSQL_KEY'
+            cat "$RUNNER_TEMP/mysql-public.pem"
+            echo 'END_MYSQL_KEY'
+          } >> "$GITHUB_ENV"
       - run: |
           for dir in backend frontend e2e; do npm ci --prefix "$dir"; done
           npm --prefix frontend run build
