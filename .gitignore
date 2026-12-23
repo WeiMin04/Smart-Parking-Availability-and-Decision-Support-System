@@ -156,3 +156,7 @@ e2e/.e2e-accounts.json
 # Local Finder metadata and accidental npm installs at the package-free root
 .DS_Store
 /package-lock.json
+
+# Local editor preferences and generated evaluation outputs
+/.vscode/
+/docs/evidence/

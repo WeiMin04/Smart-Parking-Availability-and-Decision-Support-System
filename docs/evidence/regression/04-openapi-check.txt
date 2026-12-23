@@ -1,5 +1,0 @@
-
-> openapi:check
-> node scripts/build-openapi.js --check
-
-60 implemented operations, 60 documented; all match.
