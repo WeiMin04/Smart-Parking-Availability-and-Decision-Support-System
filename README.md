@@ -64,7 +64,7 @@ The backend accepts authenticated situation reports, but the driver submission f
 - **Database** — MySQL stores the catalogue, tariffs, activity, account preferences, trips and notifications. The application configures its database sessions for Malaysia time, UTC+08:00.
 - **Optional integrations** — Google Maps, Places and Routes support map display, place discovery and driving estimates. The local catalogue remains available without Google services. SMTP delivers single-use password recovery links.
 
-The repository has separate npm packages in `frontend`, `backend` and `e2e`. The `database` directory contains schema and seed scripts. The `docs` directory contains the API specification, database reference, system design and testing guides.
+The repository has separate npm packages in `frontend`, `backend` and `e2e`. The `database` directory contains schema and seed scripts. The API contract check uses `docs/api/openapi.yaml`. A sample test fixture is available in `docs/testing`.
 
 ## Run locally
 

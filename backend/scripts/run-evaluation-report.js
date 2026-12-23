@@ -3,8 +3,7 @@
 // READ ONLY transaction, and synthetic/demo rows are counted but never evaluated.
 //   node scripts/run-evaluation-report.js --database <name> [--labels <file.json>] [--out <file.json>]
 // Forecast metrics are reported only when FORECAST_EVALUATION_RULES are met; recommendation
-// metrics only when a labels file from a documented user evaluation is supplied (see
-// docs/testing/Evaluation_Framework.md). Otherwise the report states why no metric is given.
+// metrics require independent labels. See docs/testing/recommendation-labels.example.json.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

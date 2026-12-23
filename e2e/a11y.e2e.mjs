@@ -1,6 +1,5 @@
 // Automated accessibility checks (axe-core, WCAG 2.x A/AA tags) for driver pages and dialogs at
-// desktop and mobile widths. Automated checks find only part of WCAG; the manual screen-reader
-// checklist is in docs/testing/VoiceOver_Manual_Checklist.md.
+// desktop and mobile widths. Manual screen-reader checks are still needed.
 // Requires the disposable database from `cd backend && node scripts/prepare-e2e-db.js`.
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';

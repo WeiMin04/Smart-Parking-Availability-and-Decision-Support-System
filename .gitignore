@@ -160,3 +160,4 @@ e2e/.e2e-accounts.json
 # Local editor preferences and generated evaluation outputs
 /.vscode/
 /docs/evidence/
+/docs/erd/
