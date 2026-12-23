@@ -283,7 +283,7 @@ async function functionalPass(browser, session) {
       `"${label}" ${before}→${after} (aria-expanded=${expanded}), "${expandedLabel}" →${collapsed}`);
   });
   await guarded(vp, 'map', 'nearby detail popup', async () => {
-    const first = page.locator('.map-choice-select').first();
+    const first = page.locator('.map-choice-actions .secondary-action').first();
     if (!(await first.count())) {
       record(vp, 'map', 'nearby detail popup', false, 'no nearby entries to open');
       return;
@@ -295,7 +295,11 @@ async function functionalPass(browser, session) {
     const text = (await popup.innerText()).replace(/\s+/g, ' ');
     const hasFields = ['Rate:', 'Distance:', 'ETA:', 'Nearby Alternatives'].every((field) => text.includes(field)) && /Estimated Crowding Risk/i.test(text);
     const hasSecondMap = (await popup.locator('.google-traffic-map').count()) > 0;
-    await popup.scrollIntoViewIfNeeded();
+    const inView = await popup.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth;
+    });
+    record(vp, 'map', 'View Details opens the nearby popup inside the viewport', inView);
     await shot(page, 'desktop-07-nearby-popup');
     await redesignShot(page, 'desktop-map-nearby');
     record(vp, 'map', 'nearby detail popup shows rate, PDI, distance, ETA, actions and no second map', hasFields && !hasSecondMap, text.slice(0, 300));

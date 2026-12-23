@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { apiFetch, errorMessage, readJson } from './api';
 import type { CompareItem, Demand, DemandLevel, Mall, Session, StructuredRate, User, VisitingTime } from './types';
 
@@ -593,7 +594,7 @@ export function NearbyPlacePopup({
   const rateText = place.rate || matchedMall?.structuredRate?.summary || matchedMall?.parking_rate || 'Not available';
   const addressText = place.address || matchedMall?.address || 'Address not available';
 
-  return (
+  return createPortal(
     <div className="nearby-popup" role="dialog" aria-label="Nearby parking details">
       <button type="button" className="dialog-close" onClick={onClose} aria-label="Close nearby details">×</button>
       <h3>{place.name}</h3>
@@ -698,7 +699,8 @@ export function NearbyPlacePopup({
       )}
 
       <button type="button" className="navigate-button" onClick={onNavigate}>Navigate</button>
-    </div>
+    </div>,
+    document.body
   );
 }
 
